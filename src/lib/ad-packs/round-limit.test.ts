@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cleanGrantReason, countsAsRound, decideLeadDbRound, GRANT_REASON_MAX, overBackstop, roundLimitMessage, roundWindowStart, sumRunSpend, type RoundGrant, type RoundRun } from './round-limit.ts';
-import { type GenerateInput, type GenerateOk, type GenerateResult } from './generate-core.ts';
+import { GENERATE_MESSAGES, type GenerateInput, type GenerateOk, type GenerateResult } from './generate-core.ts';
 import { DEFAULT_AD_PACK_SETTINGS } from './settings.ts';
 import { harness } from './test-store.ts';
 

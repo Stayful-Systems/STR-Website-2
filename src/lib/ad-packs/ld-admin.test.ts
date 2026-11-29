@@ -214,7 +214,11 @@ test('the account row carries only flags, dates and plain labels', () => {
     routeOpen: true,
     routeReason: null,
     unusedRounds: 2,
+    roundsUsed: 0,
+    roundsAllowed: 0,
   });
+  const counted = adAccountAdminRow(account(), null, 0, NOW, { used: 2, allowed: 2 });
+  assert.deepEqual([counted.roundsUsed, counted.roundsAllowed], [2, 2]);
   assert.doesNotMatch(JSON.stringify(row), /ld_1|@/, 'the lead database customer id is not shown');
 });
 

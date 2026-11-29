@@ -10892,3 +10892,16 @@ alter table public.ad_packs add column if not exists voice_mode text;
 alter table public.ad_packs add column if not exists voice_choices text[];
 
 notify pgrst, 'reload schema';
+
+-- ── Batch 68 (Phase 3): two creative rounds a window, and a frame-one measure per ad ──────────
+-- Additive and inert. The lead database route allows ad_pack_ld_rounds_per_window creative rounds (default 2) in each rolling
+-- ad_pack_ld_round_days (30). ad_pack_ads.frame_one_measure keeps each ad's first-frame picture measure ({hist: 64 numbers,
+-- thumb: 1024 numbers}) so the next set can be compared with it (the "ld_fresh_vs_last" check). The code reads and writes the
+-- column in its own statements and treats a failure as "nothing to compare", so old code and a database without the column both
+-- keep working; apply this block BEFORE deploying for the fresh check to do anything.
+alter table public.ad_pack_ads add column if not exists frame_one_measure jsonb;
+insert into public.billing_settings (key, value) values
+  ('ad_pack_ld_rounds_per_window', '2'::jsonb)
+on conflict (key) do nothing;
+
+notify pgrst, 'reload schema';

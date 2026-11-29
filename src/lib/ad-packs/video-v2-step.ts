@@ -23,6 +23,7 @@ import { cleanLines } from './captions.ts';
 import type { Coverage } from './coverage.ts';
 import { renderLdTexts } from './ld-angles.ts';
 import type { PictureStats } from './ld-gate.ts';
+import type { Angle } from './codes.ts';
 import {
   attemptPence,
   fetchAsset,
@@ -289,7 +290,26 @@ async function applyChecks(deps: RenderDeps, pack: PackRow, version: number, kin
       { angle: '3a' as const, picture: carousel },
       { angle: '17' as const, picture: kind === 'loupe' ? ready.firstFrame : otherFrame },
     ];
-    checks = mergeLdPictureChecks(checks, pics);
+    // Batch 68 (Phase 3): the same three first frames against the same ads of the customer's previous set. A read that fails, a
+    // missing column, no earlier set or an earlier ad without a measure all mean "nothing to compare": the check passes.
+    let previous: Partial<Record<Angle, PictureStats>> = {};
+    try {
+      const stored = (await deps.packs.listFrameOneMeasures?.(pack.ownerId, pack.id)) ?? [];
+      for (const m of stored) if (m.version < version) previous[m.angle] = m.measure; // ascending: the newest earlier version wins
+    } catch {
+      previous = {};
+    }
+    checks = mergeLdPictureChecks(checks, pics, previous);
+    // Keep this set's measures on its ads for the next set to compare with (a failed write only costs the next comparison).
+    for (const p of pics) {
+      const ad = ads.find((a) => a.angle === p.angle);
+      if (!ad || !p.picture) continue;
+      try {
+        await deps.packs.setFrameOneMeasure?.(pack.ownerId, ad.id, p.picture);
+      } catch {
+        /* the next set simply has nothing to compare with */
+      }
+    }
   }
   const updated = await deps.packs.updatePack(pack.ownerId, pack.id, checks.ok ? { checks } : { checks, status: 'checks_failed' }, { from: ['preview'] });
   if (!updated) throw new RenderFail('superseded');

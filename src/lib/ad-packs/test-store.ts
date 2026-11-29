@@ -26,6 +26,7 @@ import { MemoryRenderStore } from './render-test-store.ts';
 import { PackConflict, StoreError, type AdPackStore, type NewAd, type NewPack, type NewRun, type PackAdRow, type PackPatch, type PackRow, type PackStatus, type RoundGrantRow, type RunRow } from './store-types.ts';
 import type { AdRoute } from './eligibility.ts';
 import { sumRunSpend } from './round-limit.ts';
+import type { PictureStats } from './ld-gate.ts';
 
 const clone = <T>(v: T): T => structuredClone(v);
 
@@ -248,6 +249,24 @@ export class MemoryAdPackStore implements AdPackStore {
     this.writes.push('setAdFormat');
     ad.format = format;
     return true;
+  }
+
+  /** Batch 68 (Phase 3): ad_pack_ads.frame_one_measure, by ad id. */
+  readonly measures = new Map<string, PictureStats>();
+
+  async setFrameOneMeasure(ownerId: string, packAdId: string, measure: PictureStats) {
+    const ad = this.ads.get(packAdId);
+    if (!ad || ad.ownerId !== ownerId) return false;
+    this.writes.push('setFrameOneMeasure');
+    this.measures.set(packAdId, clone(measure));
+    return true;
+  }
+
+  async listFrameOneMeasures(ownerId: string, packId: string) {
+    return [...this.ads.values()]
+      .filter((a) => a.ownerId === ownerId && a.packId === packId && this.measures.has(a.id))
+      .map((a) => ({ version: a.version, angle: a.angle, measure: clone(this.measures.get(a.id) as PictureStats) }))
+      .sort((x, y) => x.version - y.version);
   }
 
   /** Batch 68 (Phase 2a): rewrite one ad's voice and its change count. */

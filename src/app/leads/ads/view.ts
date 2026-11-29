@@ -422,6 +422,7 @@ export const LD_CHECK_PLAIN: Record<LdCheckId, string> = {
   ld_picture: 'Two of the ads looked too much alike.',
   ld_facts: 'One line said something we cannot be sure is true for you.',
   ld_offer: 'One ad did not say the free income report first.',
+  ld_fresh_vs_last: 'One ad looked too much like the same ad in your last set.',
 };
 
 export type ProblemView = { title: string; lines: string[]; contact: string };
