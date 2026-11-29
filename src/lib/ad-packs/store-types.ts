@@ -42,6 +42,12 @@ export type PackRow = {
   version: number;
   voiceKey: string | null;
   voiceChanges: number;
+  /**
+   * Batch 68 (Phase 2a), the lead database route: how the videos' voices were chosen ('mix' or 'choose') and the voices
+   * ticked ('choose'). Absent or null on the Academy and on older packs (their one voice is `voiceKey`).
+   */
+  voiceMode?: 'mix' | 'choose' | null;
+  voiceChoices?: string[];
   /** Free regenerations used (operator regenerates that produced a pack to look at). */
   regenCount: number;
   /** brandHash() of the last generated version. */
@@ -133,6 +139,13 @@ export type PackAdRow = {
    */
   conceptId?: string | null;
   format?: AdFormat | null;
+  /**
+   * Batch 68 (Phase 2a): the voice this ad's video was made with (lead database route; two videos, two voices). Absent or
+   * null (an Academy ad, or a row made before it) reads as the pack's voice. `voiceChanges` is the "Try a different
+   * voice" used on this video this round (a new round makes new rows, so it starts again at 0).
+   */
+  voiceKey?: string | null;
+  voiceChanges?: number;
   supersededAt: string | null;
   createdAt: string;
 };
@@ -243,4 +256,13 @@ export interface AdPackStore {
    * failed carousel), only if the ad is the owner's. Optional: a store without it leaves the planned format.
    */
   setAdFormat?(ownerId: string, packAdId: string, format: AdFormat): Promise<boolean>;
+  /**
+   * Batch 68 (Phase 2a): the voices of the latest version's two videos (the 5b and 17 ads) of every OTHER owner's lead
+   * database pack in the area (same pools as otherLooksInArea). Optional: a store without it reads as "nobody else here".
+   */
+  otherVoicesInArea?(ownerId: string, areaKey: string): Promise<string[]>;
+  /**
+   * Batch 68 (Phase 2a): set one ad's voice and how many changes it has used, only if the ad is the owner's. Optional.
+   */
+  setAdVoice?(ownerId: string, packAdId: string, voiceKey: string, voiceChanges: number): Promise<boolean>;
 }

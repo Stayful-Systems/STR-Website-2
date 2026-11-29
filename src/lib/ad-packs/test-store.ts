@@ -87,6 +87,8 @@ export class MemoryAdPackStore implements AdPackStore {
       version: 1,
       voiceKey: null,
       voiceChanges: 0,
+      voiceMode: null,
+      voiceChoices: [],
       regenCount: 0,
       brandHash: null,
       areaKey: null,
@@ -246,6 +248,27 @@ export class MemoryAdPackStore implements AdPackStore {
     this.writes.push('setAdFormat');
     ad.format = format;
     return true;
+  }
+
+  /** Batch 68 (Phase 2a): rewrite one ad's voice and its change count. */
+  async setAdVoice(ownerId: string, packAdId: string, voiceKey: string, voiceChanges: number) {
+    const ad = this.ads.get(packAdId);
+    if (!ad || ad.ownerId !== ownerId) return false;
+    this.writes.push('setAdVoice');
+    ad.voiceKey = voiceKey;
+    ad.voiceChanges = voiceChanges;
+    return true;
+  }
+
+  /** Batch 68 (Phase 2a): the voices of other owners' latest lead database videos in the area. */
+  async otherVoicesInArea(ownerId: string, areaKey: string) {
+    const out: string[] = [];
+    for (const p of this.packs.values()) {
+      if (p.ownerId === ownerId || p.route !== 'leaddb') continue;
+      if (areaKey === UK_LOOK_KEY ? p.coverage !== 'uk' : p.areaKey !== areaKey || p.coverage === 'uk') continue;
+      for (const a of this.ads.values()) if (a.packId === p.id && a.version === p.version && (a.angle === '5b' || a.angle === '17') && a.voiceKey) out.push(a.voiceKey);
+    }
+    return out;
   }
 
   /** Batch 55 step 5: the looks of other owners' latest lead database packs in the area (the 5b ad of their current version). */

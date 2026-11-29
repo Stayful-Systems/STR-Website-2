@@ -15,8 +15,8 @@ import type { ChecksOutput } from './checks.ts';
 import { parseAdVideo } from './render-store.ts';
 
 export const PACK_COLUMNS =
-  'id, owner_id, website_id, status, route, operator_code, version, voice_key, voice_changes, regen_count, brand_hash, area_key, area_label, coverage, coverage_areas, bedrooms, figures, photos, checks, error_code, cost_pence, generated_at, approved_at, created_at, updated_at';
-export const AD_COLUMNS = 'id, pack_id, owner_id, version, angle, n, code, ad_name, link, texts, lead_form, files, superseded_at, created_at';
+  'id, owner_id, website_id, status, route, operator_code, version, voice_key, voice_changes, voice_mode, voice_choices, regen_count, brand_hash, area_key, area_label, coverage, coverage_areas, bedrooms, figures, photos, checks, error_code, cost_pence, generated_at, approved_at, created_at, updated_at';
+export const AD_COLUMNS = 'id, pack_id, owner_id, version, angle, n, code, ad_name, link, texts, lead_form, files, voice_key, voice_changes, superseded_at, created_at';
 export const RUN_COLUMNS = 'id, pack_id, version, by, dry, cost_pence, result, created_at';
 
 /** PackPatch field -> ad_packs column. */
@@ -26,6 +26,8 @@ export const PACK_COLUMN_OF: Record<keyof PackPatch, string> = {
   version: 'version',
   voiceKey: 'voice_key',
   voiceChanges: 'voice_changes',
+  voiceMode: 'voice_mode',
+  voiceChoices: 'voice_choices',
   regenCount: 'regen_count',
   brandHash: 'brand_hash',
   areaKey: 'area_key',
@@ -61,6 +63,8 @@ export function toPackRow(r: Record<string, unknown>): PackRow {
     version: int(r.version, 1),
     voiceKey: str(r.voice_key),
     voiceChanges: int(r.voice_changes),
+    voiceMode: r.voice_mode === 'mix' || r.voice_mode === 'choose' ? r.voice_mode : null,
+    voiceChoices: strings(r.voice_choices),
     regenCount: int(r.regen_count),
     brandHash: str(r.brand_hash),
     areaKey: str(r.area_key),
@@ -152,6 +156,9 @@ export function toAdRow(r: Record<string, unknown>): PackAdRow {
     // Batch 55 step 5: read only when the select carried them (AD_COLUMNS does not yet, so an older schema still reads).
     ...(typeof r.concept_id === 'string' && CONCEPT_ID_RE.test(r.concept_id) ? { conceptId: r.concept_id } : {}),
     ...(isAdFormat(r.format) ? { format: r.format } : {}),
+    // Batch 68 (Phase 2a): null voice_key (an Academy ad, or an older row) reads as the pack's voice.
+    voiceKey: str(r.voice_key),
+    voiceChanges: int(r.voice_changes),
     supersededAt: str(r.superseded_at),
     createdAt: String(r.created_at),
   };
@@ -173,6 +180,8 @@ export function adInsertRow(a: NewAd): Record<string, unknown> {
     // Batch 55 step 5 (55c A6): only when set (the lead database route), so an Academy row is written exactly as before.
     ...(a.conceptId ? { concept_id: a.conceptId } : {}),
     ...(a.format ? { format: a.format } : {}),
+    // Batch 68 (Phase 2a): only when set (the lead database route), so an Academy row is written exactly as before.
+    ...(a.voiceKey ? { voice_key: a.voiceKey } : {}),
   };
 }
 

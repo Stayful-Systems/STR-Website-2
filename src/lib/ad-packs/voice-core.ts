@@ -146,7 +146,7 @@ export async function synthesiseCore(input: SynthesiseCoreInput): Promise<Synthe
     input.log?.('voice_failed', { voiceKey: String(input.voiceKey), code });
     return billedCalls > 0 ? { ok: false, code, billedCalls } : { ok: false, code };
   };
-  if (!voice) return fail('voice_unavailable');
+  if (!voice || !voice.inHouse) return fail('voice_unavailable');
   const text = joinScriptLines(lines);
   if (lines.length === 0 || text.length > MAX_VOICE_CHARACTERS) return fail('failed');
   const apiKey = (input.apiKey ?? '').trim();
