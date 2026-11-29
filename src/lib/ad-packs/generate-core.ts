@@ -49,7 +49,7 @@
 import { createHash } from 'node:crypto';
 import { UNIT_COST_SEED } from '../credit/costs.ts';
 import { monthStartIso } from './month.ts';
-import { countsAsRound, decideLeadDbRound, overBackstop, roundWindowStart, type RoundDecision } from './round-limit.ts';
+import { countsAsRound, decideLeadDbRound, overBackstop, roundLimitMessage, roundWindowStart, type RoundDecision } from './round-limit.ts';
 import { angleDef, feeSentence, renderCards, renderScript, renderTexts, type Card } from './angles.ts';
 import { NET_INCLUDES_MANAGEMENT_FEE } from './area.ts';
 import { runChecks, type CheckInput, type ChecksOutput } from './checks.ts';
@@ -135,7 +135,7 @@ export const GENERATE_MESSAGES: Record<GenerateCode, string> = {
   regen_used: 'You have used your free regeneration.',
   cost_cap: 'This pack would cost more than the limit for one pack, so it was not made.',
   monthly_cap: 'The limit for making packs this month has been reached. Try again next month.',
-  round_limit: 'You have already made your ads for this round. You can make new ones when the next round starts, or ask us for an extra round.',
+  round_limit: 'You have made all the sets of ads this period allows. You can make new ones when the next period starts, or ask us for an extra set.',
   backstop: 'The limit for making ads this month has been reached. Try again next month.',
   spend_unknown: 'We could not check this month’s limit just now. Try again shortly.',
   not_enough_data: 'There is not enough data in your area yet.',
@@ -873,7 +873,7 @@ function adPackFor(pack: PackRow, ad: PackAdRow): PackRow {
   return { ...pack, voiceKey: adVoiceOf(ad, pack), voiceChanges: ad.voiceChanges ?? 0 };
 }
 
-const fail = (code: GenerateCode, packId?: string): GenerateFail => ({ ok: false, code, message: GENERATE_MESSAGES[code], ...(packId ? { packId } : {}) });
+const fail = (code: GenerateCode, packId?: string, message?: string): GenerateFail => ({ ok: false, code, message: message ?? GENERATE_MESSAGES[code], ...(packId ? { packId } : {}) });
 
 // ── The engine ──
 
@@ -986,8 +986,9 @@ export function createAdPackEngine(deps: GenerateDeps) {
   async function leadDbRound(ownerId: string, pack: PackRow | null, settings: AdPackSettings, now: Date): Promise<RoundDecision> {
     const since = roundWindowStart(now, settings.ldRoundDays).toISOString();
     const runs = pack ? await store.listOperatorRunsSince(ownerId, pack.id, since) : [];
-    const grants = runs.some(countsAsRound) ? await store.listUnusedRoundGrants(ownerId) : [];
-    return decideLeadDbRound({ runs, grants, roundDays: settings.ldRoundDays, now });
+    // Grants are only needed once the window is full (fewer counted runs than it allows never reads them).
+    const grants = runs.filter(countsAsRound).length >= settings.ldRoundsPerWindow ? await store.listUnusedRoundGrants(ownerId) : [];
+    return decideLeadDbRound({ runs, grants, roundDays: settings.ldRoundDays, now, rounds: settings.ldRoundsPerWindow });
   }
 
   async function generatePack(req: GenerateRequest): Promise<GenerateResult> {
@@ -1055,7 +1056,8 @@ export function createAdPackEngine(deps: GenerateDeps) {
       if (!block && by === 'operator' && route === 'leaddb') {
         // Batch 55 (A8): the lead database route has one preview round per ad_pack_ld_round_days, not the Academy's free regeneration.
         const round = await leadDbRound(ownerId, pack, settings, now);
-        if (!round.allowed) block = refusal(round.code);
+        // Batch 68 (Phase 3): the refusal says how many sets were made and the day the next opens (figures from the settings).
+        if (!round.allowed) block = { code: round.code, message: roundLimitMessage(round) };
         else grantId = round.grantId;
       } else if (!block && by === 'operator' && regenerate) {
         const rule = regenerateBlock(pack, hash, settings);
@@ -1072,7 +1074,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
       }
       if (block && !dry) {
         log('generate_refused', { packId: pack?.id, code: block.code });
-        return fail(block.code, pack?.id);
+        return fail(block.code, pack?.id, block.message);
       }
 
       // 5: too little market data stops cleanly with nothing written.

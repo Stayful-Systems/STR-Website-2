@@ -77,7 +77,7 @@ export const PLAIN_CODES: Record<string, string> = {
   generate_failed: TRY_AGAIN,
   cost_cap: `We could not make this just now. ${GET_IN_TOUCH}`,
   monthly_cap: 'We cannot make any more ads right now. Please try again later, or get in touch.',
-  round_limit: 'You have already made your ads for this round. You can make new ones when the next round starts, or get in touch and we will see what we can do.',
+  round_limit: 'You have made all the sets of ads you can for now. You can make new ones when the next set opens, or get in touch and we will see what we can do.',
   backstop: 'We cannot make any more ads right now. Please try again later, or get in touch.',
   spend_unknown: 'We could not finish that just now. Please try again in a few minutes.',
   video_pending: 'Your video is still being made. This button works as soon as it is ready.',
@@ -92,6 +92,9 @@ const INTERNAL_WORDS = /\b(?:packs?|versions?|regenerat\w*|checks?|render\w*|cod
  * not know, and only when it reads as a plain sentence. Anything else falls back to "try again".
  */
 export function plainRefusal(code: unknown, message: unknown): string {
+  // Batch 68 (Phase 3): the full-window refusal names the day the next set opens (the sentence is built from the settings
+  // in round-limit.ts roundLimitMessage); anything else under this code keeps the fixed sentence.
+  if (code === 'round_limit' && typeof message === 'string' && /^You've made \d+ sets? of ads in the last \d+ days\. (?:Your next set opens on [0-9]{1,2} [A-Za-z]+\.|You can make another set soon\.)$/.test(message)) return message;
   if (typeof code === 'string' && Object.prototype.hasOwnProperty.call(PLAIN_CODES, code)) return PLAIN_CODES[code];
   const m = typeof message === 'string' ? message.trim() : '';
   const sentence = m.length >= 8 && m.length <= 300 && /\s/.test(m) && !INTERNAL_WORDS.test(m);
