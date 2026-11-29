@@ -1100,13 +1100,13 @@ export const SEED: readonly SeedEntry[] = [
   },
   {
     slug: 'adpack_video_voice',
-    from: 'Batch 38b, landlord ad pack (the tenant notice video: three voices with a sample to hear first, made in a few minutes, the voice can be changed before approving; the count is the ad_pack_voice_changes setting)',
+    from: 'Batch 38b, landlord ad pack (the tenant notice video: a voice with a sample to hear first, made in a few minutes, the voice can be changed before approving; the count is the ad_pack_voice_changes setting). Batch 68 Phase 2a: the lead database route has two voiced videos, each with its own voice (mix or choose, one change per video), and only voices already set up for us are offered',
     category: 'how_it_works',
     channels: ['view', 'chat'],
     showWhen: null,
-    question: 'Which voice does my tenant notice video use?',
-    variants: ['Can I hear the voices before my video is made?', 'Who narrates my ad video?', 'Why is my ad video still being made?', 'Why does my video say a voice is not available?', 'How long does the notice video take?', 'Can I change the voice on my video ad?', 'Can I change the video voice after I approve?'],
-    answer: 'Your tenant notice video has a voiceover and the words on screen, so it works with the sound off. Before you make your ads you pick a voice from a short list and can play a sample of each first. The video takes a few minutes to make, and you can leave the page and come back. Before you approve you can change the voice a set number of times, currently {ad_pack_voice_changes}, and the video is made again; after you approve the voice is fixed. If a voice isn’t available yet you choose another, at no cost to your allowance. You can approve once the video is ready.',
+    question: 'Which voice does my video use?',
+    variants: ['Can I hear the voices before my video is made?', 'Who narrates my ad video?', 'Why is my ad video still being made?', 'Why does my video say a voice is not available?', 'How long does the video take?', 'Can I change the voice on my video ad?', 'Can I change the video voice after I approve?', 'Why do my two videos have different voices?', 'What does Mix voices for me mean?', 'Can I pick my own voices?', 'Can I change the voice on just one video?'],
+    answer: 'Your videos have a voiceover and the words on screen, so they work with the sound off. You can play a sample of each voice first. With two videos, each gets its own voice: choose Mix voices for me and we pick a different one for each, or tick your own and each video gets a different one (one tick means both use it). The videos take a few minutes to make. Before you approve you can try a different voice on a video a set number of times, currently {ad_pack_voice_changes}; only that video is made again. If a voice isn’t available yet you choose another, at no cost to your allowance.',
   },
   {
     slug: 'adpack_video_email',
@@ -1256,6 +1256,21 @@ export const SEED: readonly SeedEntry[] = [
     answer: 'Each ad is for one kind of landlord: a tenant leaving, a move abroad, or the new renting rules. They are made from an example report in your brand for an example property in your main area, never a real landlord’s home: a phone video of your calculator and the report, a set of report pages, and a video with a magnifier over nearby listings. Every page says Example report and its money figures are blurred except one labelled example. Both videos have a voiceover. We check the ads before you see them. If the example report cannot be made, you get the simpler look.',
   },
   // ── Batch 68 Phase 1 (drafts for Zac to approve; no figure typed) ──
+  {
+    slug: 'adpack_ld_samples',
+    from: 'Batch 68 Phase 2b, lead database ad route (before the customer makes ads the start screen shows one finished example of each of the three ads, for a made-up company, each labelled Example, with one plain line on what it is, who it is for, its format and where it runs; the line under the button says how long it takes and that every ad is shown before anything is downloaded)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Can I see what my ads will look like before I make them?',
+    variants: [
+      'What do the example ads on the screen show?',
+      'Are the example ads mine?',
+      'Do I pay for the ads before I see them?',
+      'Where will my ads run?',
+    ],
+    answer: 'Yes. Before you press Make my ads, the screen shows one finished example of each of the three ads, made for a made-up company and labelled Example. Yours use your own name, colour and logo. The ads run in the Facebook and Instagram feed, Stories and Reels. Making them takes about a minute, and you see every ad before you download anything.',
+  },
   {
     slug: 'adpack_ld_checks_failed',
     from: 'Batch 68 Phase 1, lead database ad route (when the ads fail the checks: up to two automatic retries with another look, then the ads are finished by hand and the customer is emailed; nothing goes live and nothing is charged; a failed set does not count as a round)',

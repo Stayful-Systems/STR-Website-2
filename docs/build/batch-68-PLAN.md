@@ -16,10 +16,16 @@
     House flag also softens the ld gate's own source_brand rule. Admin alert = email to ADMIN_EMAILS plus failure list on
     /admin/ad-packs (no alerts table). Logo knowledge says "any size within the upload limit" (no typed 20 MB). WebP and
     SVG become PNG in the browser; the server still stores only PNG/JPEG. Photo uploads on the website screens shrink too.
-- [ ] Phase 2a: F2 voices
-  - Notes:
-- [ ] Phase 2b: F3 show what they'll get
-  - Notes:
+- [x] Phase 2a: F2 voices
+  - Notes: All 20 previews are local in public/ad-voices/ (Olivia's WAV converted to mp3). Academy screen still offers
+    only Jane, Olivia, Oliver. Per-video changes use the existing ad_pack_voice_changes setting; the pack-wide change is
+    hidden on lead database packs. AD_COLUMNS/PACK_COLUMNS read the new columns, so the Phase 2 schema block MUST be
+    applied before this deploys.
+- [x] Phase 2b: F3 show what they'll get
+  - Notes: Samples made with the real renderer (example report, carousel, phone frames, report_walk.py, loupe.py) but
+    no ElevenLabs key here, so the videos are silent and the sound button is hidden (SAMPLES_HAVE_VOICE in
+    SampleGallery.tsx). Zac can re-run the script with the key and flip it. Zip route takes ?set=<packId>; the README
+    shows the ad name, which carries the SI code. Report PDF for samples is built directly (render.tsx is server-only).
 - [ ] Phase 3a: F5 different and fresh
   - Notes:
 - [ ] Phase 3b: F6 professional finish

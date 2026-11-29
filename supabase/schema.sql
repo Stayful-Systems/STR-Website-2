@@ -10881,3 +10881,14 @@ insert into public.billing_settings (key, value) values
 on conflict (key) do nothing;
 
 notify pgrst, 'reload schema';
+
+-- ── Batch 68 (Phase 2): a voice for each video ─────────────────────────────────
+-- Additive and inert. Each lead database video (5b phone, 17 loupe) has its own voice: ad_pack_ads.voice_key (null reads as the
+-- pack's voice_key) and the "Try a different voice" changes used on it this round (a new round makes new rows). The pack keeps
+-- how the voices were chosen ('mix' or 'choose') and the voices ticked. The Academy writes none of them.
+alter table public.ad_pack_ads add column if not exists voice_key text;
+alter table public.ad_pack_ads add column if not exists voice_changes integer not null default 0;
+alter table public.ad_packs add column if not exists voice_mode text;
+alter table public.ad_packs add column if not exists voice_choices text[];
+
+notify pgrst, 'reload schema';

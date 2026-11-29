@@ -41,6 +41,7 @@ import {
   videoViewOfSlot,
   videoVm,
   voiceCards,
+  allVoiceCards,
   voiceVm,
   VOICE_STEP_HELP,
   NO_LOGO_TEXT,
@@ -270,12 +271,15 @@ test('the entry card says something plain for every pack status, with no code', 
 
 // ── The voice step and the video (38b) ──
 
-test('the voice step: three cards from the voice list, each with its free sample clip and a few plain words', () => {
+test('the voice step: the Academy keeps three cards, the lead database route offers every in-house voice; each has its free sample clip and a few plain words', () => {
   const cards = voiceCards();
   assert.deepEqual(cards.map((c) => c.key), ['jane', 'olivia', 'oliver']);
-  for (const c of cards) {
+  const all = allVoiceCards();
+  assert.equal(all.length, VOICES.filter((v) => v.inHouse).length);
+  assert.ok(all.every((c) => VOICES.find((v) => v.key === c.key)!.inHouse), 'a voice that is not in house is never offered');
+  for (const c of [...cards, ...all]) {
     assert.ok(c.label && c.description.length > 10 && c.description.length < 40, 'short enough for one line on a phone');
-    assert.match(c.previewUrl, /^https:\/\//, 'the sample plays from a secure address');
+    assert.match(c.previewUrl, /^(https:\/\/|\/ad-voices\/)/, 'the sample plays from our own copy or a secure address');
     assert.equal(c.previewUrl, VOICES.find((v) => v.key === c.key)!.previewUrl);
   }
   assert.equal(VOICE_STEP_HELP, 'Tap the play button to hear each voice.');

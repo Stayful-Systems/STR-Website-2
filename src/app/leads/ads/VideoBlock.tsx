@@ -7,7 +7,7 @@ import { useAdsActions } from "./ActionsContext";
 import type { AdsState } from "./ops";
 import { VoicePicker } from "./VoicePicker";
 import { Alert, btnPrimary, btnSecondary, INK, SOFT, Spinner } from "./ui";
-import { POLL_INTERVAL_MS, pollStep, VIDEO_FINISHING_TEXT, VIDEO_SLOW_TEXT, VOICE_CHANGE_BUTTON, VOICE_REMAKE_NOTE, type VideoFileVm, type VideoVm, type VoiceVm } from "./view";
+import { allVoiceCards, POLL_INTERVAL_MS, pollStep, VIDEO_FINISHING_TEXT, VIDEO_SLOW_TEXT, VOICE_CHANGE_BUTTON, VOICE_REMAKE_NOTE, VOICE_TRY_ANOTHER, VOICE_USED_NOTE, type AdVoiceVm, type VideoFileVm, type VideoVm, type VoiceVm } from "./view";
 
 /**
  * Batch 38c: the notice ad's video, in every state:
@@ -91,7 +91,8 @@ function Making({ packId, version, message }: { packId: string; version: number;
 
 const MAX_LINK_REFRESHES = 2;
 
-function VideoPlayer({ adId, file, poster, urls }: { adId: string; file: VideoFileVm; poster: string | null; urls: Record<string, string> }) {
+/** `fill`: the player takes the whole box it is in (inside an ad mockup); otherwise it is a phone-width player of the file's own shape. */
+export function VideoPlayer({ adId, file, poster, urls, fill = false }: { adId: string; file: VideoFileVm; poster: string | null; urls: Record<string, string>; fill?: boolean }) {
   const { videoUrl } = useAdsActions();
   const [links, setLinks] = useState<Record<string, string>>(urls);
   const [failed, setFailed] = useState(false);
@@ -128,9 +129,9 @@ function VideoPlayer({ adId, file, poster, urls }: { adId: string; file: VideoFi
     }
   }
 
-  const box = { aspectRatio: `${file.width} / ${file.height}` };
+  const box = fill ? undefined : { aspectRatio: `${file.width} / ${file.height}` };
   return (
-    <div className="mx-auto w-full max-w-[18rem]">
+    <div className={fill ? "h-full w-full" : "mx-auto w-full max-w-[18rem]"}>
       {url && !failed ? (
         <video
           ref={el}
@@ -140,7 +141,7 @@ function VideoPlayer({ adId, file, poster, urls }: { adId: string; file: VideoFi
           playsInline
           preload="metadata"
           aria-label="Your video"
-          className="max-h-[75vh] w-full rounded-xl bg-black"
+          className={fill ? "h-full w-full bg-black object-cover" : "max-h-[75vh] w-full rounded-xl bg-black"}
           style={box}
           onError={() => void refresh()}
           onLoadedMetadata={() => {
@@ -152,7 +153,7 @@ function VideoPlayer({ adId, file, poster, urls }: { adId: string; file: VideoFi
           }}
         />
       ) : (
-        <div className="flex items-center justify-center rounded-xl border-2 border-dashed border-border bg-white/60 p-4 text-center" style={box}>
+        <div className={`flex items-center justify-center bg-white/60 p-4 text-center ${fill ? "h-full w-full" : "rounded-xl border-2 border-dashed border-border"}`} style={box}>
           <div>
             <p className={`text-base ${INK}`}>We could not load the video just now.</p>
             <button type="button" className={`${btnSecondary} mt-3`} onClick={() => { refreshes.current = 0; void refresh(); }}>
@@ -229,6 +230,43 @@ export function VideoBlock({ adId, packId, version, video, voice }: VideoBlockPr
         <div className="mt-4">
           <ChangeVoiceForm packId={packId} version={version} voice={voice} />
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+// ── Batch 68 (Phase 2a): each video's own voice, and "Try a different voice" ──
+
+const ALL_CARDS = allVoiceCards();
+
+/**
+ * Under a lead database video: the voice it has, and (while that is allowed) a link that opens the voice list. Choosing
+ * one makes only this video again; the other video is not touched. One change per video for each set of ads.
+ */
+export function VideoVoice({ packId, version, voice, ready }: { packId: string; version: number; voice: AdVoiceVm; ready: boolean }) {
+  const { changeVoice } = useAdsActions();
+  const [state, action, pending] = useActionState(changeVoice, INITIAL);
+  const [choice, setChoice] = useState<VoiceKey | "">("");
+  return (
+    <div className="space-y-2">
+      {voice.currentLabel ? <p className={`text-base ${SOFT}`}>Voice: <span className={`font-semibold ${INK}`}>{voice.currentLabel}</span></p> : null}
+      {voice.canChange && ready ? (
+        <details className="rounded-xl border border-border bg-white/60 p-3">
+          <summary className={`flex min-h-11 cursor-pointer items-center text-base font-semibold text-[#2c4727] underline`}>{VOICE_TRY_ANOTHER}</summary>
+          <form action={action} className="mt-3 space-y-4">
+            <input type="hidden" name="packId" value={packId} />
+            <input type="hidden" name="version" value={version} />
+            <input type="hidden" name="angle" value={voice.angle} />
+            <VoicePicker name="voiceKey" value={choice} onChange={setChoice} current={voice.current} taken={voice.other} cards={ALL_CARDS} disabled={pending} />
+            <p className={`text-base leading-relaxed ${SOFT}`}>{VOICE_REMAKE_NOTE}</p>
+            <button type="submit" disabled={pending || choice === ""} className={btnPrimary}>
+              {pending ? "Starting…" : VOICE_CHANGE_BUTTON}
+            </button>
+            {state.error ? <Alert>{state.error}</Alert> : null}
+          </form>
+        </details>
+      ) : ready && voice.blocked ? (
+        <p className={`text-base ${SOFT}`}>{voice.blocked === "You have already used your voice change." ? VOICE_USED_NOTE : voice.blocked}</p>
       ) : null}
     </div>
   );

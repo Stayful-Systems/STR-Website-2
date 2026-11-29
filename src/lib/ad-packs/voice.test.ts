@@ -81,8 +81,8 @@ test('success: request shape, audio, script, cost', async () => {
   assert.deepEqual(logs, []);
 });
 
-test('each voice uses its own id; an unknown voice never reaches the network', async () => {
-  for (const v of VOICES) {
+test('each in-house voice uses its own id; an unknown voice, or one not in house, never reaches the network', async () => {
+  for (const v of VOICES.filter((x) => x.inHouse)) {
     const s = stub([jsonRes(okBody())]);
     const r = await synthesiseCore(base(s.fetchImpl, { voiceKey: v.key }));
     assert.ok(r.ok);

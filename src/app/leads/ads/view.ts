@@ -18,7 +18,7 @@ import type { Angle } from '../../../lib/ad-packs/codes.ts';
 import type { CheckId } from '../../../lib/ad-packs/checks.ts';
 import type { AdFiles, AdTexts, PackStatus } from '../../../lib/ad-packs/store-types.ts';
 import type { PackView, VideoView } from '../../../lib/ad-packs/generate-core.ts';
-import { VOICES, voiceByKey, type VoiceKey } from '../../../lib/ad-packs/voices.ts';
+import { VOICES, usableVoices, voiceByKey, type VoiceAccent, type VoiceKey } from '../../../lib/ad-packs/voices.ts';
 // Batch 55 step 5: the lead database ads' concept lines (pure, client-safe) and the gate's ids (type only).
 import { LD_ANGLE_DEFS } from '../../../lib/ad-packs/ld-angles.ts';
 import type { LdCheckId } from '../../../lib/ad-packs/ld-gate.ts';
@@ -29,6 +29,24 @@ export const GUIDE_PATH = '/leads/ads/guide';
 /** The name of the screen, and the one line under it. */
 export const PAGE_TITLE = 'Your Facebook ads';
 export const START_INTRO = 'We’ll make 3 ready-to-use ads in your company’s colours: two pictures and a short video.';
+
+/**
+ * Batch 68 Phase 2b: the lead database route makes three ads (55c), not two pictures and a video. One plain line each:
+ * what it is, who it is for, its format and length, in order. Where they run is one line for all three. Lengths are the
+ * scripts' (ld-angles.ts: four or five spoken lines, about 30 seconds) and the carousel's cards (three report pages and a
+ * closing card). The Academy route keeps START_INTRO and AD_TITLES.
+ */
+export const START_INTRO_LD = 'We’ll make 3 ready-to-use ads in your company’s colours: two videos and a swipe-through of pictures. Each one sends landlords to your calculator.';
+export const LD_START_ADS: readonly { number: number; title: string; line: string }[] = [
+  { number: 1, title: 'Your tenant is leaving', line: 'A 30-second video for landlords whose tenant is leaving. It shows your calculator on a phone and an example report.' },
+  { number: 2, title: 'Moving abroad', line: 'A swipe-through of 4 pictures for homeowners who are moving abroad. It shows pages of an example report, then a button to your calculator.' },
+  { number: 3, title: 'The renting rules have changed', line: 'A 30-second video for landlords after the renting rules changed. It zooms in on an example report to show the local market.' },
+];
+export const LD_ADS_WHERE = 'All three run in the Facebook and Instagram feed, Stories and Reels.';
+export const START_NOTE_LD = 'About a minute. You’ll see every ad before you download anything.';
+export const SAMPLES_TITLE = 'What you will get';
+export const SAMPLES_HELP = 'Here is one finished example of each ad, made for a made-up company. Yours use your name, colour and logo.';
+export const SAMPLE_LABEL = 'Example';
 
 // ── Plain sentences for every refusal the server can give ──
 
@@ -273,6 +291,9 @@ export function coverageStart(i: { mode: CoverageFormMode; keys: readonly string
 
 export const VOICE_STEP_TITLE = 'Pick a voice for your video';
 export const VOICE_STEP_HELP = 'Tap the play button to hear each voice.';
+/** Batch 68: the lead database route has two videos, so the voice step is about voices, not one voice. */
+export const VOICE_STEP_TITLE_LD = 'Pick the voices for your videos';
+export const VOICE_STEP_HELP_LD = 'Your two videos each get their own voice. You hear every voice before you choose.';
 export const PHOTOS_TITLE = 'Add your own photos (optional)';
 export const PHOTOS_HELP = 'We put them behind the words on your ads. Use JPG or PNG, up to 4. Without photos, your ads use your colour and logo.';
 export const START_BUTTON = 'Make my ads';
@@ -463,19 +484,39 @@ export const VOICE_CHANGE_TITLE = 'Change the voice';
 export const VOICE_CHANGE_BUTTON = 'Use this voice and make my video again';
 export const VOICE_REMAKE_NOTE = 'Your video is made again with the new voice. This takes about 5 to 10 minutes, and we’ll email you when it’s ready.';
 
-export type VoiceCardVm = { key: VoiceKey; label: string; description: string; previewUrl: string };
+export type VoiceCardVm = { key: VoiceKey; label: string; description: string; previewUrl: string; gender: 'woman' | 'man'; accentLabel: string; accent: VoiceAccent };
 
-/** A few words for each voice, short enough to sit on one line of a phone. */
-const VOICE_SHORT: Record<VoiceKey, string> = {
-  jane: 'A warm woman, British',
-  olivia: 'A friendly woman, British',
-  oliver: 'A calm man, British',
-};
+/** The accent as a customer reads it (RP is jargon). */
+export const ACCENT_LABELS: Record<VoiceAccent, string> = { RP: 'Standard British', London: 'London', Northern: 'Northern', Midlands: 'Midlands', Scottish: 'Scottish', Welsh: 'Welsh' };
 
-/** The three voices, each with the free sample clip the operator plays before choosing. */
-export function voiceCards(): VoiceCardVm[] {
-  return VOICES.map((v) => ({ key: v.key, label: v.label, description: VOICE_SHORT[v.key], previewUrl: v.previewUrl }));
+/** A few words for each voice, short enough to sit on one line of a phone: "A woman, Standard British". */
+function shortLine(v: { gender: 'woman' | 'man'; accent: VoiceAccent }): string {
+  return `A ${v.gender}, ${ACCENT_LABELS[v.accent]}`;
 }
+
+function cardOf(v: (typeof VOICES)[number]): VoiceCardVm {
+  return { key: v.key, label: v.label, description: shortLine(v), previewUrl: v.previewUrl, gender: v.gender, accent: v.accent, accentLabel: ACCENT_LABELS[v.accent] };
+}
+
+/** The Academy keeps its one-voice choice among the original three (batch 38b), each with the free sample clip. */
+const ACADEMY_VOICE_KEYS: readonly VoiceKey[] = ['jane', 'olivia', 'oliver'];
+export function voiceCards(): VoiceCardVm[] {
+  return VOICES.filter((v) => ACADEMY_VOICE_KEYS.includes(v.key) && v.inHouse).map(cardOf);
+}
+
+/** Batch 68 (Phase 2a): every voice a customer can pick on the lead database route: in house only, never the others. */
+export function allVoiceCards(): VoiceCardVm[] {
+  return usableVoices().map(cardOf);
+}
+
+/** Batch 68: the words on the lead database voice step. */
+export const VOICE_MIX_LABEL = 'Mix voices for me';
+export const VOICE_MIX_HINT = 'Each video gets a different voice. You can change one afterwards.';
+export const VOICE_CHOOSE_LABEL = 'Choose my voices';
+export const VOICE_CHOOSE_HINT = 'Tick one or more voices. With more than one, each video gets a different one.';
+export const VOICE_TICK_MORE = 'Tick at least one voice.';
+export const VOICE_TRY_ANOTHER = 'Try a different voice';
+export const VOICE_USED_NOTE = 'You have changed the voice on this video.';
 
 // ── The video's state, as the screen says it ──
 
@@ -595,7 +636,32 @@ export type AdVm = {
   concept?: string;
   /** What can be downloaded now, by size (empty while the video is still being made). */
   downloads: DownloadGroup[];
+  /** Batch 68 (Phase 2a): this video's voice and its "Try a different voice" (lead database videos only). */
+  voice?: AdVoiceVm;
 };
+
+/** Batch 68 (Phase 2a): one video's voice, in plain words. */
+export type AdVoiceVm = {
+  angle: '5b' | '17';
+  current: VoiceKey | null;
+  currentLabel: string | null;
+  canChange: boolean;
+  /** Why a change is not possible right now, or null. */
+  blocked: string | null;
+  /** The voice the other video has (not offered for this one). */
+  other: VoiceKey | null;
+};
+
+export function adVoiceVm(angle: '5b' | '17', v: NonNullable<PackView['adVoices']>['5b'], other: VoiceKey | null): AdVoiceVm {
+  return {
+    angle,
+    current: v?.key ?? null,
+    currentLabel: voiceByKey(v?.key)?.label ?? null,
+    canChange: v?.canChange === true,
+    blocked: v?.blocked ? plainRefusal(v.blocked.code, v.blocked.message) : null,
+    other,
+  };
+}
 
 /** The downloads of one ad by size: a picture ad's whole set of pictures per size, or the video's file per size. */
 export function downloadGroups(ad: { cards: readonly AdCardVm[]; video: VideoVm | null }): DownloadGroup[] {
@@ -619,7 +685,7 @@ export function adViewModel(
   urlOf: (path: string) => string | null,
   live?: Pick<VideoView, 'status' | 'code' | 'poll' | 'canRetry' | 'message'> | null,
   /** Batch 55 step 5: the lead database route (the concept line, and 17's video). Absent: exactly as before. */
-  opts?: { route?: 'academy' | 'leaddb' },
+  opts?: { route?: 'academy' | 'leaddb'; /** Batch 68: this video's voice (lead database route) */ voice?: AdVoiceVm },
 ): AdVm {
   const pathOf = (name: string) => ad.files.images.find((f) => f.name === name)?.path ?? null;
   const cards = groupCardFiles(ad.files.images).map((c) => {
@@ -642,6 +708,7 @@ export function adViewModel(
     cards,
     video,
     downloads: downloadGroups({ cards, video }),
+    ...(ld && video && opts?.voice ? { voice: opts.voice } : {}),
   };
 }
 

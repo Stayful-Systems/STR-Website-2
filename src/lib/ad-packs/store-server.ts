@@ -7,6 +7,7 @@ import { AD_COLUMNS, adInsertRow, PACK_COLUMN_OF, PACK_COLUMNS, parseFiles, pars
 import { signedDownloadUrlWith } from './download.ts';
 import type { Look } from './ld-angles.ts';
 import { isAdFormat } from './concepts.ts';
+import { isVoiceKey } from './voices.ts';
 import {
   PackConflict,
   StoreError,
@@ -256,6 +257,32 @@ export function createLiveStore(): AdPackStore {
         if (look) out.push(look);
       }
       return out;
+    },
+
+    async otherVoicesInArea(ownerId, areaKey) {
+      // Batch 68 (Phase 2a): the voices of each other owner's current lead database videos in this area, nothing else.
+      if (!UUID.test(ownerId) || typeof areaKey !== 'string' || areaKey === '') return [];
+      const base = admin().from('ad_packs').select('id, version').eq('route', 'leaddb').neq('owner_id', ownerId);
+      const { data: packs, error } = await (areaKey === UK_LOOK_KEY ? base.eq('coverage', 'uk') : base.eq('area_key', areaKey).or('coverage.is.null,coverage.eq.areas')).limit(50);
+      if (error) {
+        console.error('[ad-packs] area voices read failed:', error.code ?? 'error');
+        return [];
+      }
+      const out: string[] = [];
+      for (const p of (packs ?? []) as { id: string; version: number }[]) {
+        const { data: ads } = await admin().from('ad_pack_ads').select('voice_key').eq('pack_id', p.id).eq('version', p.version).in('angle', ['5b', '17']);
+        for (const a of (ads ?? []) as { voice_key: string | null }[]) if (typeof a.voice_key === 'string' && a.voice_key !== '') out.push(a.voice_key);
+      }
+      return out;
+    },
+
+    async setAdVoice(ownerId, packAdId, voiceKey, voiceChanges, expectChanges) {
+      if (!UUID.test(ownerId) || !UUID.test(packAdId) || !isVoiceKey(voiceKey) || !Number.isInteger(voiceChanges) || voiceChanges < 0) return false;
+      let q = admin().from('ad_pack_ads').update({ voice_key: voiceKey, voice_changes: voiceChanges }).eq('id', packAdId).eq('owner_id', ownerId);
+      if (expectChanges !== undefined) q = q.eq('voice_changes', expectChanges);
+      const { data, error } = await q.select('id');
+      if (error) fail('ad_pack_ads voice', error);
+      return (data ?? []).length > 0;
     },
 
     async setAdFormat(ownerId, packAdId, format) {

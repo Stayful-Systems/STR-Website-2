@@ -92,6 +92,7 @@ const NEVER_UPLOADED: Record<string, string> = {
   'image/jpg': 'photos.ts: a browser may declare it; the stored type is image/jpeg',
   'image/svg+xml': 'images.tsx: a fetched logo as a data URI for the card',
   'image/gif': 'images.tsx: a fetched logo as a data URI for the card',
+  'application/zip': 'download-all/route.ts: the type of the response that streams the zip, nothing is stored',
   'application/octet-stream': 'render-store.ts: the label of a stored reference with no type, only read',
 };
 

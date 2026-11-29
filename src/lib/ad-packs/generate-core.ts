@@ -68,7 +68,8 @@ import { isRetryableRenderCode, type AdVideo, type RenderKind, type RenderRequeu
 import type { EnqueueResult } from './render-core.ts';
 import { fitsCap, SANDBOX_SECONDS_CAP, type AdPackSettings } from './settings.ts';
 import { estimateVoicePence, MAX_VOICE_CHARACTERS } from './voice-core.ts';
-import { DEFAULT_VOICE_KEY, isVoiceKey, type VoiceKey } from './voices.ts';
+import { DEFAULT_VOICE_KEY, isUsableVoiceKey, isVoiceKey, type VoiceKey } from './voices.ts';
+import { isVoiceMode, pickVoices, type VoiceMode } from './voice-pick.ts';
 import {
   PackConflict,
   StoreError,
@@ -235,6 +236,13 @@ export type GenerateInput = {
    * stored voice (an unknown key is invalid_input either way). changeVoice is how the voice changes afterwards.
    */
   voiceKey?: VoiceKey;
+  /**
+   * Batch 68 (Phase 2a), the lead database route only (refused on the Academy): 'mix' (default) gives each video its own
+   * voice, rotated away from the customer's last pack and other customers' packs in the area; 'choose' draws only from
+   * `voiceChoices` (the ticked voices). Absent on a regenerate: the pack's stored mode and ticks.
+   */
+  voiceMode?: VoiceMode;
+  voiceChoices?: readonly VoiceKey[];
 };
 
 export type GenerateRequest = { ownerId: string; by: RunBy; dry?: boolean; input: GenerateInput };
@@ -369,6 +377,15 @@ function voiceLinesFor(input: GenerateInput, source: AreaSource | null, figure: 
   const brand = { company: input.brand.company.trim(), area: source?.areaLabel ?? input.areaKey, bedrooms: source?.bedrooms ?? 3, feePct: input.brand.feePct ?? null };
   const lines = renderScript({ brand, figure }).lines;
   return lines.length > 0 ? [...lines] : ['x'.repeat(Math.min(MAX_VOICE_CHARACTERS, 600))];
+}
+
+/** Batch 68 (Phase 2a): the lead database route's two voiced videos, in order: the 5b phone video and the 17 loupe video. */
+export const LD_VIDEO_KINDS = ['phone', 'loupe'] as const;
+
+/** The storage paths of a lead database video's cached voiceover (mirrors video-v2-step v2VoicePaths; a test pins it). */
+export function voiceFilePathsFor(ownerId: string, packId: string, version: number, kind: 'phone' | 'loupe'): string[] {
+  const folder = `${ownerId}/${packId}/v${version}`;
+  return [`${folder}/voice-${kind}.mp3`, `${folder}/script-${kind}.json`];
 }
 
 /** The storage paths of a version's cached voiceover (mirrors render-core voicePaths; a test pins it). */
@@ -520,7 +537,11 @@ function validate(req: GenerateRequest): boolean {
   if (!i.brand || typeof i.brand.company !== 'string') return false;
   if (i.brand.feePct !== null && i.brand.feePct !== undefined && (typeof i.brand.feePct !== 'number' || !Number.isFinite(i.brand.feePct))) return false;
   if (typeof i.domain !== 'string' || !HOST_RE.test(i.domain.trim().toLowerCase())) return false;
-  if (i.voiceKey !== undefined && !isVoiceKey(i.voiceKey)) return false;
+  // Batch 68: a voice that is not in the house account is never generated with.
+  if (i.voiceKey !== undefined && !isUsableVoiceKey(i.voiceKey)) return false;
+  if (i.voiceMode !== undefined && !isVoiceMode(i.voiceMode)) return false;
+  if (i.voiceChoices !== undefined && (!Array.isArray(i.voiceChoices) || i.voiceChoices.length > 20 || i.voiceChoices.some((k) => !isVoiceKey(k)))) return false;
+  if (i.route !== 'leaddb' && (i.voiceMode !== undefined || i.voiceChoices !== undefined)) return false;
   if (i.route !== undefined && !(AD_ROUTES as readonly string[]).includes(i.route)) return false;
   if (i.bedrooms !== undefined && i.bedrooms !== null && !(Number.isInteger(i.bedrooms) && i.bedrooms >= 0 && i.bedrooms <= 10)) return false;
   if (i.route === 'leaddb') {
@@ -775,7 +796,7 @@ export type ApproveResult =
   | { ok: false; code: ApproveCode; message: string };
 
 export type ChangeVoiceResult =
-  | { ok: true; packId: string; version: number; voiceKey: VoiceKey; /** true when it did not use the allowance (the old voice was unavailable) */ free: boolean; changesLeft: number }
+  | { ok: true; packId: string; version: number; voiceKey: VoiceKey; /** set when one video of a lead database pack was re-voiced */ angle?: '5b' | '17'; /** true when it did not use the allowance (the old voice was unavailable) */ free: boolean; changesLeft: number }
   | { ok: false; code: VideoActionCode; message: string };
 
 export type RetryVideoResult =
@@ -832,9 +853,25 @@ export type PackView = {
   video: VideoView;
   /** The voice step (38b). */
   voice: VoiceView;
+  /**
+   * Batch 68 (Phase 2a), the lead database route: the voice of each of the two videos and whether it can be changed now
+   * ("Try a different voice", one per video per round), by angle ('5b' and '17'). Empty on the Academy route.
+   */
+  adVoices?: Partial<Record<'5b' | '17', VoiceView>>;
   /** What approvePack would say right now. */
   approval: ApprovalView;
 };
+
+/** Batch 68 (Phase 2a): the voice an ad's video has: its own, else (an older row, the Academy) the pack's. */
+export function adVoiceOf(ad: Pick<PackAdRow, 'voiceKey'>, pack: Pick<PackRow, 'voiceKey'>): VoiceKey | null {
+  if (isVoiceKey(ad.voiceKey)) return ad.voiceKey;
+  return isVoiceKey(pack.voiceKey) ? pack.voiceKey : null;
+}
+
+/** The pack as voiceChangeState reads it for ONE video: that video's voice and the changes used on it. */
+function adPackFor(pack: PackRow, ad: PackAdRow): PackRow {
+  return { ...pack, voiceKey: adVoiceOf(ad, pack), voiceChanges: ad.voiceChanges ?? 0 };
+}
 
 const fail = (code: GenerateCode, packId?: string): GenerateFail => ({ ok: false, code, message: GENERATE_MESSAGES[code], ...(packId ? { packId } : {}) });
 
@@ -980,7 +1017,29 @@ export function createAdPackEngine(deps: GenerateDeps) {
       regenerate = pack !== null && pack.generatedAt !== null;
       version = regenerate && pack ? pack.version + 1 : 1;
       // The voice: chosen on the first pack; a regenerate keeps the stored one (changeVoice is the only way to change it).
-      const voiceKey: VoiceKey = pack && pack.generatedAt !== null && isVoiceKey(pack.voiceKey) ? pack.voiceKey : (input.voiceKey ?? DEFAULT_VOICE_KEY);
+      const voiceKeyAcademy: VoiceKey = pack && pack.generatedAt !== null && isUsableVoiceKey(pack.voiceKey) ? pack.voiceKey : (input.voiceKey ?? DEFAULT_VOICE_KEY);
+      // Batch 68 (Phase 2a), lead database: each of the two videos (5b phone, 17 loupe) gets its own voice (voice-pick.ts), from
+      // the customer's mode and ticks (this round's, else the pack's), rotated away from their last pack and from the area.
+      let ldVoices: Record<string, VoiceKey> | null = null;
+      const voiceMode: VoiceMode = input.voiceMode ?? pack?.voiceMode ?? 'mix';
+      const voiceChoices: VoiceKey[] = (input.voiceChoices ?? pack?.voiceChoices ?? []).filter(isVoiceKey);
+      if (route === 'leaddb') {
+        let lastPack: VoiceKey[] = [];
+        if (pack && pack.generatedAt !== null) {
+          const prev = (await store.listAds(ownerId, pack.id)).filter((a) => a.version === pack.version && (a.angle === '5b' || a.angle === '17'));
+          lastPack = prev.map((a) => a.voiceKey ?? pack.voiceKey).filter(isVoiceKey);
+        }
+        let areaRecent: VoiceKey[] = [];
+        if (!('error' in source) && store.otherVoicesInArea) {
+          try {
+            areaRecent = (await store.otherVoicesInArea(ownerId, lookKey(coverageFor(input, source.areaLabel), source.areaKey))).filter(isVoiceKey);
+          } catch {
+            areaRecent = [];
+          }
+        }
+        ldVoices = pickVoices({ videoKinds: LD_VIDEO_KINDS, mode: voiceMode, chosen: voiceChoices, avoid: { lastPack, areaRecent }, seed: `${ownerId}:${version}` });
+      }
+      const voiceKey: VoiceKey = ldVoices ? ldVoices.phone : voiceKeyAcademy;
       const figure: Figure | null =
         'error' in source ? null : buildFigure({ area_label: source.areaLabel, agg: source.agg, feePct: input.brand.feePct ?? null, netIncludesFee: NET_INCLUDES_MANAGEMENT_FEE, minSamples: settings.minAreaSamples });
       // Worst case, before any paid call: the images (free), the voiceover and the render sandbox at its time limit.
@@ -1146,6 +1205,8 @@ export function createAdPackEngine(deps: GenerateDeps) {
         files: { images: imagesByAngle.get(p.angle) ?? [], video: p.video === 'coming' ? (status === 'preview' ? { status: 'queued' } : { status: 'coming' }) : null } satisfies AdFiles,
         // Batch 55 step 5 (55c A6): the lead database route records each ad's concept and format; Academy rows carry neither.
         ...(route === 'leaddb' ? conceptFor(p.angle) : {}),
+        // Batch 68 (Phase 2a): the voice of each of the two videos, on the lead database route only.
+        ...(ldVoices && (p.angle === '5b' || p.angle === '17') ? { voiceKey: ldVoices[p.angle === '5b' ? 'phone' : 'loupe'] } : {}),
       }));
       await store.clearAdsOfVersion(ownerId, taken.id, version);
       const stored = await store.insertAds(ownerId, newAds);
@@ -1176,6 +1237,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
           regenCount,
           // voiceChanges is deliberately NOT touched: the allowance is per pack, a regenerate does not give it back.
           voiceKey,
+          ...(route === 'leaddb' ? { voiceMode, voiceChoices } : {}),
           websiteId: input.websiteId ?? taken.websiteId,
         },
         { from: ['generating'] },
@@ -1304,6 +1366,24 @@ export function createAdPackEngine(deps: GenerateDeps) {
     return deps.renders.get(pack.id, pack.version);
   }
 
+  /** Batch 68 (Phase 2a): each of a lead database pack's two videos, its voice and whether it can be re-voiced now. */
+  async function adVoicesOf(pack: PackRow, ads: PackAdRow[], settings: AdPackSettings): Promise<NonNullable<PackView['adVoices']>> {
+    const out: NonNullable<PackView['adVoices']> = {};
+    if (pack.route !== 'leaddb') return out;
+    for (const angle of ['5b', '17'] as const) {
+      const ad = ads.find((a) => a.angle === angle && a.version === pack.version);
+      if (!ad) continue;
+      const render = deps.renders.getKind ? await deps.renders.getKind(pack.id, pack.version, angle === '5b' ? 'phone' : 'loupe') : null;
+      const key = adVoiceOf(ad, pack);
+      // A video whose render row is not there yet (the example report is still being made) cannot be re-voiced.
+      const state = render
+        ? voiceChangeState(adPackFor(pack, ad), render, settings)
+        : { blocked: { code: 'video_running' as VideoActionCode, message: VIDEO_MESSAGES.video_running }, free: false, changesLeft: Math.max(0, settings.voiceChanges - (ad.voiceChanges ?? 0)) };
+      out[angle] = { key, changesLeft: state.changesLeft, canChange: state.blocked === null, free: state.free, blocked: state.blocked };
+    }
+    return out;
+  }
+
   async function approvePack(req: { ownerId: string; expectedVersion?: number }): Promise<ApproveResult> {
     const no = (code: ApproveCode, message: string): ApproveResult => ({ ok: false, code, message });
     if (!req || typeof req.ownerId !== 'string' || !UUID_RE.test(req.ownerId)) return no('invalid_input', GENERATE_MESSAGES.invalid_input);
@@ -1347,6 +1427,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
       freeRegensLeft: Math.max(0, settings.freeRegens - pack.regenCount),
       render: renderViewOf(renderRow),
       video: videoViewOf(slot, renderRow, pack.status, settings.renderMaxAttempts),
+      adVoices: await adVoicesOf(pack, ads, settings),
       voice: {
         key: isVoiceKey(pack.voiceKey) ? pack.voiceKey : null,
         changesLeft: state.changesLeft,
@@ -1373,9 +1454,12 @@ export function createAdPackEngine(deps: GenerateDeps) {
    * files cleared, voice_key = new; refused while running); (4) the 5b slot becomes {status:'queued'}. A failure at
    * (2) or (3) puts (1) back, so the old voice and the allowance are as they were.
    */
-  async function changeVoice(req: { ownerId: string; voiceKey: string; expectedVersion?: number }): Promise<ChangeVoiceResult> {
+  async function changeVoice(req: { ownerId: string; voiceKey: string; expectedVersion?: number; /** Batch 68: re-voice just this video (lead database route) */ angle?: '5b' | '17' }): Promise<ChangeVoiceResult> {
     const no = (code: VideoActionCode, message: string): ChangeVoiceResult => ({ ok: false, code, message });
-    if (!req || typeof req.ownerId !== 'string' || !UUID_RE.test(req.ownerId) || !isVoiceKey(req.voiceKey)) return no('invalid_input', GENERATE_MESSAGES.invalid_input);
+    // Batch 68: only a voice in the house account is ever generated with.
+    if (!req || typeof req.ownerId !== 'string' || !UUID_RE.test(req.ownerId) || !isUsableVoiceKey(req.voiceKey)) return no('invalid_input', GENERATE_MESSAGES.invalid_input);
+    if (req.angle !== undefined && req.angle !== '5b' && req.angle !== '17') return no('invalid_input', GENERATE_MESSAGES.invalid_input);
+    if (req.angle !== undefined) return changeAdVoice({ ownerId: req.ownerId, voiceKey: req.voiceKey, angle: req.angle, expectedVersion: req.expectedVersion });
     const voiceKey = req.voiceKey;
     let reverted: PackRow | null = null;
     try {
@@ -1411,6 +1495,73 @@ export function createAdPackEngine(deps: GenerateDeps) {
       return { ok: true, packId: pack.id, version: pack.version, voiceKey, free: state.free, changesLeft: Math.max(0, settings.voiceChanges - patched.voiceChanges) };
     } catch (e) {
       if (reverted) await revertVoice(req.ownerId, reverted);
+      log('voice_change_failed', { code: e instanceof StoreError ? e.code : 'error' });
+      return no('store_failed', TRY_AGAIN);
+    }
+  }
+
+  /**
+   * Batch 68 (Phase 2a): another voice for ONE video of a lead database pack ("Try a different voice"). Costs one voice
+   * render and never a round; the other video is untouched. One change per video per round: ad_pack_ads.voice_changes
+   * is on the ad's row, and a new round makes new rows. Same rules as changeVoice (preview only, not while running,
+   * free when the old voice was unavailable, a different voice, the cost caps before anything is paid), plus: not the
+   * voice the other video has.
+   */
+  async function changeAdVoice(req: { ownerId: string; voiceKey: VoiceKey; angle: '5b' | '17'; expectedVersion?: number }): Promise<ChangeVoiceResult> {
+    const no = (code: VideoActionCode, message: string): ChangeVoiceResult => ({ ok: false, code, message });
+    const kind = req.angle === '5b' ? 'phone' : 'loupe';
+    let undo: (() => Promise<void>) | null = null;
+    try {
+      const pack = await store.getPack(req.ownerId);
+      if (!pack) return no('no_pack', 'There is no pack yet.');
+      if (pack.route !== 'leaddb') return no('invalid_input', GENERATE_MESSAGES.invalid_input);
+      if (req.expectedVersion !== undefined && req.expectedVersion !== pack.version) return no('not_preview', VIDEO_MESSAGES.stale);
+      const [ads, settings] = await Promise.all([store.listAds(req.ownerId, pack.id), store.readSettings()]);
+      const ad = ads.find((a) => a.angle === req.angle && a.version === pack.version) ?? null;
+      const other = ads.find((a) => a.angle === (req.angle === '5b' ? '17' : '5b') && a.version === pack.version) ?? null;
+      const render = deps.renders.getKind ? await deps.renders.getKind(pack.id, pack.version, kind) : null;
+      if (!ad || !render || !store.setAdVoice) return no('video_running', VIDEO_MESSAGES.video_running);
+      const state = voiceChangeState(adPackFor(pack, ad), render, settings, req.voiceKey);
+      if (state.blocked) return no(state.blocked.code, state.blocked.message);
+      if (other && adVoiceOf(other, pack) === req.voiceKey) return no('same_voice', 'Your other video already has that voice. Choose a different one.');
+
+      const lines = cleanLines((ad.texts.ld?.scriptLines ?? String(ad.texts.script ?? '').split(/\n\s*\n/)).map(String));
+      const cap = await capRefusal(settings, await videoEstimateFor(settings, lines.length > 0 ? lines : ['x'.repeat(Math.min(MAX_VOICE_CHARACTERS, 600))], req.voiceKey), pack.route);
+      if (cap) {
+        log('voice_change_refused', { packId: pack.id, code: cap });
+        return no(cap, GENERATE_MESSAGES[cap]);
+      }
+
+      const before = { voiceKey: adVoiceOf(ad, pack), changes: ad.voiceChanges ?? 0, packVoice: pack.voiceKey };
+      const changes = state.free ? before.changes : before.changes + 1;
+      // Guarded on the count read above: a second quick click finds it moved and is refused, never a second change.
+      if (!(await store.setAdVoice(req.ownerId, ad.id, req.voiceKey, changes, before.changes))) return no('voice_limit_used', VIDEO_MESSAGES.voice_limit_used);
+      undo = async () => {
+        try {
+          await store.setAdVoice?.(req.ownerId, ad.id, before.voiceKey ?? pack.voiceKey ?? DEFAULT_VOICE_KEY, before.changes, changes);
+          if (req.angle === '5b') await store.updatePack(req.ownerId, pack.id, { voiceKey: before.packVoice }, { from: ['preview'] });
+        } catch {
+          log('voice_revert_failed', { packId: pack.id, code: 'store_failed' });
+        }
+      };
+      // The pack's own voice follows its 5b video (the example report row and the notice fallback use it).
+      if (req.angle === '5b' && !(await store.updatePack(req.ownerId, pack.id, { voiceKey: req.voiceKey }, { from: ['preview'] }))) {
+        await undo();
+        return no('not_preview', NOT_PREVIEW_MESSAGE);
+      }
+      const gone = await deps.deleteFiles(voiceFilePathsFor(req.ownerId, pack.id, pack.version, kind));
+      if (!gone.ok) throw new StoreError('voice_files');
+      const row = await deps.renders.requeue({ packId: pack.id, version: pack.version, voiceKey: req.voiceKey, kind });
+      if (!row) {
+        await undo();
+        return no('video_running', VIDEO_MESSAGES.video_running);
+      }
+      undo = null;
+      await setSlot(req.ownerId, ad.id, pack.id, { status: 'queued' });
+      log('voice_changed', { packId: pack.id, code: state.free ? 'free' : 'counted' });
+      return { ok: true, packId: pack.id, version: pack.version, voiceKey: req.voiceKey, angle: req.angle, free: state.free, changesLeft: Math.max(0, settings.voiceChanges - changes) };
+    } catch (e) {
+      if (undo) await undo();
       log('voice_change_failed', { code: e instanceof StoreError ? e.code : 'error' });
       return no('store_failed', TRY_AGAIN);
     }
