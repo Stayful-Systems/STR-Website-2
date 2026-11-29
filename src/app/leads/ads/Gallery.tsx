@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { DownloadMenu } from "./Downloads";
-import { VideoBlock } from "./VideoBlock";
+import { VideoBlock, VideoVoice } from "./VideoBlock";
 import { INK, SOFT } from "./ui";
 import type { AdCardVm, AdVm, VoiceVm } from "./view";
 
@@ -82,6 +82,8 @@ export function AdCard({ ad, pack, voice }: { ad: AdVm; pack: { id: string; vers
       ) : ad.cards.length > 0 ? (
         <PictureStrip ad={ad} cards={ad.cards} />
       ) : null}
+
+      {ad.video && ad.voice ? <VideoVoice key={`${pack.version}:${ad.voice.current ?? ""}`} packId={pack.id} version={pack.version} voice={ad.voice} ready={ad.video.card.state === "ready"} /> : null}
 
       <div className="mt-auto">
         <DownloadMenu adId={ad.id} groups={ad.downloads} noun={isVideo ? "video" : "picture"} />

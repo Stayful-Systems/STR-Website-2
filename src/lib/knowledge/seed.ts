@@ -1100,13 +1100,13 @@ export const SEED: readonly SeedEntry[] = [
   },
   {
     slug: 'adpack_video_voice',
-    from: 'Batch 38b, landlord ad pack (the tenant notice video: three voices with a sample to hear first, made in a few minutes, the voice can be changed before approving; the count is the ad_pack_voice_changes setting)',
+    from: 'Batch 38b, landlord ad pack (the tenant notice video: a voice with a sample to hear first, made in a few minutes, the voice can be changed before approving; the count is the ad_pack_voice_changes setting). Batch 68 Phase 2a: the lead database route has two voiced videos, each with its own voice (mix or choose, one change per video), and only voices already set up for us are offered',
     category: 'how_it_works',
     channels: ['view', 'chat'],
     showWhen: null,
-    question: 'Which voice does my tenant notice video use?',
-    variants: ['Can I hear the voices before my video is made?', 'Who narrates my ad video?', 'Why is my ad video still being made?', 'Why does my video say a voice is not available?', 'How long does the notice video take?', 'Can I change the voice on my video ad?', 'Can I change the video voice after I approve?'],
-    answer: 'Your tenant notice video has a voiceover and the words on screen, so it works with the sound off. Before you make your ads you pick a voice from a short list and can play a sample of each first. The video takes a few minutes to make, and you can leave the page and come back. Before you approve you can change the voice a set number of times, currently {ad_pack_voice_changes}, and the video is made again; after you approve the voice is fixed. If a voice isn’t available yet you choose another, at no cost to your allowance. You can approve once the video is ready.',
+    question: 'Which voice does my video use?',
+    variants: ['Can I hear the voices before my video is made?', 'Who narrates my ad video?', 'Why is my ad video still being made?', 'Why does my video say a voice is not available?', 'How long does the video take?', 'Can I change the voice on my video ad?', 'Can I change the video voice after I approve?', 'Why do my two videos have different voices?', 'What does Mix voices for me mean?', 'Can I pick my own voices?', 'Can I change the voice on just one video?'],
+    answer: 'Your videos have a voiceover and the words on screen, so they work with the sound off. You can play a sample of each voice first. With two videos, each gets its own voice: choose Mix voices for me and we pick a different one for each, or tick your own and each video gets a different one (one tick means both use it). The videos take a few minutes to make. Before you approve you can try a different voice on a video a set number of times, currently {ad_pack_voice_changes}; only that video is made again. If a voice isn’t available yet you choose another, at no cost to your allowance.',
   },
   {
     slug: 'adpack_video_email',

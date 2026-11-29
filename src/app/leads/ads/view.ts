@@ -273,6 +273,9 @@ export function coverageStart(i: { mode: CoverageFormMode; keys: readonly string
 
 export const VOICE_STEP_TITLE = 'Pick a voice for your video';
 export const VOICE_STEP_HELP = 'Tap the play button to hear each voice.';
+/** Batch 68: the lead database route has two videos, so the voice step is about voices, not one voice. */
+export const VOICE_STEP_TITLE_LD = 'Pick the voices for your videos';
+export const VOICE_STEP_HELP_LD = 'Your two videos each get their own voice. You hear every voice before you choose.';
 export const PHOTOS_TITLE = 'Add your own photos (optional)';
 export const PHOTOS_HELP = 'We put them behind the words on your ads. Use JPG or PNG, up to 4. Without photos, your ads use your colour and logo.';
 export const START_BUTTON = 'Make my ads';
@@ -615,7 +618,32 @@ export type AdVm = {
   concept?: string;
   /** What can be downloaded now, by size (empty while the video is still being made). */
   downloads: DownloadGroup[];
+  /** Batch 68 (Phase 2a): this video's voice and its "Try a different voice" (lead database videos only). */
+  voice?: AdVoiceVm;
 };
+
+/** Batch 68 (Phase 2a): one video's voice, in plain words. */
+export type AdVoiceVm = {
+  angle: '5b' | '17';
+  current: VoiceKey | null;
+  currentLabel: string | null;
+  canChange: boolean;
+  /** Why a change is not possible right now, or null. */
+  blocked: string | null;
+  /** The voice the other video has (not offered for this one). */
+  other: VoiceKey | null;
+};
+
+export function adVoiceVm(angle: '5b' | '17', v: NonNullable<PackView['adVoices']>['5b'], other: VoiceKey | null): AdVoiceVm {
+  return {
+    angle,
+    current: v?.key ?? null,
+    currentLabel: voiceByKey(v?.key)?.label ?? null,
+    canChange: v?.canChange === true,
+    blocked: v?.blocked ? plainRefusal(v.blocked.code, v.blocked.message) : null,
+    other,
+  };
+}
 
 /** The downloads of one ad by size: a picture ad's whole set of pictures per size, or the video's file per size. */
 export function downloadGroups(ad: { cards: readonly AdCardVm[]; video: VideoVm | null }): DownloadGroup[] {
@@ -639,7 +667,7 @@ export function adViewModel(
   urlOf: (path: string) => string | null,
   live?: Pick<VideoView, 'status' | 'code' | 'poll' | 'canRetry' | 'message'> | null,
   /** Batch 55 step 5: the lead database route (the concept line, and 17's video). Absent: exactly as before. */
-  opts?: { route?: 'academy' | 'leaddb' },
+  opts?: { route?: 'academy' | 'leaddb'; /** Batch 68: this video's voice (lead database route) */ voice?: AdVoiceVm },
 ): AdVm {
   const pathOf = (name: string) => ad.files.images.find((f) => f.name === name)?.path ?? null;
   const cards = groupCardFiles(ad.files.images).map((c) => {
@@ -662,6 +690,7 @@ export function adViewModel(
     cards,
     video,
     downloads: downloadGroups({ cards, video }),
+    ...(ld && video && opts?.voice ? { voice: opts.voice } : {}),
   };
 }
 

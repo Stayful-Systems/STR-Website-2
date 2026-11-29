@@ -88,6 +88,9 @@ export async function generatePackAction(_prev: AdsState, formData: FormData): P
     typeOnly: text(formData.get('typeOnly')) === 'on',
     // 38b: the voice picked in the form (a regenerate sends none and keeps the pack's voice); ops.ts checks it is one of the three.
     voiceKey: text(formData.get('voiceKey')),
+    // Batch 68 (Phase 2a), the lead database route: mix or choose, and the ticked voices (ops.ts checks them).
+    ...(formData.has('voiceMode') ? { voiceMode: text(formData.get('voiceMode')) } : {}),
+    ...(formData.has('voiceMode') ? { voiceChoices: formData.getAll('voiceChoice').filter((v): v is string => typeof v === 'string') } : {}),
     // Batch 55 step 5 (Phase 3), the lead database route: anywhere in the UK, or the chosen places (ops.ts checks them).
     coverage: text(formData.get('coverage')),
     coverageAreas: formData.getAll('coverageArea').filter((v): v is string => typeof v === 'string'),
@@ -108,7 +111,7 @@ export async function approvePackAction(_prev: AdsState, formData: FormData): Pr
 
 /** 38b: another voice for the video, before approving; the version on screen is pinned. */
 export async function changeVoiceAction(_prev: AdsState, formData: FormData): Promise<AdsState> {
-  const out = await changeVoiceOp(liveDeps(), { packId: text(formData.get('packId')), voiceKey: text(formData.get('voiceKey')), version: text(formData.get('version')) });
+  const out = await changeVoiceOp(liveDeps(), { packId: text(formData.get('packId')), voiceKey: text(formData.get('voiceKey')), version: text(formData.get('version')), ...(formData.has('angle') ? { angle: text(formData.get('angle')) } : {}) });
   revalidatePath(ADS_PATH);
   return out;
 }

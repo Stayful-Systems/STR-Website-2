@@ -17,7 +17,7 @@ import { Calm } from "./ui";
 import { ConnectSheet } from "./ConnectSheet";
 import { YourAds } from "./YourAds";
 import { packScreen, regenView } from "./state";
-import { adViewModel, approvalVm, profileHint, areaPreviewView, brandOfSettings, brandProblemText, eligibilityView, figureCallout, previewPathsOf, problemView, regenIntro, stageOf, voiceVm, type AreaPreviewView } from "./view";
+import { adVoiceVm, adViewModel, approvalVm, profileHint, areaPreviewView, brandOfSettings, brandProblemText, eligibilityView, figureCallout, previewPathsOf, problemView, regenIntro, stageOf, voiceVm, type AreaPreviewView } from "./view";
 
 export const metadata: Metadata = { title: "Your Facebook ads — Stayful Intelligence", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -140,7 +140,12 @@ export default async function AdsPage() {
   }
 
   // ── Making (the video is on its way), ready to look at, ready to use ──
-  const adVms = ads.map((a) => adViewModel(a, (path) => urls.get(path) ?? null, a.angle === "5b" ? view.video : null, pack.route === "leaddb" ? { route: "leaddb" } : undefined));
+  const adVms = ads.map((a) => {
+    const av = view.adVoices;
+    const mine = a.angle === "5b" || a.angle === "17" ? av?.[a.angle] : undefined;
+    const theirs = a.angle === "5b" ? av?.["17"] : a.angle === "17" ? av?.["5b"] : undefined;
+    return adViewModel(a, (path) => urls.get(path) ?? null, a.angle === "5b" ? view.video : null, pack.route === "leaddb" ? { route: "leaddb", ...(mine && (a.angle === "5b" || a.angle === "17") ? { voice: adVoiceVm(a.angle, mine, theirs?.key ?? null) } : {}) } : undefined);
+  });
   const videoState = adVms.find((a) => a.video)?.video?.card.state ?? null;
   const stage = stageOf(screen.kind, videoState);
   if (stage !== "making" && stage !== "review" && stage !== "approved") return null;
@@ -156,7 +161,7 @@ export default async function AdsPage() {
         approval={approvalVm(view)}
         notice={screen.notice}
         figure={figureCallout(pack.figures)}
-        more={stage === "making" ? null : <MoreOptions pack={packRef} voice={voice} canChangeVoice={stage === "review"} regenerate={regenerate} regenIntro={intro} />}
+        more={stage === "making" ? null : <MoreOptions pack={packRef} voice={voice} canChangeVoice={stage === "review"} hideVoice={pack.route === "leaddb"} regenerate={regenerate} regenIntro={intro} />}
       />
       {previewNotice}
       {hintNotice}

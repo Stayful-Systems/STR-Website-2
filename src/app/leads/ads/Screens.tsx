@@ -154,8 +154,9 @@ function LooksGood({ packId, version, approval }: { packId: string; version: num
 
 // ── More options: change the voice, make new ads ──
 
-export function MoreOptions({ pack, voice, canChangeVoice, regenerate, regenIntro }: { pack: { id: string; version: number }; voice: VoiceVm; canChangeVoice: boolean; regenerate: React.ReactNode | null; regenIntro: string | null }) {
-  const showVoice = canChangeVoice;
+export function MoreOptions({ pack, voice, canChangeVoice, hideVoice = false, regenerate, regenIntro }: { pack: { id: string; version: number }; voice: VoiceVm; canChangeVoice: boolean; hideVoice?: boolean; regenerate: React.ReactNode | null; regenIntro: string | null }) {
+  // Batch 68: a lead database pack changes a voice under each video, so the one pack-wide change is not offered there (hideVoice).
+  const showVoice = canChangeVoice && !hideVoice;
   if (!showVoice && !regenIntro) return null;
   return (
     <details className="rounded-2xl border border-border bg-card">

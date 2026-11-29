@@ -4,12 +4,12 @@ import { useActionState, useRef, useState } from "react";
 import { DEFAULT_VOICE_KEY, type VoiceKey } from "@/lib/ad-packs/voices";
 import { useAdsActions } from "./ActionsContext";
 import type { AdsState } from "./ops";
-import { VoicePicker } from "./VoicePicker";
+import { VoiceModePicker, VoicePicker } from "./VoicePicker";
 import { CoveragePicker, type CoveragePickerProps } from "./CoveragePicker";
 import { BrandCard, brandCardProblems, type BrandCardValue } from "./BrandCard";
 import { shrinkIfNeeded } from "@/lib/images/shrink-client";
 import { Alert, btnPrimary, btnSecondary, Calm, card, fieldCls, INK, SOFT, StickyBar } from "./ui";
-import { AREA_HINT, AREA_LABEL, AREA_PLACEHOLDER, areaPreviewView, MAKING_ADS_TEXT, NO_LOGO_TEXT, PHOTOS_HELP, PHOTOS_TITLE, REGEN_BUTTON, START_BUTTON, START_BUTTON_AGAIN, VOICE_STEP_HELP, VOICE_STEP_TITLE, type AreaPreviewView } from "./view";
+import { AREA_HINT, AREA_LABEL, AREA_PLACEHOLDER, areaPreviewView, MAKING_ADS_TEXT, NO_LOGO_TEXT, PHOTOS_HELP, PHOTOS_TITLE, REGEN_BUTTON, START_BUTTON, START_BUTTON_AGAIN, VOICE_STEP_HELP, VOICE_STEP_HELP_LD, VOICE_STEP_TITLE, VOICE_STEP_TITLE_LD, type AreaPreviewView } from "./view";
 
 /**
  * Batch 38c: the form that makes the ads. For a first time it asks three small
@@ -66,6 +66,7 @@ export function StartForm(p: StartFormProps) {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [typeOnly, setTypeOnly] = useState(true);
   const [voiceKey, setVoiceKey] = useState<VoiceKey>(DEFAULT_VOICE_KEY);
+  const [voicesReady, setVoicesReady] = useState(true);
   const asked = useRef(0);
   const again = p.mode === "again";
   const [coverageState, setCoverageState] = useState({ ready: true, dirty: false });
@@ -125,7 +126,7 @@ export function StartForm(p: StartFormProps) {
   const dirty = brandDirty || (usesCoverage ? coverageState.dirty : areaKey !== (p.initialAreaKey ?? "")) || photos.map((x) => x.ref).join("|") !== p.initialPhotos.map((x) => x.ref).join("|");
   const hidden = again && (p.blockReason ?? null) !== null && !dirty;
   const askTick = brand === null && !p.hasLogo;
-  const blocked = (brand === null && p.problems.length > 0) || !brandReady || (usesCoverage ? !coverageState.ready : !areaKey || !preview?.ok) || uploading || (askTick && !typeOnly);
+  const blocked = (brand === null && p.problems.length > 0) || !brandReady || (usesCoverage ? !coverageState.ready : !areaKey || !preview?.ok) || uploading || (askTick && !typeOnly) || (usesCoverage && !again && !voicesReady);
   const button = pending ? "Making your ads…" : again ? REGEN_BUTTON : p.failedBefore ? START_BUTTON_AGAIN : START_BUTTON;
 
   const submit = (
@@ -159,9 +160,9 @@ export function StartForm(p: StartFormProps) {
 
       {again ? null : (
         <section className={`${card} min-w-0`} aria-labelledby="voice-title">
-          <h2 id="voice-title" className={`text-xl font-bold ${INK}`}>{VOICE_STEP_TITLE}</h2>
-          <p className={`mb-3 mt-1 text-base ${SOFT}`}>{VOICE_STEP_HELP}</p>
-          <VoicePicker name="voiceKey" value={voiceKey} onChange={setVoiceKey} />
+          <h2 id="voice-title" className={`text-xl font-bold ${INK}`}>{usesCoverage ? VOICE_STEP_TITLE_LD : VOICE_STEP_TITLE}</h2>
+          <p className={`mb-3 mt-1 text-base ${SOFT}`}>{usesCoverage ? VOICE_STEP_HELP_LD : VOICE_STEP_HELP}</p>
+          {usesCoverage ? <VoiceModePicker onReady={setVoicesReady} disabled={pending} /> : <VoicePicker name="voiceKey" value={voiceKey} onChange={setVoiceKey} />}
         </section>
       )}
 

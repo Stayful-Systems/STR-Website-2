@@ -44,7 +44,8 @@ import { MAX_COVERAGE_AREAS, makeCoverage, type Coverage } from '../../../lib/ad
 import type { AdRoute, PackEligibilityReason } from '../../../lib/ad-packs/eligibility.ts';
 import { checkPhoto, cleanPhotoRefs, MAX_UPLOADS_PER_OWNER, PHOTO_MESSAGES, uploadRef } from '../../../lib/ad-packs/photos.ts';
 import type { PackAdRow } from '../../../lib/ad-packs/store-types.ts';
-import { isVoiceKey, type VoiceKey } from '../../../lib/ad-packs/voices.ts';
+import { isUsableVoiceKey, type VoiceKey } from '../../../lib/ad-packs/voices.ts';
+import { isVoiceMode, type VoiceMode } from '../../../lib/ad-packs/voice-pick.ts';
 import { validateCompany } from '../setup/website/steps.ts';
 import { areaPreviewView, brandOfSettings, brandProblemText, BRAND_COLOUR_MISSING, BRAND_LOGO_FAILED, BRAND_LOGO_MAX_BYTES, BRAND_LOGO_TOO_BIG, BRAND_NAME_MISSING, BRAND_NAME_REFUSED, BRAND_NAME_TOO_LONG, BRAND_SAVE_FAILED, copyTargetExists, eligibilitySentence, isCopyKind, LOGO_REFUSAL, plainRefusal, pollViewOf, isVideoFileName, VIDEO_POSTER_NAME, type AreaPreviewInput, type AreaPreviewView, type CopyKind, type PollView, type SiteBrandInput } from './view.ts';
 
@@ -67,7 +68,8 @@ export const MESSAGES = {
   try_again: 'Something went wrong. Please try again.',
   download: 'We could not make that download link. Please try again.',
   not_eligible: 'Your Facebook ads are not available for this account yet.',
-  voice: 'Please choose one of the three voices.',
+  voice: 'Please choose one of the voices in the list.',
+  voice_none: 'Please tick at least one voice, or choose Mix voices for me.',
   coverage: 'Please choose Anywhere in the UK, or choose your areas.',
   coverage_none: 'Please choose at least one place, or pick Anywhere in the UK.',
   coverage_many: `You can choose up to ${MAX_COVERAGE_AREAS} places.`,
@@ -106,7 +108,7 @@ export interface AdsDeps {
   generate(req: GenerateRequest): Promise<GenerateResult>;
   approve(req: { ownerId: string; expectedVersion?: number }): Promise<ApproveResult>;
   /** 38b: another voice for the same version, before approving. */
-  changeVoice(req: { ownerId: string; voiceKey: string; expectedVersion?: number }): Promise<ChangeVoiceResult>;
+  changeVoice(req: { ownerId: string; voiceKey: string; expectedVersion?: number; /** Batch 68: just this video (lead database route) */ angle?: '5b' | '17' }): Promise<ChangeVoiceResult>;
   /** 38b: try a failed video again. */
   retryVideo(req: { ownerId: string; expectedVersion?: number }): Promise<RetryVideoResult>;
   /** One pack ad, only if it is the owner's. */
@@ -160,7 +162,7 @@ async function ownPack(deps: AdsDeps, ownerId: string, packId: unknown): Promise
  * `coverage` ('uk' | 'areas') and `coverageAreas` (the chosen keys, in order) are read on the lead database route only
  * (Phase 3); the Academy route ignores them.
  */
-export type GenerateInput = { packId?: unknown; areaKey?: unknown; photoRefs?: unknown; typeOnly?: unknown; voiceKey?: unknown; coverage?: unknown; coverageAreas?: unknown; companyName?: unknown; brandColour?: unknown };
+export type GenerateInput = { packId?: unknown; areaKey?: unknown; photoRefs?: unknown; typeOnly?: unknown; voiceKey?: unknown; voiceMode?: unknown; voiceChoices?: unknown; coverage?: unknown; coverageAreas?: unknown; companyName?: unknown; brandColour?: unknown };
 
 export type BrandChoice = { ok: true; companyName: string; brandColour: string } | { ok: false; error: string };
 
@@ -270,8 +272,23 @@ export async function generateOp(deps: AdsDeps, input: GenerateInput): Promise<A
   if (brand.logoUrl === null && !typeOnly) return { error: LOGO_REFUSAL };
   // 38b: the voice for the video. Absent (a regenerate keeps the pack's voice) is fine; anything else must be one of the three.
   const voiceSent = input.voiceKey !== undefined && input.voiceKey !== null && input.voiceKey !== '';
-  if (voiceSent && !isVoiceKey(input.voiceKey)) return { error: MESSAGES.voice };
-  const voiceKey: VoiceKey | undefined = voiceSent && isVoiceKey(input.voiceKey) ? input.voiceKey : undefined;
+  // Batch 68: only a voice in the house account can be picked; the others are never offered or accepted.
+  if (voiceSent && !isUsableVoiceKey(input.voiceKey)) return { error: MESSAGES.voice };
+  const voiceKey: VoiceKey | undefined = voiceSent && isUsableVoiceKey(input.voiceKey) ? input.voiceKey : undefined;
+  // Batch 68 (Phase 2a), the lead database route: "Mix voices for me" (default) or "Choose my voices" with at least one tick.
+  let voiceMode: VoiceMode | undefined;
+  let voiceChoices: VoiceKey[] | undefined;
+  if (leadDbRoute) {
+    const modeSent = input.voiceMode !== undefined && input.voiceMode !== null && input.voiceMode !== '';
+    if (modeSent && !isVoiceMode(input.voiceMode)) return { error: MESSAGES.voice };
+    if (modeSent && isVoiceMode(input.voiceMode)) voiceMode = input.voiceMode;
+    if (Array.isArray(input.voiceChoices)) {
+      const ticks = input.voiceChoices.filter((k): k is string => typeof k === 'string' && k !== '');
+      if (ticks.some((k) => !isUsableVoiceKey(k))) return { error: MESSAGES.voice };
+      voiceChoices = [...new Set(ticks)] as VoiceKey[];
+    }
+    if (voiceMode === 'choose' && (voiceChoices ?? []).length === 0) return { error: MESSAGES.voice_none };
+  }
 
   // Everything is checked: the brand card's changes are saved to the owner's own calculator site, then the ads are made.
   if (brandToSave) {
@@ -293,6 +310,8 @@ export async function generateOp(deps: AdsDeps, input: GenerateInput): Promise<A
       ...(leadDbRoute && coverage ? { coverage } : {}),
       typeOnly: brand.logoUrl === null && typeOnly,
       ...(voiceKey ? { voiceKey } : {}),
+      ...(voiceMode ? { voiceMode } : {}),
+      ...(voiceMode === 'choose' && voiceChoices ? { voiceChoices } : {}),
     },
   });
   if (!result.ok) return { error: plainRefusal(result.code, result.message) };
@@ -419,17 +438,20 @@ async function mustOwnPack(deps: AdsDeps, ownerId: string, packId: unknown): Pro
   return mine.ok ? mine.view : null;
 }
 
-export async function changeVoiceOp(deps: AdsDeps, input: { packId?: unknown; voiceKey?: unknown; version?: unknown }): Promise<AdsState> {
+export async function changeVoiceOp(deps: AdsDeps, input: { packId?: unknown; voiceKey?: unknown; version?: unknown; angle?: unknown }): Promise<AdsState> {
   const s = await deps.session();
   if (!s.ok) return { error: sessionError(s) };
   const elig = await deps.eligibility(s.ownerId, { admin: s.admin });
   if (!elig.eligible) return { error: eligibilityError(elig) };
   if (!(await mustOwnPack(deps, s.ownerId, input.packId))) return { error: MESSAGES.not_found };
-  if (!isVoiceKey(input.voiceKey)) return { error: MESSAGES.voice };
+  if (!isUsableVoiceKey(input.voiceKey)) return { error: MESSAGES.voice };
+  const sentAngle = input.angle !== undefined && input.angle !== null && input.angle !== '';
+  if (sentAngle && input.angle !== '5b' && input.angle !== '17') return { error: MESSAGES.not_found };
+  const angle = sentAngle ? (input.angle as '5b' | '17') : undefined;
   const expectedVersion = shownVersion(input.version);
   if (expectedVersion === undefined) return { error: MESSAGES.not_found };
 
-  const out = await deps.changeVoice({ ownerId: s.ownerId, voiceKey: input.voiceKey, expectedVersion });
+  const out = await deps.changeVoice({ ownerId: s.ownerId, voiceKey: input.voiceKey, expectedVersion, ...(angle ? { angle } : {}) });
   if (!out.ok) return { error: plainRefusal(out.code, out.message) };
   return { ok: true, notice: out.free ? 'Your video is being made again with the new voice. This change was free.' : 'Your video is being made again with the new voice. This takes about 5 to 10 minutes, and we will email you when it is ready.' };
 }
