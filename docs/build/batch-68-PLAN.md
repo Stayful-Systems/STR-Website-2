@@ -21,8 +21,11 @@
     only Jane, Olivia, Oliver. Per-video changes use the existing ad_pack_voice_changes setting; the pack-wide change is
     hidden on lead database packs. AD_COLUMNS/PACK_COLUMNS read the new columns, so the Phase 2 schema block MUST be
     applied before this deploys.
-- [ ] Phase 2b: F3 show what they'll get
-  - Notes:
+- [x] Phase 2b: F3 show what they'll get
+  - Notes: Samples made with the real renderer (example report, carousel, phone frames, report_walk.py, loupe.py) but
+    no ElevenLabs key here, so the videos are silent and the sound button is hidden (SAMPLES_HAVE_VOICE in
+    SampleGallery.tsx). Zac can re-run the script with the key and flip it. Zip route takes ?set=<packId>; the README
+    shows the ad name, which carries the SI code. Report PDF for samples is built directly (render.tsx is server-only).
 - [ ] Phase 3a: F5 different and fresh
   - Notes:
 - [ ] Phase 3b: F6 professional finish
