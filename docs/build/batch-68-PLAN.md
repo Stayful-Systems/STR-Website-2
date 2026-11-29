@@ -5,8 +5,12 @@
 - Claim issue: Stayful-Systems/lead-database#388
 
 ## Phases
-- [ ] Phase 0: audit
-  - Notes:
+- [x] Phase 0: audit
+  - Notes: Body limit key is `experimental.serverActions.bodySizeLimit` (Next 16.4.6 docs). Admin alerts: `ADMIN_EMAILS`
+    env (`src/lib/admin.ts`), pattern `sendAdminReportEmail` in `src/lib/feedback/server.ts`. Voices: 20 picked in
+    `docs/build/batch-68-voices.md` (12 in house, 8 for Zac to add). Render route `maxDuration = 300`, one row per kind
+    per cron pass, so two voice renders fit; voice about 50p each keeps a pack well under the £5 ceiling. Round limit
+    lives only in STR; failed and checks_failed runs already never count (`countsAsRound`).
 - [ ] Phase 1: F1 failure + F4 logos
   - Notes:
 - [ ] Phase 2a: F2 voices
