@@ -401,6 +401,12 @@ test('batch 68: a real-style slug passes without the house flag', () => {
   assert.deepEqual(out.failures.filter((f) => f.check === 'source_brand'), []);
 });
 
+test('batch 68: a link that only starts like the own address (slug plus more letters) is still scanned', () => {
+  const c = leadDbPackWithSlug('abc');
+  c.ads[0].link = c.ads[0].link.replace('/s/abc', `/s/abc${SRC.toLowerCase()}`);
+  assert.ok(runChecks(c).failures.some((f) => f.rule === 'source_word'));
+});
+
 test('batch 68: the query string stays scanned (the source word in the campaign part still fails)', () => {
   const c = leadDbPackWithSlug('harbour-pine');
   c.ads[0].link += `&utm_campaign=${SRC.toLowerCase()}`;
