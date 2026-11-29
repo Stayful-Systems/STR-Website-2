@@ -142,7 +142,7 @@ test('ensureCalculatorSite has exactly the signature the signed routes import an
   assert.match(fn, /live_at: now/);
   assert.doesNotMatch(fn, /approved_at|pages:|domain/);
   assert.match(fn, /freeSlug\(/);
-  assert.match(fn, /makeSlug\(/);
+  assert.match(fn, /makeCalculatorSlug\(/);
   // A normal website is refused, an existing calculator site is returned.
   assert.match(fn, /reason: 'has_website'/);
   assert.match(fn, /created: false/);

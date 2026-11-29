@@ -5,7 +5,7 @@ import type { AdminPackRow, AdminView } from "@/lib/ad-packs/admin-view";
 import type { LinkMissingAdminResult, RegenerateResult } from "@/lib/ad-packs/admin-run";
 import type { AdAccountAdminRow } from "@/lib/leaddb/ad-account-admin";
 import { LeadDbAccounts } from "./LeadDbAccounts";
-import { dryRunLinkMissingAction, dryRunRegenerateAction, runLinkMissingAction, runRegenerateAction } from "./actions";
+import { dryRunLinkMissingAction, dryRunRegenerateAction, runLinkMissingAction, runRegenerateAction, retryFailedPackAction, setHouseOwnersAction } from "./actions";
 
 const button = "rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-60";
 const WHEN = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "2-digit", timeZone: "Europe/London" });
@@ -99,7 +99,49 @@ function LinkMissing({ owners }: { owners: { id: string; label: string }[] }) {
   );
 }
 
-export function AdPacksPanel({ view, accounts, accountsError }: { view: AdminView; accounts: AdAccountAdminRow[]; accountsError: boolean }) {
+/** Batch 68: the full technical failure list of a failed pack, and a Retry (re-runs the build and checks; never a round). */
+function FailedPack({ row }: { row: AdminPackRow }) {
+  const [done, setDone] = useState<RegenerateResult | null>(null);
+  const [pending, start] = useTransition();
+  if (!row.canRetry) return null;
+  const list = done ? done.lines : row.failureList;
+  return (
+    <div className="mt-2 space-y-1 rounded-md border border-destructive/30 p-2">
+      {row.errorCode ? <p className="text-xs text-destructive">Failed: <span className="font-mono">{row.errorCode}</span></p> : null}
+      {list.length > 0 ? (
+        <ul className="space-y-0.5 text-xs text-destructive">
+          {list.map((l, i) => (
+            <li key={i} className="whitespace-pre-wrap">{l}</li>
+          ))}
+        </ul>
+      ) : null}
+      <button type="button" disabled={pending} className={button} onClick={() => start(async () => setDone(await retryFailedPackAction(row.packId)))}>
+        {pending ? "Retrying…" : "Retry"}
+      </button>
+      {done ? <p className={done.ok ? "text-xs text-foreground" : "text-xs text-destructive"} role="status">{done.message}</p> : null}
+    </div>
+  );
+}
+
+/** Batch 68: house accounts (the operator's own test customers). For them the source word in an ad is a warning, not a failure. */
+function HouseAccounts({ ids }: { ids: string[] }) {
+  const [text, setText] = useState(ids.join("\n"));
+  const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <section className="mt-8">
+      <h2 className="text-lg font-semibold text-foreground">House accounts</h2>
+      <p className="mt-1 text-xs text-muted-foreground">Owner ids, one per line. For these accounts only, the source brand word in an ad is a warning and does not fail the checks. Every other check still applies.</p>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} className="mt-2 w-full max-w-xl rounded-md border border-border bg-background p-2 font-mono text-xs" aria-label="House account owner ids" />
+      <div className="mt-1 flex items-center gap-3">
+        <button type="button" disabled={pending} className={button} onClick={() => start(async () => setMsg(await setHouseOwnersAction(text)))}>{pending ? "Saving…" : "Save"}</button>
+        {msg ? <span role="status" className={msg.ok ? "text-xs text-foreground" : "text-xs text-destructive"}>{msg.message}</span> : null}
+      </div>
+    </section>
+  );
+}
+
+export function AdPacksPanel({ view, accounts, accountsError, houseOwnerIds }: { view: AdminView; accounts: AdAccountAdminRow[]; accountsError: boolean; houseOwnerIds: string[] }) {
   const { rows, totals } = view;
   const owners = rows.map((r) => ({ id: r.ownerId, label: r.company || r.email || r.ownerId.slice(0, 8) }));
   return (
@@ -145,7 +187,7 @@ export function AdPacksPanel({ view, accounts, accountsError }: { view: AdminVie
                     <div className="font-medium text-foreground">{r.company ?? "No company name"}</div>
                     <div className="text-muted-foreground">{r.email ?? r.ownerId.slice(0, 8)}</div>
                   </td>
-                  <td className="pr-3">{r.statusLabel}</td>
+                  <td className="pr-3">{r.statusLabel}<FailedPack row={r} /></td>
                   <td className="pr-3">{r.version}</td>
                   <td className="pr-3">{day(r.generatedAt)}</td>
                   <td className="pr-3">{day(r.approvedAt)}</td>
@@ -176,6 +218,8 @@ export function AdPacksPanel({ view, accounts, accountsError }: { view: AdminVie
           </table>
         )}
       </section>
+
+      <HouseAccounts ids={houseOwnerIds} />
 
       <LeadDbAccounts accounts={accounts} readError={accountsError} />
 

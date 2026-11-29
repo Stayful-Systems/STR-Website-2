@@ -134,7 +134,7 @@ export default async function AdsPage() {
   if (screen.kind === "checks_failed") {
     return (
       <LiveActions>
-        <ProblemScreen view={problemView(pack.checks)} more={<MoreOptions pack={{ id: pack.id, version: pack.version }} voice={voiceVm(view.voice)} canChangeVoice={false} regenerate={regenerate} regenIntro={intro} />} />
+        <ProblemScreen view={problemView(pack.checks, pack.route)} more={<MoreOptions pack={{ id: pack.id, version: pack.version }} voice={voiceVm(view.voice)} canChangeVoice={false} regenerate={regenerate} regenIntro={intro} />} />
       </LiveActions>
     );
   }

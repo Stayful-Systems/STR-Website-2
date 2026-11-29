@@ -12,6 +12,8 @@
  * Pure: no network, no database, no server-only.
  */
 
+import { SOURCE_NAME } from '../ad-packs/checks.ts';
+
 export const SLUG_MIN = 3;
 export const SLUG_MAX = 40;
 const SLUG_RE = /^[a-z0-9-]+$/;
@@ -81,6 +83,22 @@ export function makeSlug(name: unknown): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return s.slice(0, SLUG_MAX).replace(/-+$/g, '');
+}
+
+/**
+ * Batch 68: a slug for a NEW calculator site. The source brand word (SOURCE_NAME in ad-packs/checks.ts, never retyped here)
+ * is dropped from the company name first, so no ad link made from it can carry the word. Empty when nothing is left: the
+ * caller then uses its existing fallback. Existing slugs are never touched.
+ */
+export function makeCalculatorSlug(name: unknown, word: string = SOURCE_NAME): string {
+  if (typeof name !== 'string') return '';
+  const w = word.trim().toLowerCase();
+  if (w === '') return makeSlug(name);
+  const stripped = makeSlug(name)
+    .split('-')
+    .filter((part) => part !== '' && !part.includes(w))
+    .join('-');
+  return stripped.slice(0, SLUG_MAX).replace(/-+$/g, '');
 }
 
 /**

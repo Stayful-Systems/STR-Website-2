@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { pageGuard } from "@/lib/ad-packs/admin-run";
 import { loadAdPacksAdmin } from "@/lib/ad-packs/admin-server";
+import { readHouseOwnerIds } from "@/lib/ad-packs/house-owners-server";
 import { listAdAccounts } from "@/lib/leaddb/ad-account-server";
 import type { AdAccountAdminRow } from "@/lib/leaddb/ad-account-admin";
 import { AdPacksPanel } from "./AdPacksPanel";
@@ -26,6 +27,7 @@ export default async function AdminAdPacks() {
   if (guard === "not_found") notFound();
 
   const data = await loadAdPacksAdmin();
+  const houseOwnerIds = await readHouseOwnerIds();
   // Batch 55: the lead database ad accounts (states and flags only). A failed read says so; it never shows an empty list as if it were true.
   let accounts: AdAccountAdminRow[] = [];
   let accountsError = false;
@@ -49,7 +51,7 @@ export default async function AdminAdPacks() {
       {!data.available ? <p className="mt-3 rounded-md bg-muted p-3 text-sm text-muted-foreground">The database is not connected here, so nothing can be shown.</p> : null}
       {data.readError ? <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{data.readError}</p> : null}
       {data.linksTruncated ? <p className="mt-3 rounded-md bg-muted p-3 text-sm text-muted-foreground">There are more lead links than this page counts, so the lead numbers may be a little low.</p> : null}
-      <AdPacksPanel view={data.view} accounts={accounts} accountsError={accountsError} />
+      <AdPacksPanel view={data.view} accounts={accounts} accountsError={accountsError} houseOwnerIds={houseOwnerIds} />
     </main>
   );
 }

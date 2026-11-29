@@ -1,3 +1,4 @@
+import { alertFailedPackLive } from './failure-alert-server';
 import 'server-only';
 
 import { createAdPackEngine, type AdPackEngine, type ApproveResult, type ChangeVoiceResult, type GenerateDeps, type GenerateRequest, type GenerateResult, type PackView, type RetryVideoResult } from './generate-core.ts';
@@ -74,6 +75,8 @@ function realDeps(): GenerateDeps {
     log: (event, fields) => console.error(`[ad-packs] ${event}`, fields.packId ?? '-', fields.code ?? '-'),
     // Batch 55 step 2: the lead database is told once that this customer made ads (sent by /api/internal/leaddb-deliveries).
     onLeadDbPackGenerated: (ownerId) => markPackNoticePending(ownerId),
+    // Batch 68: a lead database pack that still fails its checks after the retries emails the admins once.
+    onChecksFailed: (info) => alertFailedPackLive(info),
   };
 }
 

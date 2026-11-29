@@ -621,10 +621,10 @@ test('the actions are thin hand-overs to the runner: one runner call each, no ar
   const src = code(read('../../app/admin/ad-packs/actions.ts'));
   assert.match(src, /^\s*'use server';/);
   const exported = [...src.matchAll(/export async function (\w+)\(([^)]*)\)/g)];
-  assert.deepEqual(exported.map((m) => m[1]), ['dryRunRegenerateAction', 'runRegenerateAction', 'dryRunLinkMissingAction', 'runLinkMissingAction']);
+  assert.deepEqual(exported.map((m) => m[1]), ['dryRunRegenerateAction', 'runRegenerateAction', 'retryFailedPackAction', 'dryRunLinkMissingAction', 'runLinkMissingAction', 'setHouseOwnersAction']);
   for (const m of exported) assert.doesNotMatch(m[2], /email|admin|user/i, `${m[1]} takes no identity`);
-  assert.equal((src.match(/liveAdPackAdminRunner\(\)\./g) ?? []).length, 4);
-  for (const method of ['dryRegenerate', 'runRegenerate', 'dryLinkMissing', 'runLinkMissing']) assert.match(src, new RegExp(`liveAdPackAdminRunner\\(\\)\\.${method}\\(`));
+  assert.equal((src.match(/liveAdPackAdminRunner\(\)\./g) ?? []).length, 6);
+  for (const method of ['dryRegenerate', 'runRegenerate', 'retryFailed', 'dryLinkMissing', 'runLinkMissing', 'setHouseOwners']) assert.match(src, new RegExp(`liveAdPackAdminRunner\\(\\)\\.${method}\\(`));
   assert.doesNotMatch(src, /generatePack|linkMissingLeads|createAdminClient|\.from\(/, 'the actions never reach past the runner');
   assert.ok(!/export (const|let|type|interface)/.test(src.replace(/export type/g, '')), "a 'use server' module exports only async functions");
 });
@@ -633,7 +633,7 @@ test('the live runner takes the user from the verified session and every method 
   const server = code(read('./admin-server.ts'));
   assert.match(server, /supabase\.auth\.getUser\(\)/);
   const run = code(read('./admin-run.ts'));
-  for (const fn of ['dryRegenerate', 'runRegenerate', 'dryLinkMissing', 'runLinkMissing']) {
+  for (const fn of ['dryRegenerate', 'runRegenerate', 'retryFailed', 'setHouseOwners', 'dryLinkMissing', 'runLinkMissing']) {
     const body = run.slice(run.indexOf(`async function ${fn}(`));
     const firstAwait = body.indexOf('await ');
     assert.match(body.slice(firstAwait, firstAwait + 40), /gate\(\)/, `${fn} checks the admin before anything else`);

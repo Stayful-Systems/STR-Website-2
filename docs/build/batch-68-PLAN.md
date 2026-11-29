@@ -11,8 +11,11 @@
     `docs/build/batch-68-voices.md` (12 in house, 8 for Zac to add). Render route `maxDuration = 300`, one row per kind
     per cron pass, so two voice renders fit; voice about 50p each keeps a pack well under the £5 ceiling. Round limit
     lives only in STR; failed and checks_failed runs already never count (`countsAsRound`).
-- [ ] Phase 1: F1 failure + F4 logos
-  - Notes:
+- [x] Phase 1: F1 failure + F4 logos
+  - Notes: Auto-retry varies look (base, hook) only, no format fallback yet. Calm screen is lead database route only.
+    House flag also softens the ld gate's own source_brand rule. Admin alert = email to ADMIN_EMAILS plus failure list on
+    /admin/ad-packs (no alerts table). Logo knowledge says "any size within the upload limit" (no typed 20 MB). WebP and
+    SVG become PNG in the browser; the server still stores only PNG/JPEG. Photo uploads on the website screens shrink too.
 - [ ] Phase 2a: F2 voices
   - Notes:
 - [ ] Phase 2b: F3 show what they'll get

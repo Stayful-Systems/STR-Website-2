@@ -376,3 +376,48 @@ test('links, Academy route: an Academy pack still refuses a /s/<slug> link (no s
   assert.ok(rules(bad).includes('link_shape'));
   assert.deepEqual(runChecks(p).failures, []);
 });
+
+// ── Batch 68 Phase 1: the own prefix is stripped whole, and house accounts ──
+function leadDbPackWithSlug(slug: string): CheckInput {
+  const c = leadDbPack();
+  c.sitePath = slug;
+  for (const a of c.ads) a.link = adLink({ domain: APP_HOST, sitePath: slug, code: a.code, operatorCode: OP });
+  return c;
+}
+
+test('batch 68: a calculator slug that holds the source word passes for a house account', () => {
+  const c = leadDbPackWithSlug(SRC.toLowerCase() + '-2');
+  const out = runChecks({ ...c, houseAccount: true });
+  assert.deepEqual(out.failures.filter((f) => f.rule === 'source_word'), []);
+});
+
+test('batch 68: a slug with the source word is stripped whole with the own prefix, so it does not fail even without the house flag', () => {
+  const c = leadDbPackWithSlug(SRC.toLowerCase() + '-2');
+  assert.deepEqual(runChecks(c).failures.filter((f) => f.rule === 'source_word'), []);
+});
+
+test('batch 68: a real-style slug passes without the house flag', () => {
+  const out = runChecks(leadDbPackWithSlug('harbour-pine'));
+  assert.deepEqual(out.failures.filter((f) => f.check === 'source_brand'), []);
+});
+
+test('batch 68: the query string stays scanned (the source word in the campaign part still fails)', () => {
+  const c = leadDbPackWithSlug('harbour-pine');
+  c.ads[0].link += `&utm_campaign=${SRC.toLowerCase()}`;
+  assert.ok(runChecks(c).failures.some((f) => f.rule === 'source_word'));
+});
+
+test('batch 68: the source word in ad text fails for a non-house account and is only a warning for a house account', () => {
+  const c = withText(leadDbPackWithSlug('harbour-pine'), (a) => (a.texts.primary[0] = `${a.texts.primary[0]} ${SRC} knows.`));
+  assert.ok(rules(c).includes('source_word'));
+  const house = runChecks({ ...c, houseAccount: true });
+  assert.ok(!house.failures.some((f) => f.rule === 'source_word'));
+  assert.ok(house.warnings.some((w) => w.check === 'source_brand'));
+});
+
+test('batch 68: a house account still fails every other source rule (a source figure and a VAT line)', () => {
+  const c = withText(leadDbPackWithSlug('harbour-pine'), (a) => (a.texts.primary[0] = `${a.texts.primary[0]} Make £2,399 plus VAT.`));
+  const r = runChecks({ ...c, houseAccount: true }).failures.map((f) => f.rule);
+  assert.ok(r.includes('source_figure'));
+  assert.ok(r.includes('source_fee_line'));
+});

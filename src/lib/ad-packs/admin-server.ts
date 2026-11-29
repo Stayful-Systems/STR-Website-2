@@ -10,6 +10,7 @@ import { generatePack } from './generate-server';
 import { adPackAdminRunner, type AdPackAdminRunner, type RegenSource } from './admin-run.ts';
 import { ADMIN_PACK_LIMIT, buildAdminView, type AdminAdInput, type AdminLinkInput, type AdminOwnerInput, type AdminRenderInput, type AdminView } from './admin-view.ts';
 import { appHost } from './links.ts';
+import { writeHouseOwnerIds } from './house-owners-server';
 import { PACK_COLUMNS, toPackRow } from './rows.ts';
 import type { PackRow } from './store-types.ts';
 
@@ -192,6 +193,7 @@ export function liveAdPackAdminRunner(): AdPackAdminRunner {
     readRegenSource,
     generate: (req) => generatePack(req),
     linkMissing: (opts) => linkMissingLeads(opts),
+    writeHouseOwners: (ids) => writeHouseOwnerIds(ids),
     audit: (line) => console.info(`[admin] ad-packs: ${line}`),
   });
 }

@@ -7,7 +7,7 @@ import { mintFunnelToken } from '../funnels';
 import { isManagement } from '../management/stamp';
 import { ownerIdOrNull } from '../leads/scope';
 import { MAX_AREAS, type SiteCopy, type SiteSettings } from './page-model';
-import { slugProblem, makeSlug, freeSlug, type SlugProblem } from './slug';
+import { slugProblem, makeSlug, makeCalculatorSlug, freeSlug, type SlugProblem } from './slug';
 import { CALCULATOR_MODE, parseWebsiteMode, type WebsiteMode } from './calculator';
 import { websiteAccess, type AccessDenial } from './policy';
 import { parseWebsite, WEBSITE_KEYS, type WebsiteSettings } from './settings';
@@ -325,7 +325,7 @@ export async function ensureCalculatorSite(input: { ownerId: string; company: st
 
     // The slug: the company name through makeSlug and freeSlug. A lost race on the slug is retried with the taken list read again.
     for (let attempt = 0; attempt < 3; attempt++) {
-      const base = makeSlug(settings.companyName) || CALCULATOR_SLUG_FALLBACK;
+      const base = makeCalculatorSlug(settings.companyName) || CALCULATOR_SLUG_FALLBACK;
       const { data: rows, error: takenError } = await admin.from('websites').select('slug').like('slug', `${base.slice(0, 30)}%`).limit(200);
       if (takenError) {
         console.error('[websites] calculator: slug read failed:', takenError.code ?? 'error');
