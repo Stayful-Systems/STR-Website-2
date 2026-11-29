@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useAdsActions } from "./ActionsContext";
 import type { DownloadGroup } from "./view";
 import { Alert, btnSecondary, INK, SOFT } from "./ui";
+import { DOWNLOAD_ALL_BUTTON, DOWNLOAD_ALL_HINT, zipHref } from "./review-copy";
 
 /**
  * Batch 38c: downloads. One tap saves every file of one size (the whole set of
@@ -103,6 +104,18 @@ export function DownloadMenu({ adId, groups, noun }: { adId: string; groups: Dow
           ))}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Batch 68 (Phase 2b): every picture and video of every ad in one zip, with a text file of the wording. A plain link: the route checks the owner. */
+export function DownloadAll({ packId }: { packId: string }) {
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <a href={zipHref(packId)} download className={`${btnSecondary} w-full flex-col items-start gap-0.5 text-left`}>
+        <span className="block text-base font-semibold">{DOWNLOAD_ALL_BUTTON}</span>
+        <span className={`block text-base font-normal ${SOFT}`}>{DOWNLOAD_ALL_HINT}</span>
+      </a>
     </div>
   );
 }

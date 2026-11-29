@@ -1257,6 +1257,21 @@ export const SEED: readonly SeedEntry[] = [
   },
   // ── Batch 68 Phase 1 (drafts for Zac to approve; no figure typed) ──
   {
+    slug: 'adpack_ld_samples',
+    from: 'Batch 68 Phase 2b, lead database ad route (before the customer makes ads the start screen shows one finished example of each of the three ads, for a made-up company, each labelled Example, with one plain line on what it is, who it is for, its format and where it runs; the line under the button says how long it takes and that every ad is shown before anything is downloaded)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Can I see what my ads will look like before I make them?',
+    variants: [
+      'What do the example ads on the screen show?',
+      'Are the example ads mine?',
+      'Do I pay for the ads before I see them?',
+      'Where will my ads run?',
+    ],
+    answer: 'Yes. Before you press Make my ads, the screen shows one finished example of each of the three ads, made for a made-up company and labelled Example. Yours use your own name, colour and logo. The ads run in the Facebook and Instagram feed, Stories and Reels. Making them takes about a minute, and you see every ad before you download anything.',
+  },
+  {
     slug: 'adpack_ld_checks_failed',
     from: 'Batch 68 Phase 1, lead database ad route (when the ads fail the checks: up to two automatic retries with another look, then the ads are finished by hand and the customer is emailed; nothing goes live and nothing is charged; a failed set does not count as a round)',
     category: 'how_it_works',

@@ -9,7 +9,7 @@ import { CoveragePicker, type CoveragePickerProps } from "./CoveragePicker";
 import { BrandCard, brandCardProblems, type BrandCardValue } from "./BrandCard";
 import { shrinkIfNeeded } from "@/lib/images/shrink-client";
 import { Alert, btnPrimary, btnSecondary, Calm, card, fieldCls, INK, SOFT, StickyBar } from "./ui";
-import { AREA_HINT, AREA_LABEL, AREA_PLACEHOLDER, areaPreviewView, MAKING_ADS_TEXT, NO_LOGO_TEXT, PHOTOS_HELP, PHOTOS_TITLE, REGEN_BUTTON, START_BUTTON, START_BUTTON_AGAIN, VOICE_STEP_HELP, VOICE_STEP_HELP_LD, VOICE_STEP_TITLE, VOICE_STEP_TITLE_LD, type AreaPreviewView } from "./view";
+import { AREA_HINT, AREA_LABEL, AREA_PLACEHOLDER, areaPreviewView, MAKING_ADS_TEXT, NO_LOGO_TEXT, PHOTOS_HELP, PHOTOS_TITLE, REGEN_BUTTON, START_BUTTON, START_BUTTON_AGAIN, START_NOTE_LD, VOICE_STEP_HELP, VOICE_STEP_HELP_LD, VOICE_STEP_TITLE, VOICE_STEP_TITLE_LD, type AreaPreviewView } from "./view";
 
 /**
  * Batch 38c: the form that makes the ads. For a first time it asks three small
@@ -135,6 +135,7 @@ export function StartForm(p: StartFormProps) {
       <button type="submit" disabled={pending || blocked} className={btnPrimary}>
         {button}
       </button>
+      {usesCoverage && !again && !pending ? <p className={`text-center text-base ${SOFT}`}>{START_NOTE_LD}</p> : null}
     </>
   );
 

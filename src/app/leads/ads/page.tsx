@@ -72,7 +72,7 @@ export default async function AdsPage() {
     const failedBefore = view?.pack.status === "failed" || screen.failedBefore;
     return (
       <LiveActions>
-        <StartScreen failed={failedBefore} notice={previewNotice}>
+        <StartScreen failed={failedBefore} notice={previewNotice} leadDb={leadDb}>
           <StartForm
             mode="start"
             packId={view?.pack.id ?? null}
@@ -161,6 +161,7 @@ export default async function AdsPage() {
         approval={approvalVm(view)}
         notice={screen.notice}
         figure={figureCallout(pack.figures)}
+        {...(pack.route === "leaddb" ? { page: { name: brand.company, logoUrl: brand.logoUrl } } : {})}
         more={stage === "making" ? null : <MoreOptions pack={packRef} voice={voice} canChangeVoice={stage === "review"} hideVoice={pack.route === "leaddb"} regenerate={regenerate} regenIntro={intro} />}
       />
       {previewNotice}

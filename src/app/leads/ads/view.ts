@@ -30,6 +30,24 @@ export const GUIDE_PATH = '/leads/ads/guide';
 export const PAGE_TITLE = 'Your Facebook ads';
 export const START_INTRO = 'We’ll make 3 ready-to-use ads in your company’s colours: two pictures and a short video.';
 
+/**
+ * Batch 68 Phase 2b: the lead database route makes three ads (55c), not two pictures and a video. One plain line each:
+ * what it is, who it is for, its format and length, in order. Where they run is one line for all three. Lengths are the
+ * scripts' (ld-angles.ts: four or five spoken lines, about 30 seconds) and the carousel's cards (three report pages and a
+ * closing card). The Academy route keeps START_INTRO and AD_TITLES.
+ */
+export const START_INTRO_LD = 'We’ll make 3 ready-to-use ads in your company’s colours: two videos and a swipe-through of pictures. Each one sends landlords to your calculator.';
+export const LD_START_ADS: readonly { number: number; title: string; line: string }[] = [
+  { number: 1, title: 'Your tenant is leaving', line: 'A 30-second video for landlords whose tenant is leaving. It shows your calculator on a phone and an example report.' },
+  { number: 2, title: 'Moving abroad', line: 'A swipe-through of 4 pictures for homeowners who are moving abroad. It shows pages of an example report, then a button to your calculator.' },
+  { number: 3, title: 'The renting rules have changed', line: 'A 30-second video for landlords after the renting rules changed. It zooms in on an example report to show the local market.' },
+];
+export const LD_ADS_WHERE = 'All three run in the Facebook and Instagram feed, Stories and Reels.';
+export const START_NOTE_LD = 'About a minute. You’ll see every ad before you download anything.';
+export const SAMPLES_TITLE = 'What you will get';
+export const SAMPLES_HELP = 'Here is one finished example of each ad, made for a made-up company. Yours use your name, colour and logo.';
+export const SAMPLE_LABEL = 'Example';
+
 // ── Plain sentences for every refusal the server can give ──
 
 const TRY_AGAIN = 'Something went wrong. Please try again.';

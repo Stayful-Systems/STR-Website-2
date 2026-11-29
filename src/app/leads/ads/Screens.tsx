@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAdsActions } from "./ActionsContext";
-import { AdsGallery } from "./Gallery";
+import { AdsGallery, LdAdsGallery } from "./Gallery";
 import { DownloadRow } from "./Downloads";
 import { ChangeVoiceForm } from "./VideoBlock";
+import { SampleGallery } from "./SampleGallery";
 import type { AdsState } from "./ops";
 import { Alert, btnPrimary, btnSecondary, Calm, card, INK, PageFrame, SOFT, Spinner, StickyBar } from "./ui";
 import {
@@ -19,6 +20,7 @@ import {
   REGEN_NOTE,
   REGEN_TITLE,
   START_INTRO,
+  START_INTRO_LD,
   VOICE_CHANGE_TITLE,
   type AdVm,
   type ApprovalVm,
@@ -64,10 +66,11 @@ export function CannotUseScreen({ view }: { view: EligibilityView }) {
 
 // ── The first screen ──
 
-export function StartScreen({ failed, notice, children }: { failed: boolean; notice?: React.ReactNode; children: React.ReactNode }) {
+export function StartScreen({ failed, notice, leadDb = false, children }: { failed: boolean; notice?: React.ReactNode; leadDb?: boolean; children: React.ReactNode }) {
   return (
-    <PageFrame title={PAGE_TITLE} intro={START_INTRO}>
+    <PageFrame title={PAGE_TITLE} intro={leadDb ? START_INTRO_LD : START_INTRO}>
       {notice}
+      {leadDb ? <SampleGallery /> : null}
       {failed ? <Alert>Something went wrong making your ads last time. Nothing was lost. You can try again.</Alert> : null}
       {children}
     </PageFrame>
@@ -198,6 +201,8 @@ export interface GalleryScreenProps {
   figure: { label: string; sentence: string } | null;
   /** The "More options" box, made by the page (null when there is nothing to offer). */
   more: React.ReactNode;
+  /** Batch 68 (Phase 2b), lead database only: the customer's page name and logo. Present: each ad is shown as it will look on Facebook, with its wording and one zip of everything. */
+  page?: { name: string; logoUrl: string | null };
 }
 
 const INTRO: Record<GalleryScreenProps["stage"], string> = {
@@ -206,12 +211,12 @@ const INTRO: Record<GalleryScreenProps["stage"], string> = {
   approved: "Download your ads, then put them on Facebook.",
 };
 
-export function GalleryScreen({ stage, ads, pack, voice, approval, notice, figure, more }: GalleryScreenProps) {
+export function GalleryScreen({ stage, ads, pack, voice, approval, notice, figure, more, page }: GalleryScreenProps) {
   return (
     <PageFrame title={stage === "making" ? PAGE_TITLE : "Your ads are ready"} intro={INTRO[stage]}>
       {notice ? <Calm>{notice}</Calm> : null}
 
-      <AdsGallery ads={ads} pack={pack} voice={voice} />
+      {page ? <LdAdsGallery ads={ads} pack={pack} voice={voice} page={page} /> : <AdsGallery ads={ads} pack={pack} voice={voice} />}
 
       {figure ? (
         <details className="rounded-2xl border border-border bg-card px-4 py-1">
@@ -227,7 +232,7 @@ export function GalleryScreen({ stage, ads, pack, voice, approval, notice, figur
 
       {stage === "approved" ? (
         <>
-          <details className="rounded-2xl border border-border bg-card">
+          {page ? null : <details className="rounded-2xl border border-border bg-card">
             <summary className={`flex min-h-14 cursor-pointer items-center px-4 py-3 text-lg font-semibold ${INK}`}>Download everything</summary>
             <div className="space-y-6 border-t border-border p-4">
               {ads.map((ad) => (
@@ -237,7 +242,7 @@ export function GalleryScreen({ stage, ads, pack, voice, approval, notice, figur
                 </section>
               ))}
             </div>
-          </details>
+          </details>}
           <StickyBar>
             <Link href={GUIDE_PATH} className={btnPrimary}>
               Put my ads on Facebook

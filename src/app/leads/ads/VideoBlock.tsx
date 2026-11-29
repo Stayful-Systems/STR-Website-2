@@ -91,7 +91,8 @@ function Making({ packId, version, message }: { packId: string; version: number;
 
 const MAX_LINK_REFRESHES = 2;
 
-function VideoPlayer({ adId, file, poster, urls }: { adId: string; file: VideoFileVm; poster: string | null; urls: Record<string, string> }) {
+/** `fill`: the player takes the whole box it is in (inside an ad mockup); otherwise it is a phone-width player of the file's own shape. */
+export function VideoPlayer({ adId, file, poster, urls, fill = false }: { adId: string; file: VideoFileVm; poster: string | null; urls: Record<string, string>; fill?: boolean }) {
   const { videoUrl } = useAdsActions();
   const [links, setLinks] = useState<Record<string, string>>(urls);
   const [failed, setFailed] = useState(false);
@@ -128,9 +129,9 @@ function VideoPlayer({ adId, file, poster, urls }: { adId: string; file: VideoFi
     }
   }
 
-  const box = { aspectRatio: `${file.width} / ${file.height}` };
+  const box = fill ? undefined : { aspectRatio: `${file.width} / ${file.height}` };
   return (
-    <div className="mx-auto w-full max-w-[18rem]">
+    <div className={fill ? "h-full w-full" : "mx-auto w-full max-w-[18rem]"}>
       {url && !failed ? (
         <video
           ref={el}
@@ -140,7 +141,7 @@ function VideoPlayer({ adId, file, poster, urls }: { adId: string; file: VideoFi
           playsInline
           preload="metadata"
           aria-label="Your video"
-          className="max-h-[75vh] w-full rounded-xl bg-black"
+          className={fill ? "h-full w-full bg-black object-cover" : "max-h-[75vh] w-full rounded-xl bg-black"}
           style={box}
           onError={() => void refresh()}
           onLoadedMetadata={() => {
@@ -152,7 +153,7 @@ function VideoPlayer({ adId, file, poster, urls }: { adId: string; file: VideoFi
           }}
         />
       ) : (
-        <div className="flex items-center justify-center rounded-xl border-2 border-dashed border-border bg-white/60 p-4 text-center" style={box}>
+        <div className={`flex items-center justify-center bg-white/60 p-4 text-center ${fill ? "h-full w-full" : "rounded-xl border-2 border-dashed border-border"}`} style={box}>
           <div>
             <p className={`text-base ${INK}`}>We could not load the video just now.</p>
             <button type="button" className={`${btnSecondary} mt-3`} onClick={() => { refreshes.current = 0; void refresh(); }}>
