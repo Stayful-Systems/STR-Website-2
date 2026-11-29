@@ -7,6 +7,7 @@ import type { AdsState } from "./ops";
 import { VoicePicker } from "./VoicePicker";
 import { CoveragePicker, type CoveragePickerProps } from "./CoveragePicker";
 import { BrandCard, brandCardProblems, type BrandCardValue } from "./BrandCard";
+import { shrinkIfNeeded } from "@/lib/images/shrink-client";
 import { Alert, btnPrimary, btnSecondary, Calm, card, fieldCls, INK, SOFT, StickyBar } from "./ui";
 import { AREA_HINT, AREA_LABEL, AREA_PLACEHOLDER, areaPreviewView, MAKING_ADS_TEXT, NO_LOGO_TEXT, PHOTOS_HELP, PHOTOS_TITLE, REGEN_BUTTON, START_BUTTON, START_BUTTON_AGAIN, VOICE_STEP_HELP, VOICE_STEP_TITLE, type AreaPreviewView } from "./view";
 
@@ -24,38 +25,7 @@ import { AREA_HINT, AREA_LABEL, AREA_PLACEHOLDER, areaPreviewView, MAKING_ADS_TE
 
 const INITIAL: AdsState = {};
 const MAX_PHOTOS = 4;
-// A phone photo is often 3 to 8 MB; a server action carries 1 MB by default. A big photo is scaled down in the browser first.
-const SEND_LIMIT = 800 * 1024;
-
 export type PhotoItem = { ref: string; url: string | null };
-
-/** Scale a big photo down to something a server action can carry; a small one, or one the browser cannot read, goes as it is. */
-async function shrinkIfNeeded(file: File): Promise<File> {
-  if (file.size <= SEND_LIMIT) return file;
-  try {
-    const bitmap = await createImageBitmap(file);
-    let longest = 1800;
-    let quality = 0.85;
-    for (let i = 0; i < 6; i++) {
-      const scale = Math.min(1, longest / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      const ctx = canvas.getContext("2d");
-      if (!ctx) break;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
-      if (blob && blob.size <= SEND_LIMIT) return new File([blob], "photo.jpg", { type: "image/jpeg" });
-      quality = Math.max(0.4, quality - 0.1);
-      longest = Math.round(longest * 0.8);
-    }
-  } catch {
-    /* fall through: send it as it is and let the server say if it is too big */
-  }
-  return file;
-}
 
 export interface StartFormProps {
   /** "start" is the first time; "again" is making new ads from "More options". */

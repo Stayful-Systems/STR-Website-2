@@ -152,7 +152,7 @@ export async function uploadPhotoAction(formData: FormData): Promise<UploadState
   return uploadPhotoOp(liveDeps(), { bytes: new Uint8Array(await file.arrayBuffer()), declaredType: file.type || null });
 }
 
-/** Batch 55: the brand card's logo (lead database route only), PNG or JPEG under 1 MB, saved as the owner's own logo. */
+/** Batch 55: the brand card's logo (lead database route only), PNG or JPEG (the browser makes it fit first), saved as the owner's own logo. */
 export async function uploadBrandLogoAction(formData: FormData): Promise<LogoState> {
   const file = formData.get('logo');
   if (!(file instanceof File)) return { ok: false, error: MESSAGES.logo_failed };

@@ -9,7 +9,7 @@ and the encode come from notice.py and video.py unchanged (imported, not copied)
 import json
 import os
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 import components as comp
 import theme
@@ -175,6 +175,71 @@ def headline_bar(text, pal, width=W - 2 * PAD_X):
     ImageDraw.Draw(bar).rounded_rectangle((0, 0, width - 1, h - 1), radius=28, fill=pal["brand"] + (255,))
     bar.alpha_composite(spr, (26, (h - spr.height) // 2))
     return bar
+
+
+# ------------------------------------------------------------------ the plate a logo sits on
+# The same rule as src/lib/images/shrink-plan.ts (choosePlate): a solid logo, or a dark see-through one, sits on white;
+# a see-through logo whose visible parts are light (a white logo on nothing) sits on a dark plate. Never a logo the
+# viewer cannot see. notice.py (Academy) keeps components.load_logo and its always-white chip.
+DARK_PLATE = (31, 41, 55)
+
+
+def _channel(v):
+    c = v / 255.0
+    return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def relative_luminance(r, g, b):
+    return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
+
+
+def contrast_against_white(luminance):
+    return 1.05 / (luminance + 0.05)
+
+
+def choose_plate(clear_share, visible_luminance):
+    """"white" or "dark". clear_share is the share (0 to 1) of see-through pixels; visible_luminance the mean
+    relative luminance (0 to 1) of the rest."""
+    if clear_share > 0.02 and contrast_against_white(visible_luminance) < 2:
+        return "dark"
+    return "white"
+
+
+def plate_of_image(im):
+    """The plate for an RGBA picture, measured on a small copy."""
+    small = im.convert("RGBA")
+    small.thumbnail((96, 96))
+    px = list(small.getdata())
+    if not px:
+        return "white"
+    clear = 0
+    total_lum = 0.0
+    seen = 0
+    for r, g, b, a in px:
+        if a < 128:
+            clear += 1
+            continue
+        total_lum += relative_luminance(r, g, b)
+        seen += 1
+    return choose_plate(clear / len(px), total_lum / seen if seen else 0.0)
+
+
+def load_logo_plated(path, height=64, max_w=220):
+    """comp.load_logo with the plate chosen by plate_of_image: trimmed, on a white chip or, for a light see-through
+    logo, on a dark one."""
+    src = ImageOps.exif_transpose(Image.open(path)).convert("RGBA")
+    plate = plate_of_image(src)    # measured before the trim: the empty border is what shows it is see-through
+    bb = src.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
+    if bb:
+        src = src.crop(bb)
+    k = min(height / src.height, max_w / src.width)
+    src = src.resize((max(1, int(src.width * k)), max(1, int(src.height * k))), Image.LANCZOS)
+    pad = 10
+    fill = DARK_PLATE + (255,) if plate == "dark" else (255, 255, 255, 255)
+    chip = Image.new("RGBA", (src.width + pad * 2, src.height + pad * 2), (0, 0, 0, 0))
+    ImageDraw.Draw(chip).rounded_rectangle((0, 0, chip.width - 1, chip.height - 1), radius=14, fill=fill)
+    chip.alpha_composite(src, (pad, pad))
+    return chip
 
 
 def logo_strip(pal, logo, company):

@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import { readableOn } from "@/lib/funnels/brand";
+import { prepareLogo } from "@/lib/images/shrink-client";
+import { LOGO_ACCEPT } from "@/lib/images/shrink-plan";
 import { ColourPicker, colourFromFile } from "../setup/website/WebsiteSetup";
 import { useAdsActions } from "./ActionsContext";
 import { Alert, btnSecondary, card, fieldCls, INK, SOFT } from "./ui";
@@ -15,10 +17,8 @@ import {
   BRAND_LOGO_FAILED,
   BRAND_LOGO_HELP,
   BRAND_LOGO_LABEL,
-  BRAND_LOGO_MAX_BYTES,
   BRAND_LOGO_NONE,
   BRAND_LOGO_SAVED,
-  BRAND_LOGO_TOO_BIG,
   BRAND_NAME_LABEL,
   BRAND_NAME_MISSING,
 } from "./view";
@@ -60,19 +60,22 @@ export function BrandCard({ formId, initial, onChange }: { formId: string; initi
   async function addLogo(file: File | undefined) {
     if (!file) return;
     setLogoNote(null);
-    if (file.size > BRAND_LOGO_MAX_BYTES) {
-      setLogoNote({ ok: false, text: BRAND_LOGO_TOO_BIG });
+    update({ uploading: true });
+    // Any size, any of PNG, JPEG, WebP or SVG: it is made to fit here, in the browser, before it is sent.
+    const ready = await prepareLogo(file);
+    if (!ready.ok) {
+      update({ uploading: false });
+      setLogoNote({ ok: false, text: ready.message });
       return;
     }
     // The colour of a freshly chosen logo is offered as the colour, unless one was already picked.
     if (!pickedByHand.current) {
-      const c = await colourFromFile(file);
+      const c = await colourFromFile(ready.file);
       if (c) update({ brandColour: c });
     }
-    update({ uploading: true });
     try {
       const body = new FormData();
-      body.set("logo", file);
+      body.set("logo", ready.file);
       const out = await uploadBrandLogo(body);
       if (out.ok) {
         update({ logoUrl: out.url, uploading: false });
@@ -135,7 +138,7 @@ export function BrandCard({ formId, initial, onChange }: { formId: string; initi
         )}
         <label className={`${btnSecondary} mt-3 w-full cursor-pointer sm:w-auto has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2`}>
           {value.uploading ? BRAND_LOGO_ADDING : value.logoUrl ? BRAND_LOGO_CHANGE : BRAND_LOGO_ADD}
-          <input type="file" accept="image/png,image/jpeg" className="sr-only" disabled={value.uploading} onChange={(e) => { void addLogo(e.target.files?.[0]); e.target.value = ""; }} />
+          <input type="file" accept={LOGO_ACCEPT} className="sr-only" disabled={value.uploading} onChange={(e) => { void addLogo(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
         <p className={`mt-2 text-base ${SOFT}`}>{BRAND_LOGO_HELP}</p>
         {logoNote ? <div className="mt-3">{logoNote.ok ? <p role="status" className={`text-base ${INK}`}>{logoNote.text}</p> : <Alert>{logoNote.text}</Alert>}</div> : null}

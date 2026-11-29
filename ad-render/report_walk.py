@@ -46,7 +46,7 @@ def build(brief, resolve, dur, pal):
     logo = None
     if brief["brand"].get("logo"):
         try:
-            logo = comp.load_logo(resolve(brief["brand"]["logo"]), height=60)
+            logo = L.load_logo_plated(resolve(brief["brand"]["logo"]), height=60)
         except Exception:
             logo = None
     company = brief["brand"]["company"].strip()
@@ -66,7 +66,7 @@ def build(brief, resolve, dur, pal):
     cta_logo = None
     if brief["brand"].get("logo"):
         try:
-            cta_logo = comp.load_logo(resolve(brief["brand"]["logo"]), height=110, max_w=360)
+            cta_logo = L.load_logo_plated(resolve(brief["brand"]["logo"]), height=110, max_w=360)
         except Exception:
             cta_logo = None
     cta = L.cta_block(pal, company, cta_logo, lines[4])

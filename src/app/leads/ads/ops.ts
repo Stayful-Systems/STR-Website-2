@@ -30,7 +30,7 @@
  *   brand      (Batch 55, lead database route only) the company name and colour sent with Make my ads are checked
  *              here (name 1 to 80 characters, colour #RRGGBB) and saved to the owner's OWN calculator site
  *              (deps.saveBrand, the calculator's own save path) before the ads are made; the Academy route ignores them
- *   logo       (Batch 55, lead database route only) a PNG or JPEG under 1 MB, saved as the owner's own calculator
+ *   logo       (Batch 55, lead database route only) a PNG or JPEG (made to fit in the browser first), saved as the owner's own calculator
  *              logo (deps.uploadBrandLogo, the calculator's own upload path)
  *
  * Nothing here returns a database field, an internal code or a raw error: every
