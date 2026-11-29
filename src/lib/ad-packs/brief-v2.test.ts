@@ -42,7 +42,17 @@ test('brief v2: the phone brief carries the concept, format, base, five screen l
   assert.equal(b.out_prefix, 'phone');
   assert.deepEqual(b.targets, [], 'the phone video has no loupe stops');
   assert.deepEqual(briefV2Problems(b), [], JSON.stringify(briefV2Problems(b)));
-  assert.deepEqual(Object.keys(b).sort(), ['audio', 'base', 'brand', 'concept_id', 'figure_label', 'format', 'out_dir', 'out_prefix', 'phone_frames', 'report_pages', 'screen_lines', 'script', 'stamp', 'targets', 'version']);
+  assert.deepEqual(Object.keys(b).sort(), ['audio', 'base', 'brand', 'concept_id', 'figure_label', 'format', 'frame_variant', 'out_dir', 'out_prefix', 'phone_frames', 'report_pages', 'screen_lines', 'script', 'stamp', 'targets', 'version']);
+});
+
+test('brief v2 (phase 3b): the brief carries the frame variant a or b, a is the default, anything else is a problem', () => {
+  assert.equal(phone().frame_variant, 'a');
+  const mk = (frame?: 'a' | 'b') => buildBriefV2({ conceptId: '17-rules-changed', format: 'loupe', company: 'X', colour: null, logo: null, base: 'cream', frame, screenLines: LINES, figureLabel: null, reportPages: ['assets/page-1.png'], phoneFrames: [], targets: TARGETS.map((t) => ({ ...t, page: 0 })), script: SCRIPT });
+  assert.equal(mk('b').frame_variant, 'b');
+  assert.equal(mk('a').frame_variant, 'a');
+  assert.equal(mk().frame_variant, 'a');
+  assert.deepEqual(briefV2Problems(mk('b')), []);
+  assert.ok(briefV2Problems({ ...mk('b'), frame_variant: 'c' as 'a' }).includes('frame variant'));
 });
 
 test('brief v2: the loupe brief has three stops on real pages, no phone frames and no figure', () => {

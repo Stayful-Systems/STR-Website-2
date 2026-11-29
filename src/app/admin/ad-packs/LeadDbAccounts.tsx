@@ -47,6 +47,7 @@ function AccountRow({ row }: { row: AdAccountAdminRow }) {
       <td className="pr-3">{day(row.stateAsOf)}</td>
       <td className="pr-3">{row.routeOpen ? "Open" : `Closed: ${row.routeReason ?? "stopped"}`}</td>
       <td className="min-w-64">
+        <div className="font-medium text-foreground">{row.roundsUsed} of {row.roundsAllowed} rounds used</div>
         <div className="text-muted-foreground">{extra === 0 ? "No extra rounds waiting" : `${extra} extra round${extra === 1 ? "" : "s"} waiting`}</div>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           <input
@@ -92,7 +93,7 @@ export function LeadDbAccounts({ accounts, readError }: { accounts: AdAccountAdm
       <h2 className="text-base font-semibold text-foreground">Lead database ad accounts</h2>
       <p className="mt-1 text-xs text-muted-foreground">
         Owners who make their ads through their lead database account. An owner can make ads only while Allowed is on, a card is on file and the account is
-        running. Each owner gets one round of ads in each round period; an extra round lets them make one more, and it needs a reason.
+        running. Each owner gets a set number of rounds of ads in each round period (the last column shows how many they have used); an extra round lets them make one more, and it needs a reason.
       </p>
       {readError ? <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">Could not read the lead database accounts just now.</p> : null}
       {!readError && accounts.length === 0 ? <p className="mt-3 rounded-md bg-muted p-3 text-sm text-muted-foreground">No lead database ad accounts yet.</p> : null}

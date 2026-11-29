@@ -16,6 +16,10 @@
  *                (Phase 3) is the word "UK" for a nationwide pack, else the first chosen area (coverage.ts
  *                namesCoverage); without a coverage, the pack's one area as before
  *
+ *   ld_fresh_vs_last  (Batch 68, Phase 3) each ad's first frame against the SAME ad (same angle) in the customer's previous
+ *                     set, with the same two limits as ld_picture. Run in the render step beside ld_picture. No previous set,
+ *                     or a previous ad without a stored measure: it passes. See freshVsLastFailures.
+ *
  * SAME AREA (55c A5): chooseLook picks the base (cream or white) and the frame-one wording (a or b) so the pack never
  * starts like the latest pack of ANOTHER customer with the same main area. It is free: no new voice, no new report,
  * and it never uses up the customer's round. Phase 3: "the same main area" is keyed by coverage.ts lookKey: every
@@ -26,11 +30,11 @@
 import type { Angle } from './codes.ts';
 import { isAdFormat, type AdFormat } from './concepts.ts';
 import { checkLineAgainstFacts, type AdFacts } from './facts.ts';
-import { CTA_LINE, LOOK_BASES, type Look, type HookVariant } from './ld-angles.ts';
+import { CTA_LINE, LOOK_BASES, nextFrame, type Look, type HookVariant } from './ld-angles.ts';
 import { firstSentence, AD_LIMITS } from './limits.ts';
 import { namesCoverage, type Coverage } from './coverage.ts';
 
-export const LD_CHECK_IDS = ['ld_format', 'ld_message', 'ld_picture', 'ld_facts', 'ld_offer'] as const;
+export const LD_CHECK_IDS = ['ld_format', 'ld_message', 'ld_picture', 'ld_facts', 'ld_offer', 'ld_fresh_vs_last'] as const;
 export type LdCheckId = (typeof LD_CHECK_IDS)[number];
 export const LD_CHECK_LABELS: Record<LdCheckId, string> = {
   ld_format: 'Three different kinds of ad',
@@ -38,8 +42,21 @@ export const LD_CHECK_LABELS: Record<LdCheckId, string> = {
   ld_picture: 'The three ads look different',
   ld_facts: 'Every line is true for you',
   ld_offer: 'The free report comes first',
+  ld_fresh_vs_last: 'Each ad looks new next to your last set',
 };
 
+/**
+ * Real-render check (Batch 68, Phase 3b; demo brand, the real renderers, `npx tsx scripts/measure-ad-frames.ts`; the pipeline's own
+ * measure, colour overlap / first-frame correlation, limits below). Phase 3a measured 5b/17 at 93/90 and the same ad in the other
+ * base and hook at 98 to 100 / 99 to 100. Phase 3b gave each video its own frame-one layout and colour mass and each ad two frame
+ * variants (Look.frame, flipped by every new set). Every base (cream, white) and variant (a, b) measured:
+ *   within a set     5b/17  72.3 to 74.6 / 50.4 to 64.5     5b/3a  32.6 to 73.3 / 34.9 to 45.1     3a/17  33.5 to 76.7 / 38.1 to 44.6
+ *   a against b      5b 73.3 / 45.3     3a 36.1 / 31.1     17 78.5 / 63.0
+ *   set after set    5b 73.5 / 44.1     3a 36.1 / 30.7     17 78.9 / 61.9   (cream/a to white/b, and white/a to cream/b)
+ * Worst of all: colour 78.9, layout 64.5. The limits are NOT loosened. The room is thin on colour because every video frame is half
+ * bare base by design (content only between y 270 and 1250), so two video frames always share about 70 points; keep a new
+ * frame-one layout in its own colour bin (dark, shaded page, bright page) and re-run the script.
+ */
 export const PICTURE_MAX_OVERLAP = 80;
 export const PICTURE_MAX_CORRELATION = 70;
 /** 4 bins per channel: 64 colour bins. */
@@ -128,8 +145,15 @@ export function picturesTooSimilar(a: PictureStats, b: PictureStats): { overlap:
  * The look for a new pack, given the looks of the latest packs of OTHER customers with the same main area. The first
  * look nobody else in the area is using, in the order cream/a, white/b, white/a, cream/b; when all four are taken, the
  * one used least. Deterministic, so a regenerate with the same neighbours keeps its look.
+ *
+ * Batch 68 (Phase 3): `previous` is the customer's OWN last look. A new set must change the base AND the hook line, so only
+ * the look that differs from it in both is a candidate (with four looks, exactly one); the area rule then has no say.
+ * Every ad of the set therefore changes two things (base, hook), and each video a third (its voice, voice-pick.ts).
+ *
+ * Batch 68 (Phase 3b): the look also carries the set's frame variant ('a' or 'b': the layout of every ad's first frame). A new
+ * set uses the one the customer's last set did not (nextFrame); the first set uses 'a'. The base and hook choice is untouched.
  */
-export function chooseLook(others: readonly Look[]): { look: Look; switched: boolean } {
+export function chooseLook(others: readonly Look[], previous?: Look | null): { look: Look; switched: boolean } {
   const order: Look[] = [
     { base: LOOK_BASES[0], hook: 'a' },
     { base: LOOK_BASES[1], hook: 'b' },
@@ -139,15 +163,33 @@ export function chooseLook(others: readonly Look[]): { look: Look; switched: boo
   const key = (l: Look) => `${l.base}/${l.hook}`;
   const counts = new Map<string, number>();
   for (const o of others) counts.set(key(o), (counts.get(key(o)) ?? 0) + 1);
-  const free = order.find((l) => !counts.has(key(l)));
-  const look = free ?? [...order].sort((x, y) => (counts.get(key(x)) ?? 0) - (counts.get(key(y)) ?? 0))[0];
-  return { look, switched: key(look) !== key(order[0]) };
+  const candidates = previous ? order.filter((l) => changesBoth(previous, l)) : order;
+  const free = candidates.find((l) => !counts.has(key(l)));
+  const look = free ?? [...candidates].sort((x, y) => (counts.get(key(x)) ?? 0) - (counts.get(key(y)) ?? 0))[0];
+  return { look: { ...look, frame: nextFrame(previous) }, switched: key(look) !== key(order[0]) };
+}
+
+/** True when `next` differs from `prev` in both the base and the hook line variant. */
+export function changesBoth(prev: Look, next: Look): boolean {
+  return prev.base !== next.base && prev.hook !== next.hook;
+}
+
+/**
+ * How many of the three things a new set changes on one ad: the hook line variant, the base colour and layout, and (a video)
+ * its voice. A picture ad has no voice (pass null for either). At least two are needed (Batch 68, Phase 3).
+ */
+export function dimensionsChanged(prev: { look: Look; voice?: string | null }, next: { look: Look; voice?: string | null }): number {
+  let n = 0;
+  if (prev.look.hook !== next.look.hook) n++;
+  if (prev.look.base !== next.look.base) n++;
+  if (prev.voice && next.voice && prev.voice !== next.voice) n++;
+  return n;
 }
 
 export function isLook(v: unknown): v is Look {
   if (!v || typeof v !== 'object') return false;
   const o = v as Record<string, unknown>;
-  return (o.base === 'cream' || o.base === 'white') && (o.hook === ('a' as HookVariant) || o.hook === ('b' as HookVariant));
+  return (o.base === 'cream' || o.base === 'white') && (o.hook === ('a' as HookVariant) || o.hook === ('b' as HookVariant)) && (o.frame === undefined || o.frame === 'a' || o.frame === 'b');
 }
 
 // ── The gate ──
@@ -249,4 +291,37 @@ export function ldPictureFailures(ads: readonly Pick<LdGateAd, 'angle' | 'pictur
     }
   }
   return out;
+}
+
+/**
+ * Batch 68 (Phase 3): each ad's first frame against the same ad (same angle) in the customer's previous set, with the same
+ * limits as the three-way check (colour overlap under PICTURE_MAX_OVERLAP, thumbnail correlation under PICTURE_MAX_CORRELATION).
+ * An ad with no measure now, or no previous measure, passes: nothing to compare. The detail is plain words for the admin.
+ */
+export function freshVsLastFailures(current: readonly Pick<LdGateAd, 'angle' | 'picture'>[], previous: Partial<Record<Angle, PictureStats | null>> | null | undefined): LdFailure[] {
+  const out: LdFailure[] = [];
+  if (!previous) return out;
+  for (const a of current) {
+    const last = previous[a.angle];
+    if (!a.picture || !last) continue;
+    const m = picturesTooSimilar(a.picture, last);
+    if (m.tooSimilar)
+      out.push({
+        check: 'ld_fresh_vs_last',
+        rule: 'fresh_too_close',
+        where: `ad ${a.angle}`,
+        detail: `This ad starts too much like the same ad in your last set (colour ${Math.round(m.overlap)}, layout ${Math.round(m.correlation)}; each must be under ${PICTURE_MAX_OVERLAP} and ${PICTURE_MAX_CORRELATION}).`,
+      });
+  }
+  return out;
+}
+
+/** A stored frame-one measure (ad_pack_ads.frame_one_measure) read back: null unless it is exactly a 64-bin histogram and a 32x32 thumbnail. */
+export function parsePictureStats(raw: unknown): PictureStats | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as { hist?: unknown; thumb?: unknown };
+  if (!Array.isArray(o.hist) || !Array.isArray(o.thumb) || o.hist.length !== HIST_BINS || o.thumb.length !== THUMB * THUMB) return null;
+  const hist = o.hist.map(Number);
+  const thumb = o.thumb.map(Number);
+  return hist.every(Number.isFinite) && thumb.every(Number.isFinite) ? { hist, thumb } : null;
 }

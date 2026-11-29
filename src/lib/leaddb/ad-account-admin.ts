@@ -24,6 +24,9 @@ export interface AdAccountAdminRow {
   routeReason: string | null;
   /** Round grants not used yet. */
   unusedRounds: number;
+  /** Batch 68 (Phase 3): rounds the owner has made in the current window, and how many the window allows. */
+  roundsUsed: number;
+  roundsAllowed: number;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -51,7 +54,7 @@ const REASONS: Record<AdRouteStopReason, string> = {
   not_allowed: 'Not allowed yet',
 };
 
-export function adAccountAdminRow(account: LeadDbAdAccount, allowedAt: string | null, unusedRounds: number, now: Date): AdAccountAdminRow {
+export function adAccountAdminRow(account: LeadDbAdAccount, allowedAt: string | null, unusedRounds: number, now: Date, rounds: { used: number; allowed: number } = { used: 0, allowed: 0 }): AdAccountAdminRow {
   const verdict = adRouteVerdict(account, now);
   return {
     ownerId: account.ownerId,
@@ -65,5 +68,7 @@ export function adAccountAdminRow(account: LeadDbAdAccount, allowedAt: string | 
     routeOpen: verdict.ok,
     routeReason: verdict.ok ? null : REASONS[verdict.reason],
     unusedRounds: Math.max(0, Math.trunc(unusedRounds)),
+    roundsUsed: Math.max(0, Math.trunc(rounds.used)),
+    roundsAllowed: Math.max(0, Math.trunc(rounds.allowed)),
   };
 }

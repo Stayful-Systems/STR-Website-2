@@ -601,6 +601,10 @@ export const PLACEHOLDERS: Readonly<Record<string, PlaceholderDef>> = {
     const n = whole(g, 'ad_pack_ld_round_days', 1);
     return n === null ? null : String(n);
   }),
+  ad_pack_ld_rounds_per_window: g_('How many new sets of ads a lead database customer may make in one round period', 'billing_settings.ad_pack_ld_rounds_per_window', (g) => {
+    const n = whole(g, 'ad_pack_ld_rounds_per_window', 1);
+    return n === null ? null : String(n);
+  }),
   // Deal feed (queue Batch 1): the stale-deal credit window (billing_settings.deal_stale_credit_days, seeded in schema.sql's Deal feed block)
   deal_stale_credit_days: g_('Days after opening within which a deal that goes off the market is credited back', 'billing_settings.deal_stale_credit_days', (g) => {
     const n = whole(g, 'deal_stale_credit_days', 1);

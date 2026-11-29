@@ -120,7 +120,7 @@ function parseLdTexts(raw: unknown): LdTexts | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
   if (!Array.isArray(o.screenLines) || !isLook(o.look)) return null;
-  const out: LdTexts = { screenLines: strings(o.screenLines), look: { base: o.look.base, hook: o.look.hook } };
+  const out: LdTexts = { screenLines: strings(o.screenLines), look: { base: o.look.base, hook: o.look.hook, ...(o.look.frame ? { frame: o.look.frame } : {}) } };
   if (Array.isArray(o.scriptLines)) out.scriptLines = strings(o.scriptLines);
   return out;
 }

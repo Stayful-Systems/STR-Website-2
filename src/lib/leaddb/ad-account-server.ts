@@ -2,6 +2,8 @@ import 'server-only';
 
 import { createAdminClient } from '../supabase/admin';
 import { adAccountAdminRow, type AdAccountAdminRow } from './ad-account-admin';
+import { roundWindowStart } from '../ad-packs/round-limit';
+import { AD_PACK_KEYS, parseAdPackSettings, type SettingRow } from '../ad-packs/settings';
 import {
   rowToAdAccount,
   shouldApplyHold,
@@ -200,5 +202,21 @@ export async function listAdAccounts(now: Date = new Date()): Promise<AdAccountA
   }
   const unused = new Map<string, number>();
   for (const g of (grants.data ?? []) as { owner_id: string }[]) unused.set(g.owner_id, (unused.get(g.owner_id) ?? 0) + 1);
-  return rows.map((r) => adAccountAdminRow(rowToAdAccount(r), r.allowed_at ?? null, unused.get(r.owner_id) ?? 0, now));
+  // Batch 68 (Phase 3): rounds used in the current window against what it allows. A failed read shows 0 used rather than failing the list.
+  const settings = parseAdPackSettings((await db().from('billing_settings').select('key, value').in('key', [AD_PACK_KEYS.ldRoundDays, AD_PACK_KEYS.ldRoundsPerWindow])).data as SettingRow[] | null);
+  const used = new Map<string, number>();
+  const since = roundWindowStart(now, settings.ldRoundDays).toISOString();
+  const runs = await db()
+    .from('ad_pack_runs')
+    .select('result, ad_packs!inner(owner_id)')
+    .eq('by', 'operator')
+    .eq('dry', false)
+    .gt('created_at', since)
+    .in('ad_packs.owner_id', rows.map((r) => r.owner_id));
+  for (const x of (runs.error ? [] : runs.data ?? []) as unknown as { result: { outcome?: string } | null; ad_packs: { owner_id: string } | { owner_id: string }[] }[]) {
+    if (x.result?.outcome !== 'preview') continue;
+    const owner = Array.isArray(x.ad_packs) ? x.ad_packs[0]?.owner_id : x.ad_packs?.owner_id;
+    if (owner) used.set(owner, (used.get(owner) ?? 0) + 1);
+  }
+  return rows.map((r) => adAccountAdminRow(rowToAdAccount(r), r.allowed_at ?? null, unused.get(r.owner_id) ?? 0, now, { used: used.get(r.owner_id) ?? 0, allowed: settings.ldRoundsPerWindow }));
 }

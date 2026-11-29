@@ -4,8 +4,12 @@
  * Facebook connection and run nothing there: the operator does every step, and
  * this file only says what.
  *
- * The campaign uses Facebook's Traffic goal (link clicks), because it needs no
- * tracking set up per operator. The ad link carries a short ad code, so each
+ * Batch 68 (Phase 3): ONE campaign and ONE ad set hold all three ads (Meta learns faster
+ * from one, and can tell the ads apart), with the broad audience recipe and Advantage+
+ * placements. A later set of ads goes into the same ad set, and the old ads that have
+ * slowed are paused. The goal is Leads when the ad uses Facebook's own instant form,
+ * otherwise Traffic to the link (PROPOSED wording, for Zac to approve). Traffic needs no
+ * tracking set up per operator, and the ad link carries a short ad code, so each
  * enquiry is still recorded against the ad that brought it.
  *
  * Rules this file keeps (pinned by guide.test.ts):
@@ -65,9 +69,10 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
   },
   {
     id: 'create-campaign',
-    title: 'Start a new campaign',
-    action: 'Press the green Create button.',
-    detail: 'A campaign is a folder that holds your ad.',
+    title: 'Start one campaign',
+    action: 'Press the green Create button to start one campaign for all three of your ads.',
+    detail:
+      'A campaign is a folder that holds your ads. Make one campaign and one ad set, and put all three ads in that one ad set. Please do not make a separate ad set for each ad. Setting up your second or third ad? Open the campaign you already made, add the new ad to the same ad set, and carry on from the step where you choose your page.',
     copy: { kind: 'none' },
     stuck:
       'The Create button is at the top left of the list of campaigns. If you cannot see it, check that your ad account is chosen at the top of the page. If Facebook offers a choice of set-up styles, pick the one that lets you choose the goal yourself.',
@@ -75,13 +80,13 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
   },
   {
     id: 'choose-traffic',
-    title: 'Choose Traffic',
-    action: 'Choose Traffic as the goal for your campaign.',
-    detail: 'Traffic sends people to your website, which is where your enquiry form is. If Facebook asks where to send people, choose Website.',
+    title: 'Choose your goal',
+    action: 'Choose Leads if your ad uses Facebook\'s own instant form, otherwise choose Traffic and send people to your link.',
+    detail: 'Traffic sends people to the link below, which is where your enquiry form is, and it needs nothing else set up. If Facebook asks where to send people, choose Website.',
     copy: { kind: 'none' },
     stuck:
-      'Traffic is one of the choices in the list of goals. If you cannot see it, scroll down the list or look for a "See more" link, and pick Traffic rather than Leads or Sales.',
-    screenshot: shot('choose-traffic', 'The list of campaign goals with Traffic highlighted'),
+      'Leads and Traffic are both in the list of goals. If you cannot see them, scroll down the list or look for a "See more" link. Do not pick Sales.',
+    screenshot: shot('choose-traffic', 'The list of campaign goals with Leads and Traffic in it'),
   },
   {
     id: 'set-budget',
@@ -98,7 +103,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     id: 'set-audience',
     title: 'Set up your audience',
     action: 'Set each of the seven choices below, in this order.',
-    detail: 'You find these in the audience section on Facebook. Set each one as shown, then move to the next.',
+    detail: 'You find these in the audience section on Facebook. Set them once, on the one ad set that holds all three ads, and keep the audience broad. Then let Facebook choose where each ad shows.',
     checklist: RECIPE_ITEMS.map(recipeLine),
     copy: { kind: 'none' },
     stuck:
@@ -191,7 +196,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     title: 'Publish your ad',
     action: 'Press Publish when the preview looks right to you.',
     detail:
-      'Facebook looks at every ad before it goes live, which can take up to a day. Facebook tells you when the ad is approved, or if it needs a change.',
+      'Facebook looks at every ad before it goes live, which can take up to a day. Facebook tells you when the ad is approved, or if it needs a change. Making a new set of ads later? Add the new ads to the same ad set, and switch off the old ads that have slowed down.',
     copy: { kind: 'none' },
     stuck:
       'If Facebook turns an ad down, it says why next to the ad in Ads Manager, and you can ask for a second look from there. If you are still stuck, get in touch and we will help.',

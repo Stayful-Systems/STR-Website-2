@@ -86,9 +86,10 @@ function listTowns(areas: readonly string[]): string {
 export const recipeLine = (item: RecipeItem): string => `${item.label}: ${item.setting}.${item.note ? ` ${item.note}` : ''}`;
 
 /**
- * PROPOSED, not yet part of the guide: the campaign goal for this recipe. The guide still sends
- * operators to the Traffic goal (step "choose-traffic"), which needs no tracking set up per
- * operator, and this proposal names Leads. Zac decides whether to switch before it is shown.
+ * PROPOSED, for Zac to approve: the campaign goal for this recipe. Batch 68 (Phase 3) settled the clash with the
+ * guide's "Choose your goal" step (id "choose-traffic") in one line: Leads when the ad uses Facebook's own instant
+ * form, otherwise Traffic to the link (Traffic needs no tracking set up per operator). The tracking-based
+ * proposal below ("Maximise number of landing page views") stays out of the guide until Zac decides.
  */
 export const OBJECTIVE_PROPOSED = {
   status: 'proposed',

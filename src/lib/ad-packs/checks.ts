@@ -34,7 +34,7 @@ import { parseCode, type Angle } from './codes.ts';
 import { figureIsLabelled, POUND_RE } from './figures.ts';
 import { adLink, adName, AD_ID_PLACEHOLDER } from './links.ts';
 import { checkLength } from './limits.ts';
-import { LD_CHECK_IDS, LD_CHECK_LABELS, ldGateChecks, ldPictureFailures, type LdCheckId, type LdGateInput, type PictureStats } from './ld-gate.ts';
+import { freshVsLastFailures, LD_CHECK_IDS, LD_CHECK_LABELS, ldGateChecks, ldPictureFailures, type LdCheckId, type LdGateInput, type PictureStats } from './ld-gate.ts';
 
 // ── Colour ──
 
@@ -303,9 +303,14 @@ const hasLdRows = (prev: ChecksOutput | null | undefined): boolean => (prev?.res
  * Batch 55 step 5 (55c A5): the picture check, run in the render step once every ad of a lead database pack has its
  * first frame measured. Earlier ld_picture failures are dropped, the new ones added, `ok` and `results` recomputed.
  */
-export function mergeLdPictureChecks(prev: ChecksOutput | null | undefined, ads: readonly { angle: Angle; picture?: PictureStats | null }[]): ChecksOutput {
-  const p = ldPictureFailures(ads);
-  const failures = [...(prev?.failures ?? []).filter((f) => f.check !== 'ld_picture'), ...p];
+export function mergeLdPictureChecks(
+  prev: ChecksOutput | null | undefined,
+  ads: readonly { angle: Angle; picture?: PictureStats | null }[],
+  /** Batch 68 (Phase 3): the same ads' first frames in the customer's previous set (none: the fresh check passes). */
+  previous?: Partial<Record<Angle, PictureStats | null>> | null,
+): ChecksOutput {
+  const p = [...ldPictureFailures(ads), ...freshVsLastFailures(ads, previous)];
+  const failures = [...(prev?.failures ?? []).filter((f) => f.check !== 'ld_picture' && f.check !== 'ld_fresh_vs_last'), ...p];
   const warnings = [...(prev?.warnings ?? [])];
   const videoRan = (prev?.results ?? []).some((r) => r.check === 'video' && r.ran === true);
   return { ok: failures.length === 0, failures, warnings, results: resultsOf(failures, warnings, videoRan, true) };

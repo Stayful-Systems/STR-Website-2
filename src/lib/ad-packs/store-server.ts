@@ -6,6 +6,8 @@ import { DEFAULT_AD_PACK_SETTINGS, AD_PACK_KEYS, parseAdPackSettings, type AdPac
 import { AD_COLUMNS, adInsertRow, PACK_COLUMN_OF, PACK_COLUMNS, parseFiles, parseTexts, RUN_COLUMNS, sortAds, toAdRow, toPackRow, toRunRow } from './rows.ts';
 import { signedDownloadUrlWith } from './download.ts';
 import type { Look } from './ld-angles.ts';
+import { parsePictureStats, type PictureStats } from './ld-gate.ts';
+import { isAngle, type Angle } from './codes.ts';
 import { isAdFormat } from './concepts.ts';
 import { isVoiceKey } from './voices.ts';
 import {
@@ -282,6 +284,32 @@ export function createLiveStore(): AdPackStore {
       if (expectChanges !== undefined) q = q.eq('voice_changes', expectChanges);
       const { data, error } = await q.select('id');
       if (error) fail('ad_pack_ads voice', error);
+      return (data ?? []).length > 0;
+    },
+
+    async listFrameOneMeasures(ownerId, packId) {
+      // Batch 68 (Phase 3): its own read, so a database without the frame_one_measure column yet only costs the fresh check (it passes), never a pack.
+      if (!UUID.test(ownerId) || !UUID.test(packId)) return [];
+      const { data, error } = await admin().from('ad_pack_ads').select('version, angle, frame_one_measure').eq('owner_id', ownerId).eq('pack_id', packId).not('frame_one_measure', 'is', null);
+      if (error) {
+        console.error('[ad-packs] frame measures read failed:', error.code ?? 'error');
+        return [];
+      }
+      const out: { version: number; angle: Angle; measure: PictureStats }[] = [];
+      for (const r of (data ?? []) as { version: number; angle: string; frame_one_measure: unknown }[]) {
+        const measure = parsePictureStats(r.frame_one_measure);
+        if (measure && isAngle(r.angle)) out.push({ version: Number(r.version), angle: r.angle, measure });
+      }
+      return out.sort((a, b) => a.version - b.version);
+    },
+
+    async setFrameOneMeasure(ownerId, packAdId, measure) {
+      if (!UUID.test(ownerId) || !UUID.test(packAdId)) return false;
+      const { data, error } = await admin().from('ad_pack_ads').update({ frame_one_measure: measure }).eq('id', packAdId).eq('owner_id', ownerId).select('id');
+      if (error) {
+        console.error('[ad-packs] frame measure write failed:', error.code ?? 'error');
+        return false;
+      }
       return (data ?? []).length > 0;
     },
 

@@ -69,7 +69,7 @@ export type ExampleDeps = {
   renderPhoneFrames?: (a: { company: string; brandColour: string | null; logoRef: string | null; areaLabel: string; bedrooms: number | null }) => Promise<Uint8Array[]>;
   /** The picture measure of a PNG (sharp in the live wiring): 64-bin histogram and 32x32 grey thumbnail. */
   measurePng?: (png: Uint8Array) => Promise<{ hist: number[]; thumb: number[] }>;
-  renderCarousel?: (a: { pages: { png: Uint8Array; width: number; height: number }[]; captions: string[]; brand: { company: string; brandColour: string; logoUrl: string | null }; base: 'cream' | 'white' }) => Promise<CarouselImage[]>;
+  renderCarousel?: (a: { pages: { png: Uint8Array; width: number; height: number }[]; captions: string[]; brand: { company: string; brandColour: string; logoUrl: string | null }; base: 'cream' | 'white'; frame?: 'a' | 'b' }) => Promise<CarouselImage[]>;
 };
 
 type Spend = { reportPence: number; sandboxSeconds: number; sandboxId: string | null; startedMs: number };
@@ -279,6 +279,7 @@ async function afterExample(deps: RenderDeps, row: RenderRow, pack: PackRow, rea
       captions: ad3a.texts.ld.screenLines,
       brand: { company: brand?.company ?? '', brandColour: normaliseColour(brand?.colour ?? null), logoUrl: brand?.logoRef ?? null },
       base: ad3a.texts.ld.look.base,
+      frame: ad3a.texts.ld.look.frame ?? 'a',
     });
     const refs: AdFileRef[] = [];
     for (const img of images) {

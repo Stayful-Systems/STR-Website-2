@@ -49,7 +49,7 @@
 import { createHash } from 'node:crypto';
 import { UNIT_COST_SEED } from '../credit/costs.ts';
 import { monthStartIso } from './month.ts';
-import { countsAsRound, decideLeadDbRound, overBackstop, roundWindowStart, type RoundDecision } from './round-limit.ts';
+import { countsAsRound, decideLeadDbRound, overBackstop, roundLimitMessage, roundWindowStart, type RoundDecision } from './round-limit.ts';
 import { angleDef, feeSentence, renderCards, renderScript, renderTexts, type Card } from './angles.ts';
 import { NET_INCLUDES_MANAGEMENT_FEE } from './area.ts';
 import { runChecks, type CheckInput, type ChecksOutput } from './checks.ts';
@@ -58,8 +58,8 @@ import { cleanLines } from './captions.ts';
 import { conceptFor } from './concepts.ts';
 import { buildFigure, type Figure, type FigureAgg } from './figures.ts';
 import { factsFor } from './facts.ts';
-import { DEFAULT_LOOK, ldFallbackCards, renderLdTexts, type Look } from './ld-angles.ts';
-import { chooseLook } from './ld-gate.ts';
+import { DEFAULT_LOOK, ldFallbackCards, nextFrame, renderLdTexts, type Look } from './ld-angles.ts';
+import { changesBoth, chooseLook } from './ld-gate.ts';
 import type { FailureAlertInfo } from './failure-alert.ts';
 import { coverageColumns, coverageOfPack, lookKey, makeCoverage, type Coverage } from './coverage.ts';
 import { AD_ROUTES, type AdRoute } from './eligibility.ts';
@@ -135,7 +135,7 @@ export const GENERATE_MESSAGES: Record<GenerateCode, string> = {
   regen_used: 'You have used your free regeneration.',
   cost_cap: 'This pack would cost more than the limit for one pack, so it was not made.',
   monthly_cap: 'The limit for making packs this month has been reached. Try again next month.',
-  round_limit: 'You have already made your ads for this round. You can make new ones when the next round starts, or ask us for an extra round.',
+  round_limit: 'You have made all the sets of ads this period allows. You can make new ones when the next period starts, or ask us for an extra set.',
   backstop: 'The limit for making ads this month has been reached. Try again next month.',
   spend_unknown: 'We could not check this month’s limit just now. Try again shortly.',
   not_enough_data: 'There is not enough data in your area yet.',
@@ -641,7 +641,7 @@ function planAds(a: { input: GenerateInput; source: AreaSource; figure: Figure |
 export const LD_CHECK_RETRIES = 2;
 
 /** The other looks to try after `first` (the 55c variations: base and hook), in a fixed order. */
-export function retryLooks(first: Look | undefined): Look[] {
+export function retryLooks(first: Look | undefined, previous?: Look | null): Look[] {
   const all: Look[] = [
     { base: 'cream', hook: 'a' },
     { base: 'white', hook: 'b' },
@@ -649,7 +649,8 @@ export function retryLooks(first: Look | undefined): Look[] {
     { base: 'cream', hook: 'b' },
   ];
   const f = first ?? DEFAULT_LOOK;
-  return all.filter((l) => !(l.base === f.base && l.hook === f.hook));
+  // Batch 68 (Phase 3): a retry never goes back to a look that keeps the base or the hook of the customer's last set.
+  return all.filter((l) => !(l.base === f.base && l.hook === f.hook) && (!previous || changesBoth(previous, l))).map((l) => ({ ...l, frame: nextFrame(previous) }));
 }
 
 function checkInputOf(a: { input: GenerateInput; source: AreaSource; figure: Figure | null; operator: string; planned: PlannedAd[]; files: Map<Angle, { name: string; width: number; height: number }[]> }): CheckInput {
@@ -873,7 +874,7 @@ function adPackFor(pack: PackRow, ad: PackAdRow): PackRow {
   return { ...pack, voiceKey: adVoiceOf(ad, pack), voiceChanges: ad.voiceChanges ?? 0 };
 }
 
-const fail = (code: GenerateCode, packId?: string): GenerateFail => ({ ok: false, code, message: GENERATE_MESSAGES[code], ...(packId ? { packId } : {}) });
+const fail = (code: GenerateCode, packId?: string, message?: string): GenerateFail => ({ ok: false, code, message: message ?? GENERATE_MESSAGES[code], ...(packId ? { packId } : {}) });
 
 // ── The engine ──
 
@@ -986,8 +987,9 @@ export function createAdPackEngine(deps: GenerateDeps) {
   async function leadDbRound(ownerId: string, pack: PackRow | null, settings: AdPackSettings, now: Date): Promise<RoundDecision> {
     const since = roundWindowStart(now, settings.ldRoundDays).toISOString();
     const runs = pack ? await store.listOperatorRunsSince(ownerId, pack.id, since) : [];
-    const grants = runs.some(countsAsRound) ? await store.listUnusedRoundGrants(ownerId) : [];
-    return decideLeadDbRound({ runs, grants, roundDays: settings.ldRoundDays, now });
+    // Grants are only needed once the window is full (fewer counted runs than it allows never reads them).
+    const grants = runs.filter(countsAsRound).length >= settings.ldRoundsPerWindow ? await store.listUnusedRoundGrants(ownerId) : [];
+    return decideLeadDbRound({ runs, grants, roundDays: settings.ldRoundDays, now, rounds: settings.ldRoundsPerWindow });
   }
 
   async function generatePack(req: GenerateRequest): Promise<GenerateResult> {
@@ -1021,13 +1023,17 @@ export function createAdPackEngine(deps: GenerateDeps) {
       // Batch 68 (Phase 2a), lead database: each of the two videos (5b phone, 17 loupe) gets its own voice (voice-pick.ts), from
       // the customer's mode and ticks (this round's, else the pack's), rotated away from their last pack and from the area.
       let ldVoices: Record<string, VoiceKey> | null = null;
+      /** Batch 68 (Phase 3): the customer's own previous look (base and hook line), so a new set changes both. */
+      let previousLook: Look | null = null;
       const voiceMode: VoiceMode = input.voiceMode ?? pack?.voiceMode ?? 'mix';
       const voiceChoices: VoiceKey[] = (input.voiceChoices ?? pack?.voiceChoices ?? []).filter(isVoiceKey);
       if (route === 'leaddb') {
         let lastPack: VoiceKey[] = [];
         if (pack && pack.generatedAt !== null) {
-          const prev = (await store.listAds(ownerId, pack.id)).filter((a) => a.version === pack.version && (a.angle === '5b' || a.angle === '17'));
+          const lastAds = (await store.listAds(ownerId, pack.id)).filter((a) => a.version === pack.version);
+          const prev = lastAds.filter((a) => a.angle === '5b' || a.angle === '17');
           lastPack = prev.map((a) => a.voiceKey ?? pack.voiceKey).filter(isVoiceKey);
+          previousLook = lastAds.find((a) => a.angle === '5b')?.texts.ld?.look ?? null;
         }
         let areaRecent: VoiceKey[] = [];
         if (!('error' in source) && store.otherVoicesInArea) {
@@ -1055,7 +1061,8 @@ export function createAdPackEngine(deps: GenerateDeps) {
       if (!block && by === 'operator' && route === 'leaddb') {
         // Batch 55 (A8): the lead database route has one preview round per ad_pack_ld_round_days, not the Academy's free regeneration.
         const round = await leadDbRound(ownerId, pack, settings, now);
-        if (!round.allowed) block = refusal(round.code);
+        // Batch 68 (Phase 3): the refusal says how many sets were made and the day the next opens (figures from the settings).
+        if (!round.allowed) block = { code: round.code, message: roundLimitMessage(round) };
         else grantId = round.grantId;
       } else if (!block && by === 'operator' && regenerate) {
         const rule = regenerateBlock(pack, hash, settings);
@@ -1072,7 +1079,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
       }
       if (block && !dry) {
         log('generate_refused', { packId: pack?.id, code: block.code });
-        return fail(block.code, pack?.id);
+        return fail(block.code, pack?.id, block.message);
       }
 
       // 5: too little market data stops cleanly with nothing written.
@@ -1086,7 +1093,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
       // customer's latest pack in the same main area. Free: no new voice, no new report, never a round.
       // Phase 3: keyed by coverage.ts lookKey (every nationwide pack shares one pool; an areas pack its first area's key).
       const look: Look | undefined =
-        route === 'leaddb' ? chooseLook(store.otherLooksInArea ? await store.otherLooksInArea(ownerId, lookKey(coverageFor(input, source.areaLabel), source.areaKey)) : []).look : undefined;
+        route === 'leaddb' ? chooseLook(store.otherLooksInArea ? await store.otherLooksInArea(ownerId, lookKey(coverageFor(input, source.areaLabel), source.areaKey)) : [], previousLook).look : undefined;
 
       // A dry run: the whole plan, nothing written, nothing rendered, nothing uploaded.
       if (dry) {
@@ -1180,7 +1187,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
       // voice, no report, and never a round: only a run that ends 'preview' counts, see round-limit.ts countsAsRound).
       let made = await attempt(look);
       if (route === 'leaddb') {
-        for (const alt of retryLooks(look).slice(0, LD_CHECK_RETRIES)) {
+        for (const alt of retryLooks(look, previousLook).slice(0, LD_CHECK_RETRIES)) {
           if (made.checks.ok) break;
           made = await attempt(alt);
         }

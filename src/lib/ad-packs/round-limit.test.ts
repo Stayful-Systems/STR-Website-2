@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cleanGrantReason, countsAsRound, decideLeadDbRound, GRANT_REASON_MAX, overBackstop, roundWindowStart, sumRunSpend, type RoundGrant, type RoundRun } from './round-limit.ts';
+import { cleanGrantReason, countsAsRound, decideLeadDbRound, GRANT_REASON_MAX, overBackstop, roundLimitMessage, roundWindowStart, sumRunSpend, type RoundGrant, type RoundRun } from './round-limit.ts';
 import { GENERATE_MESSAGES, type GenerateInput, type GenerateOk, type GenerateResult } from './generate-core.ts';
 import { DEFAULT_AD_PACK_SETTINGS } from './settings.ts';
 import { harness } from './test-store.ts';
@@ -10,6 +10,14 @@ import { harness } from './test-store.ts';
  * Batch 55 (Part A), phase A8: the lead database route's creative cap (one round per rolling window, an admin grant allows
  * one more) and its monthly backstop, and the proof that the Academy numbers did not move.
  */
+
+/** The tests below were written for one round per window (the Batch 55 rule), so they pin it: rounds per window = 1. */
+const decide1 = (i: Parameters<typeof decideLeadDbRound>[0]) => decideLeadDbRound({ rounds: 1, ...i });
+function harness1() {
+  const h = harness();
+  h.store.settings.ldRoundsPerWindow = 1;
+  return h;
+}
 
 const OWNER_A = '3f9a2c11-1111-4111-8111-111111111111';
 const OWNER_B = '7b1d4e22-2222-4222-8222-222222222222';
@@ -45,24 +53,24 @@ const run = (daysAgo: number, over: Partial<RoundRun> = {}): RoundRun => ({ by: 
 const grant = (id: string, createdAt = '2026-12-01T00:00:00Z', usedAt: string | null = null): RoundGrant => ({ id, createdAt, usedAt });
 
 test('the pure rule: nothing made yet is allowed and uses no grant', () => {
-  assert.deepEqual(decideLeadDbRound({ runs: [], grants: [grant('g1')], roundDays: 30, now: NOW }), { allowed: true, grantId: null });
+  assert.deepEqual(decide1({ runs: [], grants: [grant('g1')], roundDays: 30, now: NOW }), { allowed: true, grantId: null });
 });
 
 test('the pure rule: a preview inside the window refuses the next round, with the day the window clears', () => {
-  const d = decideLeadDbRound({ runs: [run(5)], grants: [], roundDays: 30, now: NOW });
+  const d = decide1({ runs: [run(5)], grants: [], roundDays: 30, now: NOW });
   assert.equal(d.allowed, false);
   assert.equal(d.allowed === false && d.code, 'round_limit');
   assert.equal(d.allowed === false && d.nextRoundAt, new Date(NOW.getTime() + 25 * DAY).toISOString());
 });
 
 test('the pure rule: the window is rolling and exact: a run exactly ldRoundDays old is outside, one a second younger is inside', () => {
-  assert.equal(decideLeadDbRound({ runs: [run(30)], grants: [], roundDays: 30, now: NOW }).allowed, true);
+  assert.equal(decide1({ runs: [run(30)], grants: [], roundDays: 30, now: NOW }).allowed, true);
   const young = { ...run(30), createdAt: new Date(NOW.getTime() - 30 * DAY + 1000).toISOString() };
-  assert.equal(decideLeadDbRound({ runs: [young], grants: [], roundDays: 30, now: NOW }).allowed, false);
+  assert.equal(decide1({ runs: [young], grants: [], roundDays: 30, now: NOW }).allowed, false);
   assert.equal(roundWindowStart(NOW, 30).toISOString(), new Date(NOW.getTime() - 30 * DAY).toISOString());
   // The setting moves the window.
-  assert.equal(decideLeadDbRound({ runs: [run(10)], grants: [], roundDays: 7, now: NOW }).allowed, true);
-  assert.equal(decideLeadDbRound({ runs: [run(10)], grants: [], roundDays: 14, now: NOW }).allowed, false);
+  assert.equal(decide1({ runs: [run(10)], grants: [], roundDays: 7, now: NOW }).allowed, true);
+  assert.equal(decide1({ runs: [run(10)], grants: [], roundDays: 14, now: NOW }).allowed, false);
 });
 
 test('the pure rule: only an operator preview counts (failed, checks_failed, admin, dry and render runs do not)', () => {
@@ -75,15 +83,15 @@ test('the pure rule: only an operator preview counts (failed, checks_failed, adm
     run(1, { result: { kind: 'render' } as never }),
   ];
   for (const r of others) assert.equal(countsAsRound(r), false);
-  assert.equal(decideLeadDbRound({ runs: others, grants: [], roundDays: 30, now: NOW }).allowed, true);
+  assert.equal(decide1({ runs: others, grants: [], roundDays: 30, now: NOW }).allowed, true);
   assert.equal(countsAsRound(run(1)), true);
 });
 
 test('the pure rule: an unused grant allows exactly one more (the oldest first); used grants are ignored; a run of unreadable time counts', () => {
-  const d = decideLeadDbRound({ runs: [run(2)], grants: [grant('late', '2026-12-05T00:00:00Z'), grant('early', '2026-12-01T00:00:00Z'), grant('spent', '2026-11-01T00:00:00Z', '2026-11-02T00:00:00Z')], roundDays: 30, now: NOW });
+  const d = decide1({ runs: [run(2)], grants: [grant('late', '2026-12-05T00:00:00Z'), grant('early', '2026-12-01T00:00:00Z'), grant('spent', '2026-11-01T00:00:00Z', '2026-11-02T00:00:00Z')], roundDays: 30, now: NOW });
   assert.deepEqual(d, { allowed: true, grantId: 'early' });
-  assert.equal(decideLeadDbRound({ runs: [run(2)], grants: [grant('spent', '2026-11-01T00:00:00Z', '2026-11-02T00:00:00Z')], roundDays: 30, now: NOW }).allowed, false);
-  assert.equal(decideLeadDbRound({ runs: [{ ...run(1), createdAt: 'not a date' }], grants: [], roundDays: 30, now: NOW }).allowed, false);
+  assert.equal(decide1({ runs: [run(2)], grants: [grant('spent', '2026-11-01T00:00:00Z', '2026-11-02T00:00:00Z')], roundDays: 30, now: NOW }).allowed, false);
+  assert.equal(decide1({ runs: [{ ...run(1), createdAt: 'not a date' }], grants: [], roundDays: 30, now: NOW }).allowed, false);
 });
 
 test('the backstop: a run that would take the month over the cap is over it; at the cap exactly it fits; a cap of 0 stops everything', () => {
@@ -113,14 +121,14 @@ test('the grant reason is required: blank, whitespace, not text and over-long ar
 // ── Through the engine: the creative cap ──
 
 test('lead database route: the first round is made; a second operator round inside the window is refused with round_limit and nothing is written, rendered or paid', async () => {
-  const h = harness();
+  const h = harness1();
   ok(await operator(h, leadDb()));
   const writes = h.store.writes.length;
   const renders = h.renderer.calls.length;
   h.now = new Date(h.now.getTime() + 2 * DAY);
   const r = await operator(h, leadDb({ brand: { ...leadDb().brand, brandColour: '#C2410C' } }));
   assert.equal(code(r), 'round_limit');
-  assert.equal((r as { message: string }).message, GENERATE_MESSAGES.round_limit);
+  assert.match((r as { message: string }).message, /You've made 1 set of ads in the last 30 days\. Your next set opens on \d{1,2} \w+\./);
   assert.equal(h.store.writes.length, writes, 'nothing written');
   assert.equal(h.renderer.calls.length, renders, 'nothing rendered');
   assert.equal((await h.store.getPack(OWNER_A))?.version, 1);
@@ -128,7 +136,7 @@ test('lead database route: the first round is made; a second operator round insi
 });
 
 test('lead database route: a brand change does not matter and the Academy free regenerate is not what is used; the next round opens when the window has passed', async () => {
-  const h = harness();
+  const h = harness1();
   ok(await operator(h, leadDb()));
   h.now = new Date(h.now.getTime() + 29 * DAY);
   assert.equal(code(await operator(h, leadDb())), 'round_limit');
@@ -140,7 +148,7 @@ test('lead database route: a brand change does not matter and the Academy free r
 });
 
 test('lead database route: the setting is the window (ad_pack_ld_round_days)', async () => {
-  const h = harness();
+  const h = harness1();
   h.store.settings.ldRoundDays = 7;
   ok(await operator(h, leadDb()));
   h.now = new Date(h.now.getTime() + 6 * DAY);
@@ -150,7 +158,7 @@ test('lead database route: the setting is the window (ad_pack_ld_round_days)', a
 });
 
 test('lead database route: a run that failed does not count toward the window', async () => {
-  const h = harness();
+  const h = harness1();
   h.renderer.fail = true;
   assert.equal(code(await operator(h, leadDb())), 'render_failed');
   assert.equal(h.store.runs[0].result?.outcome, 'failed');
@@ -163,7 +171,7 @@ test('lead database route: a run that failed does not count toward the window', 
 });
 
 test('lead database route: a run that ended checks_failed does not count toward the window either', async () => {
-  const h = harness();
+  const h = harness1();
   h.renderer.tweak = (images) => images.map((i, n) => (n === 0 ? { ...i, width: 1000, height: 1000 } : i));
   const bad = ok(await operator(h, leadDb()));
   assert.equal(bad.status, 'checks_failed');
@@ -175,7 +183,7 @@ test('lead database route: a run that ended checks_failed does not count toward 
 });
 
 test('lead database route: an unused grant allows exactly one more round, is marked used only when that round succeeds, and is then used up', async () => {
-  const h = harness();
+  const h = harness1();
   ok(await operator(h, leadDb()));
   assert.equal(code(await operator(h, leadDb())), 'round_limit');
   const g = h.store.addGrant(OWNER_A);
@@ -204,7 +212,7 @@ test('lead database route: an unused grant allows exactly one more round, is mar
 });
 
 test('lead database route: two grants give two extra rounds, oldest first; a grant is the owner’s own and never another owner’s', async () => {
-  const h = harness();
+  const h = harness1();
   ok(await operator(h, leadDb()));
   h.store.addGrant(OWNER_B); // someone else's
   assert.equal(code(await operator(h, leadDb())), 'round_limit');
@@ -223,7 +231,7 @@ test('lead database route: two grants give two extra rounds, oldest first; a gra
 });
 
 test('lead database route: a grant held before any round was made is kept for later, not used by the first round', async () => {
-  const h = harness();
+  const h = harness1();
   h.store.addGrant(OWNER_A);
   ok(await operator(h, leadDb()));
   assert.equal(h.store.grants[0].usedAt, null);
@@ -233,7 +241,7 @@ test('lead database route: a grant held before any round was made is kept for la
 });
 
 test('lead database route: an unreadable grants read refuses safely (store_failed) and makes nothing', async () => {
-  const h = harness();
+  const h = harness1();
   ok(await operator(h, leadDb()));
   h.store.addGrant(OWNER_A);
   h.store.failNext.grants = true;
@@ -244,7 +252,7 @@ test('lead database route: an unreadable grants read refuses safely (store_faile
 });
 
 test('lead database route: an admin regenerate never counts, is never refused by the round cap, and does not use a grant', async () => {
-  const h = harness();
+  const h = harness1();
   ok(await operator(h, leadDb()));
   ok(await h.engine.generatePack({ ownerId: OWNER_A, by: 'admin', input: leadDb() }));
   ok(await h.engine.generatePack({ ownerId: OWNER_A, by: 'admin', input: leadDb() }));
@@ -259,7 +267,7 @@ test('lead database route: an admin regenerate never counts, is never refused by
 });
 
 test('lead database route: hand edits are free: a voice change and a video retry make no run, and are not refused by the round cap', async () => {
-  const h = harness();
+  const h = harness1();
   const made = ok(await operator(h, leadDb()));
   const before = h.store.runs.length;
   await h.finishVideo(OWNER_A);
@@ -275,7 +283,7 @@ test('lead database route: hand edits are free: a voice change and a video retry
 });
 
 test('the Academy route is untouched by the round cap: the free regenerate rules are exactly as before', async () => {
-  const h = harness();
+  const h = harness1();
   ok(await operator(h, academy()));
   // Same brand: no_brand_change, never round_limit.
   assert.equal(code(await operator(h, academy())), 'no_brand_change');
@@ -305,7 +313,7 @@ test('lead database route: the backstop refuses a run that would take this month
 });
 
 test('lead database route: a backstop of 0 stops everything and an unreadable month is spend_unknown; nothing is made', async () => {
-  const h = harness();
+  const h = harness1();
   h.store.settings.ldMonthlyCapPence = 0;
   assert.equal(code(await operator(h, leadDb())), 'backstop');
   h.store.settings.ldMonthlyCapPence = 25000;
@@ -393,4 +401,64 @@ test('batch 68: a failed or checks_failed run never counts as a round, whoever m
     assert.equal(countsAsRound({ by: 'admin', createdAt: '2026-11-29T10:00:00Z', result: { outcome } }), false);
   }
   assert.equal(countsAsRound({ by: 'operator', createdAt: '2026-11-29T10:00:00Z', result: { outcome: 'preview' } }), true);
+});
+
+// ── Batch 68 (Phase 3): two rounds per window ──
+
+test('batch 68: the default is two rounds per window; the third is refused with the date the OLDEST leaves the window', () => {
+  const two = [run(20), run(5)];
+  assert.equal(decideLeadDbRound({ runs: [run(5)], grants: [], roundDays: 30, now: NOW }).allowed, true, 'the second round fits');
+  const d = decideLeadDbRound({ runs: two, grants: [], roundDays: 30, now: NOW });
+  assert.equal(d.allowed, false);
+  if (d.allowed) return;
+  assert.equal(d.nextRoundAt, new Date(NOW.getTime() + 10 * DAY).toISOString(), 'the 20-day-old run leaves in 10 days, not the 5-day-old one in 25');
+  assert.deepEqual([d.used, d.allowedRounds, d.days], [2, 2, 30]);
+  assert.equal(roundLimitMessage(d), "You've made 2 sets of ads in the last 30 days. Your next set opens on 20 December.");
+});
+
+test('batch 68: rounds per window comes from the setting, and a window with more runs than it allows (grants) waits for enough to leave', () => {
+  assert.equal(decideLeadDbRound({ runs: [run(20), run(5)], grants: [], roundDays: 30, now: NOW, rounds: 3 }).allowed, true);
+  const d = decideLeadDbRound({ runs: [run(25), run(20), run(5)], grants: [], roundDays: 30, now: NOW, rounds: 2 });
+  assert.equal(d.allowed === false && d.nextRoundAt, new Date(NOW.getTime() + 10 * DAY).toISOString(), 'two must leave before there is room');
+});
+
+test('batch 68: a failed, admin, dry run does not use up a round; a grant lets a third round through', () => {
+  const noise: RoundRun[] = [run(3, { result: { outcome: 'failed' } }), run(3, { result: { outcome: 'checks_failed' } }), run(3, { by: 'admin' }), run(3, { dry: true })];
+  assert.equal(decideLeadDbRound({ runs: [run(5), ...noise], grants: [], roundDays: 30, now: NOW }).allowed, true);
+  assert.deepEqual(decideLeadDbRound({ runs: [run(20), run(5)], grants: [grant('g1')], roundDays: 30, now: NOW }), { allowed: true, grantId: 'g1' });
+});
+
+test('batch 68: through the engine, two rounds are made and the third is refused with the real date, nothing written', async () => {
+  const h = harness();
+  assert.equal(h.store.settings.ldRoundsPerWindow, 2);
+  const t0 = h.now.getTime();
+  const first = ok(await operator(h, leadDb()));
+  h.now = new Date(h.now.getTime() + 3 * DAY);
+  const second = ok(await operator(h, leadDb()));
+  assert.equal(second.version, first.version + 1);
+  h.now = new Date(h.now.getTime() + 3 * DAY);
+  const writes = h.store.writes.length;
+  const third = await operator(h, leadDb());
+  assert.equal(code(third), 'round_limit');
+  const message = (third as { message: string }).message;
+  const opens = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' }).format(new Date(t0 + 30 * DAY));
+  assert.equal(message, `You've made 2 sets of ads in the last 30 days. Your next set opens on ${opens}.`);
+  assert.equal(h.store.writes.length, writes);
+});
+
+test('batch 68: a failed run does not count, and an extra-round grant still lets a third through', async () => {
+  const h = harness();
+  ok(await operator(h, leadDb()));
+  h.now = new Date(h.now.getTime() + DAY);
+  ok(await operator(h, leadDb()));
+  assert.equal(code(await operator(h, leadDb())), 'round_limit');
+  h.store.addGrant(OWNER_A);
+  // A run that fails is not a round and does not use the grant.
+  h.renderer.fail = true;
+  assert.equal(code(await operator(h, leadDb())), 'render_failed');
+  assert.equal(h.store.grants[0].usedAt, null);
+  h.renderer.fail = false;
+  h.now = new Date(h.now.getTime() + 60_000);
+  assert.equal(ok(await operator(h, leadDb())).version, 3);
+  assert.equal(code(await operator(h, leadDb())), 'round_limit');
 });

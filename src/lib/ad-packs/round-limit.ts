@@ -1,9 +1,10 @@
 /**
  * Batch 55 (Part A), phase A8: the lead database route's creative cap and monthly backstop, as pure decisions.
  *
- *   one round     An operator on the lead database route may make ONE preview (an 'operator' run that ended 'preview')
- *                 per rolling ad_pack_ld_round_days. A second one inside the window is refused (`round_limit`) unless the
- *                 owner holds an UNUSED round grant (an admin's reason-stamped "one more round"); the grant is marked
+ *   rounds        An operator on the lead database route may make ad_pack_ld_rounds_per_window previews (default 2; an
+ *                 'operator' run that ended 'preview') per rolling ad_pack_ld_round_days (Batch 68, Phase 3: it was one).
+ *                 One more inside a full window is refused (`round_limit`, with the instant the window next has room)
+ *                 unless the owner holds an UNUSED round grant (an admin's reason-stamped "one more round"); the grant is marked
  *                 used only when that run succeeds. A run that ended failed or checks_failed never counts, an admin run
  *                 never counts, and a hand edit (a voice change, a retry, any change that makes no new version) is not a
  *                 run at all.
@@ -32,7 +33,16 @@ export function countsAsRound(run: RoundRun): boolean {
 
 export type RoundDecision =
   | { allowed: true; /** The unused grant this run would use up, or null when it is the round the window allows. */ grantId: string | null }
-  | { allowed: false; code: 'round_limit'; /** When the window clears (ISO), for an admin to read; never shown as a code. */ nextRoundAt: string };
+  | {
+      allowed: false;
+      code: 'round_limit';
+      /** When the window next has room (ISO): the instant the OLDEST counted run leaves it (the one that makes room when the window is full). */
+      nextRoundAt: string;
+      /** Counted runs inside the window now, and the rounds the window allows (for the sentence on the screen). */
+      used: number;
+      allowedRounds: number;
+      days: number;
+    };
 
 /** ISO instant the window opens: runs made after it are inside. */
 export function roundWindowStart(now: Date, roundDays: number): Date {
@@ -49,7 +59,8 @@ export function roundWindowStart(now: Date, roundDays: number): Date {
  *
  * A counted run whose time cannot be read is treated as inside the window (fail closed).
  */
-export function decideLeadDbRound(i: { runs: readonly RoundRun[]; grants: readonly RoundGrant[]; roundDays: number; now: Date }): RoundDecision {
+export function decideLeadDbRound(i: { runs: readonly RoundRun[]; grants: readonly RoundGrant[]; roundDays: number; now: Date; /** Rounds the window allows (ad_pack_ld_rounds_per_window); default 2. */ rounds?: number }): RoundDecision {
+  const rounds = Number.isInteger(i.rounds) && (i.rounds as number) >= 1 ? (i.rounds as number) : DEFAULT_AD_PACK_SETTINGS.ldRoundsPerWindow;
   const start = roundWindowStart(i.now, i.roundDays).getTime();
   const days = Number.isFinite(i.roundDays) && i.roundDays >= 1 ? i.roundDays : DEFAULT_AD_PACK_SETTINGS.ldRoundDays;
   const inside = i.runs.filter((r) => {
@@ -57,14 +68,26 @@ export function decideLeadDbRound(i: { runs: readonly RoundRun[]; grants: readon
     const t = Date.parse(r.createdAt);
     return Number.isNaN(t) || t > start;
   });
-  if (inside.length === 0) return { allowed: true, grantId: null };
+  if (inside.length < rounds) return { allowed: true, grantId: null };
 
   const unused = i.grants.filter((g) => g.usedAt === null).slice().sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1));
   if (unused.length > 0) return { allowed: true, grantId: unused[0].id };
 
-  const times = inside.map((r) => Date.parse(r.createdAt)).filter((t) => !Number.isNaN(t));
-  const newest = times.length > 0 ? Math.max(...times) : i.now.getTime();
-  return { allowed: false, code: 'round_limit', nextRoundAt: new Date(newest + days * DAY_MS).toISOString() };
+  // A time that cannot be read counts as now (it leaves last). The window has room once only rounds - 1 are left inside.
+  const times = inside.map((r) => Date.parse(r.createdAt)).map((t) => (Number.isNaN(t) ? i.now.getTime() : t)).sort((a, b) => a - b);
+  const makesRoom = times[inside.length - rounds];
+  return { allowed: false, code: 'round_limit', nextRoundAt: new Date(makesRoom + days * DAY_MS).toISOString(), used: inside.length, allowedRounds: rounds, days };
+}
+
+/**
+ * The sentence a refused round says on the customer's screen: how many sets were made in how many days and when the next
+ * opens (a UK date). Every figure is read from the decision, which read it from the settings. Plain words only.
+ */
+export function roundLimitMessage(d: Extract<RoundDecision, { allowed: false }>): string {
+  const when = new Date(d.nextRoundAt);
+  const date = Number.isNaN(when.getTime()) ? null : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' }).format(when);
+  const made = `You've made ${d.used} ${d.used === 1 ? 'set' : 'sets'} of ads in the last ${d.days} days.`;
+  return date ? `${made} Your next set opens on ${date}.` : `${made} You can make another set soon.`;
 }
 
 /** The lead database route's backstop: true when this run would take this month's route spend over the cap (a cap of 0 stops everything). */

@@ -14,6 +14,8 @@
  *                               an operator's "Try again" is refused once a render has used twice this)
  *   ad_pack_ld_round_days       Batch 55: days between creative rounds on the lead database route (one round per this
  *                               many days; an admin grant allows one more)
+ *   ad_pack_ld_rounds_per_window Batch 68 (Phase 3): how many creative rounds fit in one ad_pack_ld_round_days window
+ *                               (default 2; a counted run leaves the window when it is that many days old)
  *   ad_pack_ld_monthly_cap_pence  Batch 55: the lead database route's own backstop on house spend in a UK month
  *                               (the Academy cap above sums only academy runs)
  *
@@ -37,6 +39,8 @@ export interface AdPackSettings {
   renderMaxAttempts: number;
   /** Batch 55: days between creative rounds on the lead database route. */
   ldRoundDays: number;
+  /** Batch 68 (Phase 3): creative rounds allowed inside one rolling ldRoundDays window on the lead database route. */
+  ldRoundsPerWindow: number;
   /** Batch 55: the lead database route's own monthly house-spend backstop, in pence. */
   ldMonthlyCapPence: number;
   /** Batch 68: owner ids of house accounts (the operator's own test customers): the source word is only a warning for them. */
@@ -59,6 +63,7 @@ export const AD_PACK_KEYS = {
   sandboxVcpus: 'ad_pack_sandbox_vcpus',
   renderMaxAttempts: 'ad_pack_render_max_attempts',
   ldRoundDays: 'ad_pack_ld_round_days',
+  ldRoundsPerWindow: 'ad_pack_ld_rounds_per_window',
   ldMonthlyCapPence: 'ad_pack_ld_monthly_cap_pence',
   houseOwnerIds: 'ad_packs_house_owner_ids',
 } as const satisfies Record<keyof AdPackSettings, string>;
@@ -73,6 +78,7 @@ export const DEFAULT_AD_PACK_SETTINGS: AdPackSettings = {
   sandboxVcpus: 2,
   renderMaxAttempts: 3,
   ldRoundDays: 30,
+  ldRoundsPerWindow: 2,
   ldMonthlyCapPence: 25000,
   houseOwnerIds: [],
 };
@@ -84,6 +90,7 @@ export const AD_PACK_LIMITS = {
   maxRawPence: 100_000,
   monthlyCapPence: 1_000_000,
   ldRoundDays: 365,
+  ldRoundsPerWindow: 20,
   ldMonthlyCapPence: 1_000_000,
 } as const;
 
@@ -130,6 +137,7 @@ export function parseAdPackSettings(rows: readonly SettingRow[] | null | undefin
     sandboxVcpus: wholeIn(kv.get(k.sandboxVcpus), 1, 8, d.sandboxVcpus),
     renderMaxAttempts: wholeIn(kv.get(k.renderMaxAttempts), 1, 10, d.renderMaxAttempts),
     ldRoundDays: wholeIn(kv.get(k.ldRoundDays), 1, AD_PACK_LIMITS.ldRoundDays, d.ldRoundDays),
+    ldRoundsPerWindow: wholeIn(kv.get(k.ldRoundsPerWindow), 1, AD_PACK_LIMITS.ldRoundsPerWindow, d.ldRoundsPerWindow),
     ldMonthlyCapPence: wholeIn(kv.get(k.ldMonthlyCapPence), 0, AD_PACK_LIMITS.ldMonthlyCapPence, d.ldMonthlyCapPence),
     houseOwnerIds: parseOwnerIds(kv.get(k.houseOwnerIds)),
   };

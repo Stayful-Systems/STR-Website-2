@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { AD_PACK_KEYS, DEFAULT_AD_PACK_SETTINGS, fitsCap, parseAdPackSettings } from './settings.ts';
 
 test('no rows: the defaults the schema seeds', () => {
-  assert.deepEqual(parseAdPackSettings([]), { freeRegens: 1, voiceChanges: 1, maxRawPence: 500, monthlyCapPence: 5000, minAreaSamples: 5, renderMaxSeconds: 300, sandboxVcpus: 2, renderMaxAttempts: 3, ldRoundDays: 30, ldMonthlyCapPence: 25000, houseOwnerIds: [] });
+  assert.deepEqual(parseAdPackSettings([]), { freeRegens: 1, voiceChanges: 1, maxRawPence: 500, monthlyCapPence: 5000, minAreaSamples: 5, renderMaxSeconds: 300, sandboxVcpus: 2, renderMaxAttempts: 3, ldRoundDays: 30, ldRoundsPerWindow: 2, ldMonthlyCapPence: 25000, houseOwnerIds: [] });
   assert.deepEqual(parseAdPackSettings(null), DEFAULT_AD_PACK_SETTINGS);
   assert.deepEqual(parseAdPackSettings(undefined), DEFAULT_AD_PACK_SETTINGS);
 });
@@ -20,11 +20,12 @@ test('jsonb numbers and numeric strings are read; the other keys are ignored', (
     { key: AD_PACK_KEYS.sandboxVcpus, value: '4' },
     { key: AD_PACK_KEYS.renderMaxAttempts, value: 5 },
     { key: AD_PACK_KEYS.ldRoundDays, value: '14' },
+    { key: AD_PACK_KEYS.ldRoundsPerWindow, value: 3 },
     { key: AD_PACK_KEYS.ldMonthlyCapPence, value: 40000 },
     { key: 'ad_packs_enabled', value: true },
     { key: 'something_else', value: 99 },
   ]);
-  assert.deepEqual(s, { freeRegens: 2, voiceChanges: 3, maxRawPence: 250, monthlyCapPence: 12000, minAreaSamples: 8, renderMaxSeconds: 240, sandboxVcpus: 4, renderMaxAttempts: 5, ldRoundDays: 14, ldMonthlyCapPence: 40000, houseOwnerIds: [] });
+  assert.deepEqual(s, { freeRegens: 2, voiceChanges: 3, maxRawPence: 250, monthlyCapPence: 12000, minAreaSamples: 8, renderMaxSeconds: 240, sandboxVcpus: 4, renderMaxAttempts: 5, ldRoundDays: 14, ldRoundsPerWindow: 3, ldMonthlyCapPence: 40000, houseOwnerIds: [] });
 });
 
 test('zero is allowed where it means "none" (no free regenerations, cap 0)', () => {
@@ -47,6 +48,7 @@ test('malformed values fall back to the default, one by one', () => {
     { key: AD_PACK_KEYS.sandboxVcpus, value: 99 },
     { key: AD_PACK_KEYS.renderMaxAttempts, value: 0 },
     { key: AD_PACK_KEYS.ldRoundDays, value: 0 },
+    { key: AD_PACK_KEYS.ldRoundsPerWindow, value: 0 },
     { key: AD_PACK_KEYS.ldMonthlyCapPence, value: -5 },
   ]);
   assert.deepEqual(s, DEFAULT_AD_PACK_SETTINGS);
@@ -94,15 +96,16 @@ test('every ad pack setting the schema seeds is parsed, and the seeded values ar
   for (const m of sql.matchAll(/\('(ad_pack_[a-z_]+)',\s*'([^']*)'::jsonb\)/g)) rows.push({ key: m[1], value: JSON.parse(m[2]) });
   const keys = new Set(rows.map((r) => r.key));
   // The render settings are seeded in the 38b block with other statements; the rest must be in the file.
-  for (const k of [AD_PACK_KEYS.freeRegens, AD_PACK_KEYS.voiceChanges, AD_PACK_KEYS.maxRawPence, AD_PACK_KEYS.monthlyCapPence, AD_PACK_KEYS.minAreaSamples, AD_PACK_KEYS.ldRoundDays, AD_PACK_KEYS.ldMonthlyCapPence]) {
+  for (const k of [AD_PACK_KEYS.freeRegens, AD_PACK_KEYS.voiceChanges, AD_PACK_KEYS.maxRawPence, AD_PACK_KEYS.monthlyCapPence, AD_PACK_KEYS.minAreaSamples, AD_PACK_KEYS.ldRoundDays, AD_PACK_KEYS.ldRoundsPerWindow, AD_PACK_KEYS.ldMonthlyCapPence]) {
     assert.ok(keys.has(k), `${k} is seeded in schema.sql`);
   }
   const seeded = parseAdPackSettings(rows);
-  for (const f of ['freeRegens', 'voiceChanges', 'maxRawPence', 'monthlyCapPence', 'minAreaSamples', 'ldRoundDays', 'ldMonthlyCapPence'] as const) {
+  for (const f of ['freeRegens', 'voiceChanges', 'maxRawPence', 'monthlyCapPence', 'minAreaSamples', 'ldRoundDays', 'ldRoundsPerWindow', 'ldMonthlyCapPence'] as const) {
     assert.equal(seeded[f], DEFAULT_AD_PACK_SETTINGS[f], `${f}: the seed is the default`);
   }
   assert.equal(rows.find((r) => r.key === AD_PACK_KEYS.ldRoundDays)?.value, 30);
   assert.equal(rows.find((r) => r.key === AD_PACK_KEYS.ldMonthlyCapPence)?.value, 25000);
+  assert.equal(rows.find((r) => r.key === AD_PACK_KEYS.ldRoundsPerWindow)?.value, 2);
 });
 
 test('batch 68: the house owner list reads uuids only, from a jsonb array or its text, and is seeded empty', () => {
