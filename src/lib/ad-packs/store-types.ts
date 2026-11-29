@@ -264,5 +264,6 @@ export interface AdPackStore {
   /**
    * Batch 68 (Phase 2a): set one ad's voice and how many changes it has used, only if the ad is the owner's. Optional.
    */
-  setAdVoice?(ownerId: string, packAdId: string, voiceKey: string, voiceChanges: number): Promise<boolean>;
+  /** With `expectChanges`, only writes while voice_changes still equals it (two quick clicks cannot both pass the limit). */
+  setAdVoice?(ownerId: string, packAdId: string, voiceKey: string, voiceChanges: number, expectChanges?: number): Promise<boolean>;
 }

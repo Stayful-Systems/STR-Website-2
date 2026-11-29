@@ -276,9 +276,11 @@ export function createLiveStore(): AdPackStore {
       return out;
     },
 
-    async setAdVoice(ownerId, packAdId, voiceKey, voiceChanges) {
+    async setAdVoice(ownerId, packAdId, voiceKey, voiceChanges, expectChanges) {
       if (!UUID.test(ownerId) || !UUID.test(packAdId) || !isVoiceKey(voiceKey) || !Number.isInteger(voiceChanges) || voiceChanges < 0) return false;
-      const { data, error } = await admin().from('ad_pack_ads').update({ voice_key: voiceKey, voice_changes: voiceChanges }).eq('id', packAdId).eq('owner_id', ownerId).select('id');
+      let q = admin().from('ad_pack_ads').update({ voice_key: voiceKey, voice_changes: voiceChanges }).eq('id', packAdId).eq('owner_id', ownerId);
+      if (expectChanges !== undefined) q = q.eq('voice_changes', expectChanges);
+      const { data, error } = await q.select('id');
       if (error) fail('ad_pack_ads voice', error);
       return (data ?? []).length > 0;
     },

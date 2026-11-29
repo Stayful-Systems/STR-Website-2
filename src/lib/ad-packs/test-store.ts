@@ -251,9 +251,10 @@ export class MemoryAdPackStore implements AdPackStore {
   }
 
   /** Batch 68 (Phase 2a): rewrite one ad's voice and its change count. */
-  async setAdVoice(ownerId: string, packAdId: string, voiceKey: string, voiceChanges: number) {
+  async setAdVoice(ownerId: string, packAdId: string, voiceKey: string, voiceChanges: number, expectChanges?: number) {
     const ad = this.ads.get(packAdId);
     if (!ad || ad.ownerId !== ownerId) return false;
+    if (expectChanges !== undefined && (ad.voiceChanges ?? 0) !== expectChanges) return false;
     this.writes.push('setAdVoice');
     ad.voiceKey = voiceKey;
     ad.voiceChanges = voiceChanges;

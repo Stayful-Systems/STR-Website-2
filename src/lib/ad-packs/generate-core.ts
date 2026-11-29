@@ -1534,10 +1534,11 @@ export function createAdPackEngine(deps: GenerateDeps) {
 
       const before = { voiceKey: adVoiceOf(ad, pack), changes: ad.voiceChanges ?? 0, packVoice: pack.voiceKey };
       const changes = state.free ? before.changes : before.changes + 1;
-      if (!(await store.setAdVoice(req.ownerId, ad.id, req.voiceKey, changes))) return no('store_failed', TRY_AGAIN);
+      // Guarded on the count read above: a second quick click finds it moved and is refused, never a second change.
+      if (!(await store.setAdVoice(req.ownerId, ad.id, req.voiceKey, changes, before.changes))) return no('voice_limit_used', VIDEO_MESSAGES.voice_limit_used);
       undo = async () => {
         try {
-          await store.setAdVoice?.(req.ownerId, ad.id, before.voiceKey ?? pack.voiceKey ?? DEFAULT_VOICE_KEY, before.changes);
+          await store.setAdVoice?.(req.ownerId, ad.id, before.voiceKey ?? pack.voiceKey ?? DEFAULT_VOICE_KEY, before.changes, changes);
           if (req.angle === '5b') await store.updatePack(req.ownerId, pack.id, { voiceKey: before.packVoice }, { from: ['preview'] });
         } catch {
           log('voice_revert_failed', { packId: pack.id, code: 'store_failed' });

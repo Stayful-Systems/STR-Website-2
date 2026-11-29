@@ -193,3 +193,20 @@ test('an Academy pack is unchanged: one voice, none stored on its ads', async ()
   assert.deepEqual(view?.adVoices, {});
 });
 
+
+test('two quick voice changes on the same video: only one goes through (the count is guarded)', async () => {
+  const h = harness();
+  const { ad } = await made(h);
+  await queueVideos(h);
+  const mine = ad('5b').voiceKey;
+  const otherVoice = ad('17').voiceKey;
+  const picks = VOICES.filter((v) => v.inHouse && v.key !== mine && v.key !== otherVoice).map((v) => v.key);
+  const [a, b] = await Promise.all([
+    h.engine.changeVoice({ ownerId: OWNER, voiceKey: picks[0], angle: '5b' }),
+    h.engine.changeVoice({ ownerId: OWNER, voiceKey: picks[1], angle: '5b' }),
+  ]);
+  assert.equal([a, b].filter((r) => r.ok).length, 1, JSON.stringify([a, b]));
+  const pack = (await h.store.getPack(OWNER))!;
+  const a5 = (await h.store.listAds(OWNER, pack.id)).find((x) => x.angle === '5b')!;
+  assert.equal(a5.voiceChanges, 1);
+});
