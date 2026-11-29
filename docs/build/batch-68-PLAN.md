@@ -33,11 +33,14 @@
     set. Limits not tightened (they can't help). Phase 3b must give each video its own frame-one layout and colour mass,
     and give each ad two clearly different frame-one variants that alternate by round, measured until the gate passes.
     Fresh set varies base and hook (voice for videos); guide keeps 13 steps with the one-ad-set text inside them.
-- [ ] Phase 3b: F6 professional finish
+- [x] Phase 3b: F6 professional finish
   - Notes: Part i done: each ad has its own frame-one layout and two variants (a/b) that alternate by set (Look.frame,
     brief frame_variant). Worst case measured: within a set 5b/17 74.6/64.5, 5b/3a 73.3/45.1, 3a/17 76.7/44.6; next set vs
     this 5b 73.5/44.1, 3a 36.1/30.7, 17 78.9/61.9 (limits 80/70, not loosened). Margin on colour is thin: re-run
-    scripts/measure-ad-frames.ts after any layout change. Frames in docs/build/batch-68-frames/. Part ii (polish) next.
+    scripts/measure-ad-frames.ts after any layout change. Frames in docs/build/batch-68-frames/. Part ii done: offer and subject on frame one with motion,
+    voice starts within 0.1 s, even caption spacing, near-black stage, real button, voice -14.0 LUFS (no music). New
+    Python checks text_cut_off, logo_unseen, first_frame_empty (render failure, not mirrored in the TS gate). Worst
+    measures now colour 79.4 (5b a vs b), layout 64.3 (5b vs 17). Weak spot: 17-b opens on small pages on a dark stage.
 
 ---
 

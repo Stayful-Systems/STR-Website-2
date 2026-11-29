@@ -62,7 +62,7 @@ def build(brief, resolve, dur, pal):
     compare = L.page_card(pages[1], L.CARD_MAX_W, ph - 150)
     figure = None
     if brief.get("figure_label"):
-        figure = comp.fitted_text(brief["figure_label"], "med", pal["ink"], W - 2 * L.PAD_X, 3, 34, 28, 1.2)
+        figure = L.text_sprite(comp.fitted_text(brief["figure_label"], "med", pal["ink"], W - 2 * L.PAD_X, 3, 34, 28, 1.2))
     cta_logo = None
     if brief["brand"].get("logo"):
         try:
@@ -78,39 +78,44 @@ def build(brief, resolve, dur, pal):
         cv.put(spr, (W - spr.width) // 2, L.CONTENT_TOP + int(30 * (1 - e)), e)
 
     variant = L.frame_variant(brief)
-    # Frame one (Batch 68, Phase 3b): the phone itself, big, on a dark recording screen. 'a' straight-on in a full-width
-    # recording stage; 'b' tilted and cropped close on a screen that shows the report, on the bare base.
+    # Frame one (Batch 68, Phase 3b): the phone itself, big, with the offer on the bar from the first frame and the phone
+    # sliding up into place over the first two seconds. 'a': straight-on on a solid near-black recording stage (a bright,
+    # sharp screen, a thin rim so the dark body reads); 'b': tilted and cropped close on the bare base.
     stage_top = L.BAR_Y + bars[0].height + 22
-    stage_h = L.CAP_BOTTOM - stage_top
-    stage = L.rec_stage(W, stage_h, pal, radius=0)
-    big_a = L.phone_shell(L.dim(phone_imgs[0], 0.5), int(stage_h * 1.32))
-    stage.alpha_composite(big_a, ((stage.width - big_a.width) // 2, 70))
-    stage.putalpha(ImageChops.multiply(stage.getchannel("A"), L.clip_region(stage.width, stage.height, 0)))
+    stage_bottom = 1110
+    stage_h = stage_bottom - stage_top
+    stage = L.rec_stage(W, stage_h, pal, radius=0).convert("RGB")
+    big_a = L.phone_shell(phone_imgs[0], int(stage_h * 1.3), rim=(78, 80, 90))
+    a_x = (W - big_a.width) // 2
     big_b = L.tilted(L.phone_shell(phone_imgs[-1], 1180), 8)
     b_top = L.STRIP_Y + L.STRIP_H + 20
     b_bar_y = 890
     b_h = b_bar_y - 14 - b_top
     b_mask = L.clip_region(W - 2 * L.PAD_X, b_h)
-    b_box = Image.new("RGBA", (W - 2 * L.PAD_X, b_h), (0, 0, 0, 0))
-    b_box.paste(big_b, ((b_box.width - big_b.width) // 2 + 30, -70), big_b)
-    b_box.putalpha(Image.composite(b_box.getchannel("A"), Image.new("L", b_box.size, 0), b_mask))
+    b_x = (W - 2 * L.PAD_X - big_b.width) // 2 + 30
 
-    def first_scene(cv, t, t0):
-        e = L.ease_in_scene(t, t0)
+    def first_scene(cv, t):
+        s = L.slide(t)
         if variant == "b":
-            cv.put(b_box, L.PAD_X, b_top, e)
-            cv.put(stamp, W - L.PAD_X - stamp.width - 24, b_top + 24, e)
+            box = Image.new("RGBA", (W - 2 * L.PAD_X, b_h), (0, 0, 0, 0))
+            box.paste(big_b, (b_x, -70 + s), big_b)
+            box.putalpha(ImageChops.multiply(box.getchannel("A"), b_mask))
+            L.put_dynamic(cv, box, L.PAD_X, b_top, (L.PAD_X, b_top, W - L.PAD_X, b_top + b_h))
+            cv.put(stamp, W - L.PAD_X - stamp.width - 24, b_top + 24)
         else:
-            cv.put(stage, 0, stage_top, e)
+            st = stage.copy()
+            st.paste(big_a, (a_x, 64 + s), big_a)
+            L.put_dynamic(cv, st, 0, stage_top)
 
     def draw(cv, t):
         k = max(0, bisect.bisect_right(times, t) - 1)
         t0 = times[k]
         if k < 4:
             cv.put(strip, L.PAD_X, L.STRIP_Y)
-            cv.put(bars[k], L.PAD_X, b_bar_y if (k == 0 and variant == "b") else L.BAR_Y, L.ease_in_scene(t, t0, 0.3))
+            # the first bar is there from the first frame (no fade from empty); the others ease in
+            cv.put(bars[k], L.PAD_X, b_bar_y if (k == 0 and variant == "b") else L.BAR_Y, 1.0 if k == 0 else L.ease_in_scene(t, t0, 0.3))
         if k == 0:
-            first_scene(cv, t, t0)
+            first_scene(cv, t)
         elif k == 1:
             phone_at(cv, 1, t0, t)
         elif k == 2:
@@ -122,7 +127,7 @@ def build(brief, resolve, dur, pal):
             span = max(0, summary.height - (body.height - 28))
             off = int(min(span, summary.height * 0.4) * ease_io(prog(t, t0 + 0.3, times[3] if len(times) > 3 else t0 + 4)))
             view = summary.crop((0, off, summary.width, off + body.height - 28))
-            cv.put(L.rounded_card(view, view.width, view.height, radius=44, border=(0, 0, 0, 0)), x + 14, y + 14)
+            L.put_dynamic(cv, L.rounded_card(view, view.width, view.height, radius=44, border=(0, 0, 0, 0)), x + 14, y + 14)
             cv.put(stamp, x + body.width - stamp.width - 24, y + 30)
         elif k == 3:
             x = (W - compare.width) // 2
@@ -132,7 +137,8 @@ def build(brief, resolve, dur, pal):
             if figure is not None:
                 cv.put(figure, L.PAD_X, L.CONTENT_TOP + compare.height + 24, L.ease_in_scene(t, t0 + 0.4))
         else:
-            cv.put(cta, L.PAD_X, L.CONTENT_TOP - 200 + int(30 * (1 - L.ease_in_scene(t, t0))), L.ease_in_scene(t, t0))
+            e = L.ease_in_scene(t, t0)
+            cv.put(cta, L.PAD_X, L.cta_y(cta) + int(30 * (1 - e)), e)
 
     return draw, ["L1", "L2", "L3", "L4", "L5"]
 
@@ -154,6 +160,8 @@ def main(argv=None):
         brief = L.load_brief_v2(args.brief, "phone_recording")
         L.encode(brief, L.resolver(args.brief), build)
     except RenderError as e:
+        if getattr(e, "check", None):
+            sys.stderr.write("CHECK %s\n" % e.check)
         sys.stderr.write("ERR %s\n" % e.code)
         return 1
     except Exception:

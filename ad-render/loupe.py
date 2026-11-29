@@ -78,16 +78,15 @@ def build(brief, resolve, dur, pal):
     times = L.scene_times(brief["script"]["lines"], dur)
 
     variant = L.frame_variant(brief)
-    # Frame one (Batch 68, Phase 3b), the page itself and the magnifier, the headline at the bottom (the phone ad's is at
-    # the top). 'a' close on the first page heading; 'b' a two-page spread with the magnifier over a number block.
+    # Frame one (Batch 68, Phase 3b), the page itself and the magnifier, the offer on the bar from the first frame (the phone
+    # ad's bar is at the top). 'a': one page close on the first heading, a slow push-in; 'b': a two-page spread on a near-black
+    # stage with the magnifier over a number block, the pages sliding up. Pages are crisp (a little more contrast, a soft
+    # vignette), never washed or dimmed.
     p0 = pages[targets[0]["page"]]
-    zoom_w = W          # full-bleed: the 4:5 and 1:1 crops are cut from this frame, so edge to edge costs nothing
-    zoom_h = 400
-    zoom_top = 400
+    zoom_w, zoom_h, zoom_top = W, 470, 396
+    y_off = int(p0.height * 0.075)
+    zbase = L.crisp(p0.crop((0, y_off, p0.width, y_off + int(zoom_h * p0.width / zoom_w * 1.12))), 0.34)
     k0 = zoom_w / p0.width
-    y_off = int(p0.height * 0.05)
-    zoom = L.rounded_card(L.dim(p0.crop((0, y_off, p0.width, y_off + int(zoom_h / k0))), 1.0), zoom_w, zoom_h, radius=0, border=(0, 0, 0, 0))
-    # the magnifier sits over the page heading (page y about 0.15), showing it enlarged
     mag_d = 340
     lens_cx, lens_cy = 400, int((0.152 * p0.height - y_off) * k0)
     side = int(mag_d / (k0 * 1.15))
@@ -95,34 +94,40 @@ def build(brief, resolve, dur, pal):
     mag_a = L.magnifier(p0.crop((px - side // 2, py - side // 2, px + side // 2, py + side // 2)), mag_d, pal)
     mag_a_pos = (lens_cx - mag_d // 2 - 12, zoom_top + max(10, lens_cy - mag_d // 2) - 12)
     sp = [pages[min(1, len(pages) - 1)], pages[min(2, len(pages) - 1)]]
-    gap = 12
-    pw = (W - gap) // 2
+    gap = 28
+    side_pad = 110
+    pw = (W - gap - 2 * side_pad) // 2
     spread_top = L.BAR_Y + bars[0].height + 22
-    spread_h = L.CAP_BOTTOM - spread_top
-    spread = Image.new("RGBA", (W, spread_h), (0, 0, 0, 0))
-    for i, pg in enumerate(sp):
-        h = int(pg.height * pw / pg.width)
+    spread_h = 1110 - spread_top
+    spread_imgs = []
+    for pg in sp:
         zw = int(pw * 1.3)
         zh = int(pg.height * zw / pg.width)
-        img = L.dim(pg, 0.80).resize((zw, zh), Image.LANCZOS).crop((zw - pw - 8, 0, zw - 8, min(zh, spread_h)))
-        spread.alpha_composite(L.rounded_card(img, pw, img.height, radius=0, border=(0, 0, 0, 0)), (i * (pw + gap), 0))
+        spread_imgs.append(L.crisp(pg.resize((zw, zh), Image.LANCZOS).crop((zw - pw - 8, 0, zw - 8, min(zh, spread_h - 210))), 0.3))
     kb = pw / sp[1].width
     bx, by = int(sp[1].width * 0.42), int(sp[1].height * 0.5)
     sideb = int(300 / (kb * 1.6))
     mag_b = L.magnifier(sp[1].crop((bx - sideb // 2, by - sideb // 2, bx + sideb // 2, by + sideb // 2)), 300, pal)
-    mag_b_pos = (pw + gap + int(bx * kb) - 150 - 12, spread_top + min(spread_h - 330, int(by * kb) - 150))
+    mag_b_pos = (side_pad + pw + gap + int(bx * kb) - 150 - 12, spread_top + 60 + min(spread_h - 510, int(by * kb) - 150))
 
-    def first_scene(cv, t, t0):
-        e = L.ease_in_scene(t, t0)
+    def first_scene(cv, t):
+        s = L.slide(t)
         if variant == "b":
-            cv.put(bars[0], L.PAD_X, L.BAR_Y, e)
-            cv.put(spread, 0, L.BAR_Y + bars[0].height + 22, e)
-            cv.put(mag_b, mag_b_pos[0], mag_b_pos[1], e)
+            stage = Image.new("RGB", (W, 1250 - (L.BAR_Y - 20)), L.REC_DARK)
+            for i, im in enumerate(spread_imgs):
+                card = L.rounded_card(im, im.width, im.height, radius=26, border=(0, 0, 0, 0))
+                stage.paste(card, (side_pad + i * (pw + gap), spread_top - (L.BAR_Y - 20) + 60 + s), card)
+            L.put_dynamic(cv, stage, 0, L.BAR_Y - 20)
+            cv.put(bars[0], L.PAD_X, L.BAR_Y)
+            cv.put(mag_b, mag_b_pos[0], mag_b_pos[1])
         else:
-            cv.put(zoom, 0, zoom_top, e)
-            cv.put(stamp, zoom_w - stamp.width - 40, zoom_top + 18, e)
-            cv.put(mag_a, mag_a_pos[0], mag_a_pos[1], e)
-            cv.put(bars[0], L.PAD_X, zoom_top + zoom_h + 14, e)
+            k = 1.0 + 0.06 * prog(t, 0.0, 2.6)
+            vw = zbase.width / k
+            view = zbase.resize((zoom_w, zoom_h), Image.BILINEAR, box=(0.0, 0.0, vw, vw * zoom_h / zoom_w))
+            L.put_dynamic(cv, view, 0, zoom_top)
+            cv.put(stamp, zoom_w - stamp.width - 40, zoom_top + 18)
+            cv.put(mag_a, mag_a_pos[0], mag_a_pos[1])
+            cv.put(bars[0], L.PAD_X, zoom_top + zoom_h + 14)
 
     def card_pos(card):
         return (W - card.width) // 2, L.CONTENT_TOP
@@ -132,11 +137,11 @@ def build(brief, resolve, dur, pal):
         t0 = times[k]
         if k == 4:
             e = L.ease_in_scene(t, t0)
-            cv.put(cta, L.PAD_X, L.CONTENT_TOP - 200 + int(30 * (1 - e)), e)
+            cv.put(cta, L.PAD_X, L.cta_y(cta) + int(30 * (1 - e)), e)
             return
         cv.put(strip, L.PAD_X, L.STRIP_Y)
         if k == 0:
-            first_scene(cv, t, t0)
+            first_scene(cv, t)
             return
         cv.put(bars[k], L.PAD_X, L.BAR_Y, L.ease_in_scene(t, t0, 0.3))
         stop = targets[0 if k == 0 else k - 1]
@@ -175,6 +180,8 @@ def main(argv=None):
         brief = L.load_brief_v2(args.brief, "loupe")
         L.encode(brief, L.resolver(args.brief), build)
     except RenderError as e:
+        if getattr(e, "check", None):
+            sys.stderr.write("CHECK %s\n" % e.check)
         sys.stderr.write("ERR %s\n" % e.code)
         return 1
     except Exception:
