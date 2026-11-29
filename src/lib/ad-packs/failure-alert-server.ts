@@ -8,13 +8,14 @@ import { alertFailedPack, type FailureAlertDeps, type FailureAlertInfo } from '.
 /** Batch 68: the live wiring of the failed-pack alert. Service role only; never throws. */
 export function liveFailureAlertDeps(): FailureAlertDeps {
   return {
-    claim: async (packId) => {
+    claim: async (packId, sinceIso) => {
+      if (Number.isNaN(Date.parse(sinceIso))) return false;
       if (!hasServiceRole()) return false;
       const { data, error } = await createAdminClient()
         .from('ad_packs')
         .update({ failure_alerted_at: new Date().toISOString() })
         .eq('id', packId)
-        .is('failure_alerted_at', null)
+        .or(`failure_alerted_at.is.null,failure_alerted_at.lt.${new Date(sinceIso).toISOString()}`)
         .select('id');
       if (error) {
         console.error('[ad-packs] failure alert claim failed:', error.code ?? 'error');

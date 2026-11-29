@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { alertFailedPack, failureAlertMail, type FailureAlertDeps } from './failure-alert.ts';
 
-const INFO = { packId: 'p1', ownerId: 'o1', company: 'Harbour & Pine', failures: ['ad 3a: It mentions a thing.', 'pack: bad colour'] };
+const INFO = { packId: 'p1', ownerId: 'o1', company: 'Harbour & Pine', failures: ['ad 3a: It mentions a thing.', 'pack: bad colour'], runStartedAt: '2026-11-29T10:00:00.000Z' };
 
 function deps(over: Partial<FailureAlertDeps> = {}) {
   const sent: string[] = [];
@@ -57,4 +57,29 @@ test('the email names the pack, the customer and every technical failure, and es
 test('a throwing claim never throws out of the alert', async () => {
   const { d } = deps({ claim: async () => { throw new Error('x'); } });
   assert.equal(await alertFailedPack(d, INFO), false);
+});
+
+test('a later failed run is a new episode: its claim takes over an older alert and the email key differs', async () => {
+  let alertedAt: string | null = null;
+  const keys: string[] = [];
+  const d: FailureAlertDeps = {
+    claim: async (_id, since) => {
+      if (alertedAt !== null && alertedAt >= since) return false;
+      alertedAt = since;
+      return true;
+    },
+    release: async () => {
+      alertedAt = null;
+    },
+    recipients: () => ['a@example.com'],
+    send: async (_to, mail) => {
+      keys.push(mail.idempotencyKey);
+      return { sent: true };
+    },
+  };
+  assert.equal(await alertFailedPack(d, INFO), true);
+  assert.equal(await alertFailedPack(d, INFO), false);
+  assert.equal(await alertFailedPack(d, { ...INFO, runStartedAt: '2026-11-30T09:00:00.000Z' }), true);
+  assert.equal(keys.length, 2);
+  assert.notEqual(keys[0], keys[1]);
 });

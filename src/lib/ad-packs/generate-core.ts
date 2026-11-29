@@ -1194,7 +1194,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
       // Batch 68: still failing after the retries: one alert to the admins (claimed once). Never throws, never blocks.
       if (status === 'checks_failed' && route === 'leaddb' && deps.onChecksFailed) {
         try {
-          await deps.onChecksFailed({ packId: taken.id, ownerId, company: input.brand.company.trim(), failures: checks.failures.map((f) => `${f.where}: ${f.detail}`) });
+          await deps.onChecksFailed({ packId: taken.id, ownerId, company: input.brand.company.trim(), failures: checks.failures.map((f) => `${f.where}: ${f.detail}`), runStartedAt: now.toISOString() });
         } catch {
           log('failure_alert_error', { packId: taken.id, code: 'error' });
         }

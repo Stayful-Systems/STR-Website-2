@@ -375,7 +375,9 @@ export function runChecks(input: CheckInput): ChecksOutput {
   };
   for (const ad of ads) {
     const link = String(ad.link ?? '');
-    const linkText = ownPrefix !== null && link.toLowerCase().startsWith(ownPrefix) ? link.slice(ownPrefix.length) : link;
+    // Only the exact own address: the next character must end the path (`?`, `/`, `#` or the end), so `/s/abcstayful` is scanned.
+    const atOwn = ownPrefix !== null && link.toLowerCase().startsWith(ownPrefix) && /^([?/#]|$)/.test(link.slice(ownPrefix.length));
+    const linkText = atOwn ? link.slice(ownPrefix!.length) : link;
     brandStrings.push({ where: `${ad.angle} link`, text: linkText }, { where: `${ad.angle} ad name`, text: String(ad.adName ?? '') });
   }
   for (const s of brandStrings) {
