@@ -30,7 +30,7 @@
 import type { Angle } from './codes.ts';
 import { isAdFormat, type AdFormat } from './concepts.ts';
 import { checkLineAgainstFacts, type AdFacts } from './facts.ts';
-import { CTA_LINE, LOOK_BASES, type Look, type HookVariant } from './ld-angles.ts';
+import { CTA_LINE, LOOK_BASES, nextFrame, type Look, type HookVariant } from './ld-angles.ts';
 import { firstSentence, AD_LIMITS } from './limits.ts';
 import { namesCoverage, type Coverage } from './coverage.ts';
 
@@ -46,11 +46,16 @@ export const LD_CHECK_LABELS: Record<LdCheckId, string> = {
 };
 
 /**
- * Real-render check (Batch 68, Phase 3a; demo brand, the real renderer, scripts/make-ad-samples.ts path, pipeline's own measure):
- * within a set the first frames measured 5b/3a 65 overlap, 9 correlation; 3a/17 70, 12; 5b/17 93, 90 (the two videos share one
- * frame-one layout, so the 80/70 limits already refuse them). The same ad in a set with the other base and hook line measured
- * 98 to 100 overlap and 99 to 100 correlation: the 4-bin measure cannot see cream against white or a different headline.
- * The limits were left as they are (tightening cannot help); the layouts need to differ, see the Phase 3a note in the plan.
+ * Real-render check (Batch 68, Phase 3b; demo brand, the real renderers, `npx tsx scripts/measure-ad-frames.ts`; the pipeline's own
+ * measure, colour overlap / first-frame correlation, limits below). Phase 3a measured 5b/17 at 93/90 and the same ad in the other
+ * base and hook at 98 to 100 / 99 to 100. Phase 3b gave each video its own frame-one layout and colour mass and each ad two frame
+ * variants (Look.frame, flipped by every new set). Every base (cream, white) and variant (a, b) measured:
+ *   within a set     5b/17  72.3 to 74.6 / 50.4 to 64.5     5b/3a  32.6 to 73.3 / 34.9 to 45.1     3a/17  33.5 to 76.7 / 38.1 to 44.6
+ *   a against b      5b 73.3 / 45.3     3a 36.1 / 31.1     17 78.5 / 63.0
+ *   set after set    5b 73.5 / 44.1     3a 36.1 / 30.7     17 78.9 / 61.9   (cream/a to white/b, and white/a to cream/b)
+ * Worst of all: colour 78.9, layout 64.5. The limits are NOT loosened. The room is thin on colour because every video frame is half
+ * bare base by design (content only between y 270 and 1250), so two video frames always share about 70 points; keep a new
+ * frame-one layout in its own colour bin (dark, shaded page, bright page) and re-run the script.
  */
 export const PICTURE_MAX_OVERLAP = 80;
 export const PICTURE_MAX_CORRELATION = 70;
@@ -144,6 +149,9 @@ export function picturesTooSimilar(a: PictureStats, b: PictureStats): { overlap:
  * Batch 68 (Phase 3): `previous` is the customer's OWN last look. A new set must change the base AND the hook line, so only
  * the look that differs from it in both is a candidate (with four looks, exactly one); the area rule then has no say.
  * Every ad of the set therefore changes two things (base, hook), and each video a third (its voice, voice-pick.ts).
+ *
+ * Batch 68 (Phase 3b): the look also carries the set's frame variant ('a' or 'b': the layout of every ad's first frame). A new
+ * set uses the one the customer's last set did not (nextFrame); the first set uses 'a'. The base and hook choice is untouched.
  */
 export function chooseLook(others: readonly Look[], previous?: Look | null): { look: Look; switched: boolean } {
   const order: Look[] = [
@@ -158,7 +166,7 @@ export function chooseLook(others: readonly Look[], previous?: Look | null): { l
   const candidates = previous ? order.filter((l) => changesBoth(previous, l)) : order;
   const free = candidates.find((l) => !counts.has(key(l)));
   const look = free ?? [...candidates].sort((x, y) => (counts.get(key(x)) ?? 0) - (counts.get(key(y)) ?? 0))[0];
-  return { look, switched: key(look) !== key(order[0]) };
+  return { look: { ...look, frame: nextFrame(previous) }, switched: key(look) !== key(order[0]) };
 }
 
 /** True when `next` differs from `prev` in both the base and the hook line variant. */
@@ -181,7 +189,7 @@ export function dimensionsChanged(prev: { look: Look; voice?: string | null }, n
 export function isLook(v: unknown): v is Look {
   if (!v || typeof v !== 'object') return false;
   const o = v as Record<string, unknown>;
-  return (o.base === 'cream' || o.base === 'white') && (o.hook === ('a' as HookVariant) || o.hook === ('b' as HookVariant));
+  return (o.base === 'cream' || o.base === 'white') && (o.hook === ('a' as HookVariant) || o.hook === ('b' as HookVariant)) && (o.frame === undefined || o.frame === 'a' || o.frame === 'b');
 }
 
 // ── The gate ──

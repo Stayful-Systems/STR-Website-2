@@ -50,7 +50,17 @@ export type HookVariant = 'a' | 'b';
 export type LookBase = 'white' | 'cream';
 export const LOOK_BASES: readonly LookBase[] = ['cream', 'white'];
 export const BASE_HEX: Record<LookBase, string> = { white: '#FFFFFF', cream: '#F5F4ED' };
-export type Look = { base: LookBase; hook: HookVariant };
+/**
+ * Batch 68 (Phase 3b): which of an ad's two frame-one LAYOUTS a set uses (phone upright on a recording stage or tilted and
+ * cropped; the loupe on one page or a two-page spread; the carousel's whole page or a close crop). It alternates with every new
+ * set (ld-gate.ts chooseLook) and is stored with the look. A look stored before this has none and reads as 'a'.
+ */
+export type FrameVariant = 'a' | 'b';
+export const FRAME_VARIANTS: readonly FrameVariant[] = ['a', 'b'];
+export type Look = { base: LookBase; hook: HookVariant; frame?: FrameVariant };
+export const frameOf = (l: { frame?: FrameVariant } | null | undefined): FrameVariant => (l?.frame === 'b' ? 'b' : 'a');
+/** The frame variant a new set uses: the one the customer's last set did not ('a' for a first set). */
+export const nextFrame = (previous: { frame?: FrameVariant } | null | undefined): FrameVariant => (previous ? (frameOf(previous) === 'a' ? 'b' : 'a') : 'a');
 export const DEFAULT_LOOK: Look = { base: 'cream', hook: 'a' };
 
 export type LdConcept = {

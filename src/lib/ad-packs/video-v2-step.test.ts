@@ -135,6 +135,9 @@ test('both videos: brief v2 with the concept, format, five screen lines, stamp a
   assert.equal(loupe.format, 'loupe');
   assert.equal(loupe.targets.length, 3);
   assert.equal(loupe.base, '#F5F4ED');
+  // Batch 68 (Phase 3b): the first set uses frame variant 'a' on both videos.
+  assert.equal(phone.frame_variant, 'a');
+  assert.equal(loupe.frame_variant, 'a');
   // A voiceover on every video, each from its own script; the first line is the offer.
   assert.equal(r.synth.length, 2);
   for (const lines of r.synth) {
@@ -210,6 +213,9 @@ test('batch 68: the next set differs in two or more ways on every ad, and an ad 
   assert.ok(second.ok && !second.dry, JSON.stringify(second));
   const now = [...r.h.store.ads.values()].filter((a) => a.version === 2);
   assert.equal(now.length, 3);
+  // Batch 68 (Phase 3b): the new set flips the frame variant on every ad (a then b).
+  for (const a of now) assert.equal(a.texts.ld!.look.frame, 'b', `${a.angle} uses the other frame variant`);
+  for (const a of before) assert.equal(a.look.frame, 'a');
   for (const a of now) {
     const was = before.find((b) => b.angle === a.angle)!;
     assert.ok(dimensionsChanged({ look: was.look, voice: was.voice }, { look: a.texts.ld!.look, voice: a.voiceKey ?? null }) >= 2, `${a.angle} changes at least two things`);

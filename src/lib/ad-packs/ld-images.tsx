@@ -22,7 +22,7 @@ import sharp from 'sharp';
 import { pickTextColour } from './checks.ts';
 import { choosePlate, DARK_PLATE, plateStats, type Plate } from '../images/shrink-plan.ts';
 import { cleanCompany, cleanText, loadFonts, resolveImage, SIZE_PX, type CardSize, type FetchImage, type ResolvedImage } from './images.tsx';
-import { BASE_HEX, CTA_LINE, EXAMPLE_STAMP, type LookBase } from './ld-angles.ts';
+import { BASE_HEX, CTA_LINE, EXAMPLE_STAMP, type LookBase, type FrameVariant } from './ld-angles.ts';
 import { exampleAddress } from './example-report.ts';
 import { colourHistogram, THUMB, type PictureStats } from './ld-gate.ts';
 import { carouselName, CAROUSEL_CARD_W, CAROUSEL_SIZES, phoneFrameLabels } from './ld-images-plan.ts';
@@ -67,7 +67,12 @@ function LogoStrip({ brand, logo, width, company, plate }: { brand: string; logo
   );
 }
 
-function CarouselCard(p: { size: CardSize; base: string; brand: string; company: string; logo: ResolvedImage | null; plate: Plate; caption: string; page: { uri: string; width: number; height: number } | null; cta: boolean }) {
+/** The close crop (frame variant 'b'): the page enlarged and cropped to its dark verdict panel (fractions of the enlarged page). */
+const CLOSE_ZOOM = 1.7;
+const CLOSE_TOP = 0.285;
+const CLOSE_LEFT = 0.21;
+
+function CarouselCard(p: { size: CardSize; base: string; brand: string; company: string; logo: ResolvedImage | null; plate: Plate; caption: string; page: { uri: string; width: number; height: number } | null; cta: boolean; close?: boolean }) {
   const { width, height } = SIZE_PX[p.size];
   const text = pickTextColour(p.brand);
   const ink = pickTextColour(p.base);
@@ -82,6 +87,28 @@ function CarouselCard(p: { size: CardSize; base: string; brand: string; company:
       ch = Math.floor(room);
       cw = Math.round((p.page.width * ch) / p.page.height);
     }
+  }
+  // Batch 68 (Phase 3b), frame variant 'b' of the FIRST card: the page cropped close (its top: heading and the dark verdict
+  // panel) in a shorter card, the caption on a brand-colour headline bar under it. Variant 'a' is the whole page as before.
+  if (p.close && p.page && !p.cta) {
+    const closeW = CAROUSEL_CARD_W;
+    const closeH = Math.round(room);
+    const zoomW = Math.round(closeW * CLOSE_ZOOM);
+    const zoomH = Math.round((p.page.height * zoomW) / p.page.width);
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width, height, padding: '48px 60px', backgroundColor: p.base, fontFamily: 'Archivo' }}>
+        <div style={{ display: 'flex', width: width - 120, alignItems: 'center', justifyContent: 'space-between' }}>
+          <LogoStrip brand={p.brand} logo={p.logo} width={width - 120} company={p.company} plate={p.plate} />
+        </div>
+        <div style={{ display: 'flex', position: 'relative', marginTop: 28, width: closeW, height: closeH, borderRadius: 34, overflow: 'hidden', backgroundColor: '#ffffff', border: '2px solid rgba(0,0,0,0.1)' }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img alt="" src={p.page.uri} width={closeW} height={zoomH} style={{ width: zoomW, height: zoomH, position: 'absolute', top: -Math.round(CLOSE_TOP * zoomH), left: -Math.round(CLOSE_LEFT * zoomW) }} />
+          <div style={{ display: 'flex', position: 'absolute', top: 0, left: 0, width: closeW, height: closeH, backgroundColor: 'rgba(0,0,0,0.5)' }} />
+          <div style={{ display: 'flex', position: 'absolute', bottom: 16, left: 16, padding: '8px 18px', borderRadius: 40, backgroundColor: 'rgba(17,17,17,0.9)', color: '#ffffff', fontSize: 28, fontWeight: 600 }}>{EXAMPLE_STAMP}</div>
+        </div>
+        <div style={{ display: 'flex', marginTop: 28, width: width - 120, padding: '24px 32px', borderRadius: 28, backgroundColor: p.brand, color: text, fontWeight: 600, fontSize: capSize, lineHeight: 1.15 }}>{p.caption}</div>
+      </div>
+    );
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width, height, padding: '48px 60px', backgroundColor: p.base, fontFamily: 'Archivo' }}>
@@ -112,6 +139,8 @@ export async function renderCarousel(a: {
   captions: string[];
   brand: { company: string; brandColour: string; logoUrl: string | null };
   base: LookBase;
+  /** Batch 68 (Phase 3b): the set's frame variant; 'b' gives the first card its close-crop layout. Default 'a'. */
+  frame?: FrameVariant;
   fetchImage?: FetchImage;
 }): Promise<{ name: string; width: number; height: number; png: Uint8Array }[]> {
   const brand = hex(a.brand.brandColour);
@@ -128,7 +157,7 @@ export async function renderCarousel(a: {
     const caption = cta ? captions[captions.length - 1] ?? CTA_LINE : captions[i] ?? '';
     for (const size of CAROUSEL_SIZES) {
       const { width, height } = SIZE_PX[size];
-      const png = await toPng(<CarouselCard size={size} base={base} brand={brand} company={company} logo={logo} plate={plate} caption={caption} page={cta ? null : pages[i]} cta={cta} />, width, height);
+      const png = await toPng(<CarouselCard size={size} base={base} brand={brand} company={company} logo={logo} plate={plate} caption={caption} page={cta ? null : pages[i]} cta={cta} close={a.frame === 'b' && i === 0} />, width, height);
       out.push({ name: carouselName(i + 1, size), width, height, png });
     }
   }

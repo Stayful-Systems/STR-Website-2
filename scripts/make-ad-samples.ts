@@ -191,6 +191,11 @@ async function main() {
     }
     console.log(`total ${(total / 1024 / 1024).toFixed(2)} MB`);
   } finally {
+    // AD_SAMPLES_KEEP=<dir>: keep the work folder (assets, briefs, renders) there, for measuring first frames.
+    if (process.env.AD_SAMPLES_KEEP) {
+      rmSync(process.env.AD_SAMPLES_KEEP, { recursive: true, force: true });
+      execFileSync('cp', ['-r', work, process.env.AD_SAMPLES_KEEP]);
+    }
     rmSync(work, { recursive: true, force: true });
     for (const d of ['', 'fonts', 'sample', 'tests']) {
       const p = join(RENDER, d, '__pycache__');

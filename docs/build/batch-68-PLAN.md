@@ -34,7 +34,10 @@
     and give each ad two clearly different frame-one variants that alternate by round, measured until the gate passes.
     Fresh set varies base and hook (voice for videos); guide keeps 13 steps with the one-ad-set text inside them.
 - [ ] Phase 3b: F6 professional finish
-  - Notes:
+  - Notes: Part i done: each ad has its own frame-one layout and two variants (a/b) that alternate by set (Look.frame,
+    brief frame_variant). Worst case measured: within a set 5b/17 74.6/64.5, 5b/3a 73.3/45.1, 3a/17 76.7/44.6; next set vs
+    this 5b 73.5/44.1, 3a 36.1/30.7, 17 78.9/61.9 (limits 80/70, not loosened). Margin on colour is thin: re-run
+    scripts/measure-ad-frames.ts after any layout change. Frames in docs/build/batch-68-frames/. Part ii (polish) next.
 
 ---
 

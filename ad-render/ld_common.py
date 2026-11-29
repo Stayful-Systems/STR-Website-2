@@ -266,6 +266,77 @@ def phone_shell(screen, height):
     return body
 
 
+# ------------------------------------------------------------------ frame-one variants (Batch 68, Phase 3b)
+FRAME_VARIANTS = ("a", "b")
+REC_DARK = (18, 19, 22)         # the recording screen: neutral near-black, never the brand colour
+REC_RED = (220, 38, 38)
+
+
+def frame_variant(brief):
+    """'a' or 'b': which of the ad's two frame-one layouts this set uses (a missing or odd value reads as 'a')."""
+    v = brief.get("frame_variant")
+    return v if v in FRAME_VARIANTS else "a"
+
+
+def rec_stage(width, height, pal, radius=44):
+    """A dark screen-recording stage: near-black rounded panel, a red record dot and a timer, level bars down the sides."""
+    st = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    d = ImageDraw.Draw(st)
+    d.rounded_rectangle((0, 0, width - 1, height - 1), radius=radius, fill=REC_DARK + (255,))
+    d.ellipse((78, 40, 106, 68), fill=REC_RED + (255,))
+    f = font("semi", 34)
+    d.text((122, 54), "REC  00:07", font=f, fill=(235, 235, 235, 255), anchor="lm")
+    for side in (0, 1):
+        for i in range(9):
+            bw = 14 + (i * 5) % 22
+            y = 150 + i * 46
+            if y > height - 120:
+                break
+            x = 70 if side == 0 else width - 70 - bw
+            d.rounded_rectangle((x, y, x + bw, y + 12), radius=6, fill=(70, 72, 78, 255))
+    return st
+
+
+def wash(img, amount):
+    """The picture faded toward white (amount 0 to 1): a page seen 'out of focus' behind a magnifier."""
+    img = img.convert("RGB")
+    return Image.blend(img, Image.new("RGB", img.size, (255, 255, 255)), amount)
+
+
+def dim(img, factor):
+    """The picture darkened (factor 0 to 1 of its brightness): a screen seen on a recording monitor."""
+    return Image.eval(img.convert("RGB"), lambda v: int(v * factor))
+
+
+def tilted(sprite, degrees):
+    """The sprite rotated about its centre on a transparent ground (bicubic; the corners grow to fit)."""
+    return sprite.rotate(degrees, resample=Image.BICUBIC, expand=True)
+
+
+def clip_region(width, height, radius=36):
+    """A transparent sprite of (width, height) with a rounded mask, to composite oversized pieces into so they are cut clean."""
+    mask = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, width - 1, height - 1), radius=radius, fill=255)
+    return mask
+
+
+def magnifier(region, diameter, pal):
+    """A round magnifier: the enlarged region in a circle, a brand ring and a short handle at the lower right."""
+    ring = 12
+    size = diameter + ring * 2
+    handle = 90
+    spr = Image.new("RGBA", (size + handle, size + handle), (0, 0, 0, 0))
+    d = ImageDraw.Draw(spr)
+    c = size // 2
+    d.line((c + int(c * 0.7), c + int(c * 0.7), size + handle - 22, size + handle - 22), fill=pal["brand"] + (255,), width=34)
+    d.ellipse((0, 0, size - 1, size - 1), fill=pal["brand"] + (255,))
+    fit = ImageOps.fit(region.convert("RGB"), (diameter, diameter), Image.LANCZOS)
+    mask = Image.new("L", (diameter, diameter), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, diameter - 1, diameter - 1), fill=255)
+    spr.paste(fit, (ring, ring), mask)
+    return spr
+
+
 def background(pal):
     return Image.new("RGB", (W, H), pal["base"])
 

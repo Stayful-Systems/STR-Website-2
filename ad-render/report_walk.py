@@ -16,7 +16,7 @@ import bisect
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 import components as comp
 import ld_common as L
@@ -77,14 +77,40 @@ def build(brief, resolve, dur, pal):
         e = L.ease_in_scene(t, t0)
         cv.put(spr, (W - spr.width) // 2, L.CONTENT_TOP + int(30 * (1 - e)), e)
 
+    variant = L.frame_variant(brief)
+    # Frame one (Batch 68, Phase 3b): the phone itself, big, on a dark recording screen. 'a' straight-on in a full-width
+    # recording stage; 'b' tilted and cropped close on a screen that shows the report, on the bare base.
+    stage_top = L.BAR_Y + bars[0].height + 22
+    stage_h = L.CAP_BOTTOM - stage_top
+    stage = L.rec_stage(W, stage_h, pal, radius=0)
+    big_a = L.phone_shell(L.dim(phone_imgs[0], 0.5), int(stage_h * 1.32))
+    stage.alpha_composite(big_a, ((stage.width - big_a.width) // 2, 70))
+    stage.putalpha(ImageChops.multiply(stage.getchannel("A"), L.clip_region(stage.width, stage.height, 0)))
+    big_b = L.tilted(L.phone_shell(phone_imgs[-1], 1180), 8)
+    b_top = L.STRIP_Y + L.STRIP_H + 20
+    b_bar_y = 890
+    b_h = b_bar_y - 14 - b_top
+    b_mask = L.clip_region(W - 2 * L.PAD_X, b_h)
+    b_box = Image.new("RGBA", (W - 2 * L.PAD_X, b_h), (0, 0, 0, 0))
+    b_box.paste(big_b, ((b_box.width - big_b.width) // 2 + 30, -70), big_b)
+    b_box.putalpha(Image.composite(b_box.getchannel("A"), Image.new("L", b_box.size, 0), b_mask))
+
+    def first_scene(cv, t, t0):
+        e = L.ease_in_scene(t, t0)
+        if variant == "b":
+            cv.put(b_box, L.PAD_X, b_top, e)
+            cv.put(stamp, W - L.PAD_X - stamp.width - 24, b_top + 24, e)
+        else:
+            cv.put(stage, 0, stage_top, e)
+
     def draw(cv, t):
         k = max(0, bisect.bisect_right(times, t) - 1)
         t0 = times[k]
         if k < 4:
             cv.put(strip, L.PAD_X, L.STRIP_Y)
-            cv.put(bars[k], L.PAD_X, L.BAR_Y, L.ease_in_scene(t, t0, 0.3))
+            cv.put(bars[k], L.PAD_X, b_bar_y if (k == 0 and variant == "b") else L.BAR_Y, L.ease_in_scene(t, t0, 0.3))
         if k == 0:
-            phone_at(cv, 0, t0, t)
+            first_scene(cv, t, t0)
         elif k == 1:
             phone_at(cv, 1, t0, t)
         elif k == 2:

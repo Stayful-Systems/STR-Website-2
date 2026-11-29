@@ -50,6 +50,21 @@ test('3a carousel: one report page per card, whole, on the base; then the CTA ca
   assert.ok(CAROUSEL_CARD_W <= 960);
 });
 
+test('3a carousel (phase 3b): frame variant b changes the first card only, and the whole set still has its cards and sizes', async () => {
+  const m = await load();
+  const p = await page();
+  const captions = renderLdTexts({ angle: '3a', brand: { company: 'Harbour & Pine', area: 'Leicester', feePct: null }, figure: null }).screenLines;
+  const args = { pages: [p, p, p].map((png) => ({ png, width: 595, height: 842 })), captions, brand: { company: 'Harbour & Pine', brandColour: '#1F4E79', logoUrl: null }, base: 'cream' as const };
+  const a = await m.renderCarousel({ ...args, frame: 'a' });
+  const b = await m.renderCarousel({ ...args, frame: 'b' });
+  const none = await m.renderCarousel(args);
+  assert.equal(b.length, a.length);
+  assert.deepEqual(a.map((o) => o.png), none.map((o) => o.png), 'no frame reads as a');
+  const sameBytes = (x: Uint8Array, y: Uint8Array) => Buffer.compare(Buffer.from(x), Buffer.from(y)) === 0;
+  for (const i of [0, 1, 2]) assert.ok(!sameBytes(a[i].png, b[i].png), `first card ${a[i].name} differs`);
+  for (let i = 3; i < a.length; i++) assert.ok(sameBytes(a[i].png, b[i].png), `${a[i].name} is the same`);
+});
+
 test('5b phone frames: drawn, empty then filled, the size of the phone at 2x', async () => {
   const m = await load();
   const frames = await m.renderPhoneFrames({ company: 'Harbour & Pine', brandColour: '#1F4E79', logoUrl: null, areaLabel: 'Leicester', bedrooms: 3 });

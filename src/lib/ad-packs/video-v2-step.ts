@@ -162,6 +162,7 @@ async function makeVideo(deps: RenderDeps, row: RenderRow, pack: PackRow, kind: 
     colour: brand.colour,
     logo,
     base: ld.look.base,
+    frame: ld.look.frame ?? 'a',
     screenLines: ld.screenLines,
     figureLabel: typeof brand.figure?.label === 'string' ? (brand.figure.label as string) : null,
     reportPages: pages,

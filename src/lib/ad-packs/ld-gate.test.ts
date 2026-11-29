@@ -6,6 +6,7 @@ import { factsFor, checkLineAgainstFacts, allowedNumbers } from './facts.ts';
 import { ldConceptFor, renderLdPack, type Look } from './ld-angles.ts';
 import {
   changesBoth,
+  isLook,
   chooseLook,
   dimensionsChanged,
   freshVsLastFailures,
@@ -131,7 +132,7 @@ test('gate: the picture rule runs only when asked, and fails a pair that starts 
 
 test('same area: a second customer in the same area gets a different base and frame one, for free', () => {
   const first = chooseLook([]);
-  assert.deepEqual(first, { look: { base: 'cream', hook: 'a' }, switched: false });
+  assert.deepEqual(first, { look: { base: 'cream', hook: 'a', frame: 'a' }, switched: false });
   const second = chooseLook([first.look]);
   assert.equal(second.switched, true);
   assert.notEqual(second.look.base, first.look.base);
@@ -230,9 +231,27 @@ test('batch 68: a new set changes the base AND the hook of the last one, whateve
       assert.ok(changesBoth(prev, next), `${JSON.stringify(prev)} then ${JSON.stringify(next)}`);
     }
   }
-  assert.deepEqual(chooseLook([], { base: 'cream', hook: 'a' }).look, { base: 'white', hook: 'b' });
+  assert.deepEqual(chooseLook([], { base: 'cream', hook: 'a' }).look, { base: 'white', hook: 'b', frame: 'b' });
   // With no previous set the area rule is exactly as before.
-  assert.deepEqual(chooseLook([]).look, { base: 'cream', hook: 'a' });
+  assert.deepEqual(chooseLook([]).look, { base: 'cream', hook: 'a', frame: 'a' });
+});
+
+test('batch 68 phase 3b: a new set flips the frame variant (first set a), whatever the other rules pick', () => {
+  assert.equal(chooseLook([]).look.frame, 'a');
+  let prev: Look = chooseLook([]).look;
+  const seen: string[] = [prev.frame ?? 'a'];
+  for (let i = 0; i < 5; i++) {
+    const next = chooseLook(i % 2 ? [prev] : [], prev).look;
+    assert.notEqual(next.frame, prev.frame, 'each set uses the frame variant the last one did not');
+    assert.ok(changesBoth(prev, next));
+    seen.push(next.frame ?? 'a');
+    prev = next;
+  }
+  assert.deepEqual(seen, ['a', 'b', 'a', 'b', 'a', 'b']);
+  // A look stored before this change has no frame and reads as 'a': the next set is 'b'.
+  assert.equal(chooseLook([], { base: 'cream', hook: 'a' }).look.frame, 'b');
+  assert.equal(chooseLook([], { base: 'cream', hook: 'a', frame: 'b' }).look.frame, 'a');
+  assert.ok(isLook({ base: 'cream', hook: 'a', frame: 'b' }) && isLook({ base: 'cream', hook: 'a' }) && !isLook({ base: 'cream', hook: 'a', frame: 'c' }));
 });
 
 test('batch 68: a video ad changes three things between sets (hook, base, voice); a picture ad two; the rule asks for two', () => {

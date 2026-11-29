@@ -204,5 +204,5 @@ test('coverage look: nationwide packs share one pool, an areas pack is keyed by 
   const me = 'dddddd04-0000-4000-8000-000000000004';
   assert.deepEqual(await store.otherLooksInArea(me, UK_LOOK_KEY), [{ base: 'cream', hook: 'a' }]);
   assert.deepEqual(await store.otherLooksInArea(me, 'LS'), [{ base: 'white', hook: 'b' }, { base: 'white', hook: 'a' }]);
-  assert.deepEqual(chooseLook(await store.otherLooksInArea(me, UK_LOOK_KEY)).look, { base: 'white', hook: 'b' });
+  assert.deepEqual(chooseLook(await store.otherLooksInArea(me, UK_LOOK_KEY)).look, { base: 'white', hook: 'b', frame: 'a' });
 });

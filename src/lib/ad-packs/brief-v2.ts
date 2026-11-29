@@ -15,6 +15,7 @@
  *   concept_id     the ad's concept (ld-angles.ts)
  *   format         'phone_recording' | 'loupe'
  *   brand          { company, colour (#RRGGBB), logo (relative path or null) }
+ *   frame_variant  'a' | 'b': the ad's frame-one layout for this set (the render reads a missing value as 'a')
  *   base           '#F5F4ED' (cream) or '#FFFFFF' (white): the ad's own solid background; the brand colour is used
  *                  only for the logo strip, the headline bar, the caption highlight and the end button
  *   screen_lines   exactly 5: frame one, three scene lines, the CTA (what the viewer reads, pinned on the ad)
@@ -40,6 +41,8 @@ export type BriefV2 = {
   format: 'phone_recording' | 'loupe';
   brand: { company: string; colour: string; logo: string | null };
   base: '#F5F4ED' | '#FFFFFF';
+  /** Batch 68 (Phase 3b): which of the ad's two frame-one layouts this set uses ('a' or 'b'; alternates with every set). */
+  frame_variant: 'a' | 'b';
   screen_lines: string[];
   figure_label: string | null;
   stamp: string;
@@ -75,6 +78,8 @@ export function buildBriefV2(i: {
   colour: string | null;
   logo: string | null;
   base: 'cream' | 'white';
+  /** The set's frame variant (Look.frame); absent reads as 'a'. */
+  frame?: 'a' | 'b';
   screenLines: readonly string[];
   figureLabel: string | null;
   reportPages: readonly string[];
@@ -88,6 +93,7 @@ export function buildBriefV2(i: {
     format: i.format,
     brand: { company: i.company.replace(/\s+/g, ' ').trim(), colour: normaliseColour(i.colour), logo: i.logo },
     base: i.base === 'white' ? '#FFFFFF' : '#F5F4ED',
+    frame_variant: i.frame === 'b' ? 'b' : 'a',
     screen_lines: [...i.screenLines],
     figure_label: i.format === 'phone_recording' ? i.figureLabel : null,
     stamp: EXAMPLE_STAMP,
@@ -113,6 +119,7 @@ export function briefV2Problems(b: BriefV2): string[] {
   if (!/^#[0-9A-F]{6}$/.test(b.brand.colour)) p.push('colour');
   if (b.brand.logo !== null && !isSafeRelative(b.brand.logo)) p.push('logo path');
   if (b.base !== '#F5F4ED' && b.base !== '#FFFFFF') p.push('base');
+  if (b.frame_variant !== 'a' && b.frame_variant !== 'b') p.push('frame variant');
   if (b.screen_lines.length !== SCREEN_LINE_COUNT || b.screen_lines.some((l) => typeof l !== 'string' || l.trim() === '' || l.length > 160)) p.push('screen lines');
   if (b.stamp !== EXAMPLE_STAMP) p.push('stamp');
   if (b.report_pages.length < 1 || b.report_pages.length > MAX_REPORT_PAGES || !b.report_pages.every(isSafeRelative)) p.push('report pages');

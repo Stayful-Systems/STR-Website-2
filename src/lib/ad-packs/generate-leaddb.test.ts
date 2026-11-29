@@ -207,7 +207,7 @@ test('Phase 2: a lead database pack carries the ld copy and screen lines, passes
   for (const a of ads) {
     assert.ok(a.texts.primary[0].startsWith(a.angle === '3a' ? 'Homeowners in ' : 'Landlords in '), a.texts.primary[0]);
     assert.ok(a.texts.ld && a.texts.ld.screenLines.at(-1) === 'Get your free income report');
-    assert.deepEqual(a.texts.ld.look, { base: 'cream', hook: 'a' });
+    assert.deepEqual(a.texts.ld.look, { base: 'cream', hook: 'a', frame: 'a' });
   }
   assert.ok(ads.find((a) => a.angle === '17')?.texts.brand, 'the loupe video has its pinned brand too');
   const academy = harness();

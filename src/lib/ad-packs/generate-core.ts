@@ -58,7 +58,7 @@ import { cleanLines } from './captions.ts';
 import { conceptFor } from './concepts.ts';
 import { buildFigure, type Figure, type FigureAgg } from './figures.ts';
 import { factsFor } from './facts.ts';
-import { DEFAULT_LOOK, ldFallbackCards, renderLdTexts, type Look } from './ld-angles.ts';
+import { DEFAULT_LOOK, ldFallbackCards, nextFrame, renderLdTexts, type Look } from './ld-angles.ts';
 import { changesBoth, chooseLook } from './ld-gate.ts';
 import type { FailureAlertInfo } from './failure-alert.ts';
 import { coverageColumns, coverageOfPack, lookKey, makeCoverage, type Coverage } from './coverage.ts';
@@ -650,7 +650,7 @@ export function retryLooks(first: Look | undefined, previous?: Look | null): Loo
   ];
   const f = first ?? DEFAULT_LOOK;
   // Batch 68 (Phase 3): a retry never goes back to a look that keeps the base or the hook of the customer's last set.
-  return all.filter((l) => !(l.base === f.base && l.hook === f.hook) && (!previous || changesBoth(previous, l)));
+  return all.filter((l) => !(l.base === f.base && l.hook === f.hook) && (!previous || changesBoth(previous, l))).map((l) => ({ ...l, frame: nextFrame(previous) }));
 }
 
 function checkInputOf(a: { input: GenerateInput; source: AreaSource; figure: Figure | null; operator: string; planned: PlannedAd[]; files: Map<Angle, { name: string; width: number; height: number }[]> }): CheckInput {
