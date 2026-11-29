@@ -18,7 +18,7 @@ import type { Angle } from '../../../lib/ad-packs/codes.ts';
 import type { CheckId } from '../../../lib/ad-packs/checks.ts';
 import type { AdFiles, AdTexts, PackStatus } from '../../../lib/ad-packs/store-types.ts';
 import type { PackView, VideoView } from '../../../lib/ad-packs/generate-core.ts';
-import { VOICES, voiceByKey, type VoiceKey } from '../../../lib/ad-packs/voices.ts';
+import { VOICES, usableVoices, voiceByKey, type VoiceAccent, type VoiceKey } from '../../../lib/ad-packs/voices.ts';
 // Batch 55 step 5: the lead database ads' concept lines (pure, client-safe) and the gate's ids (type only).
 import { LD_ANGLE_DEFS } from '../../../lib/ad-packs/ld-angles.ts';
 import type { LdCheckId } from '../../../lib/ad-packs/ld-gate.ts';
@@ -463,19 +463,39 @@ export const VOICE_CHANGE_TITLE = 'Change the voice';
 export const VOICE_CHANGE_BUTTON = 'Use this voice and make my video again';
 export const VOICE_REMAKE_NOTE = 'Your video is made again with the new voice. This takes about 5 to 10 minutes, and we’ll email you when it’s ready.';
 
-export type VoiceCardVm = { key: VoiceKey; label: string; description: string; previewUrl: string };
+export type VoiceCardVm = { key: VoiceKey; label: string; description: string; previewUrl: string; gender: 'woman' | 'man'; accentLabel: string; accent: VoiceAccent };
 
-/** A few words for each voice, short enough to sit on one line of a phone. */
-const VOICE_SHORT: Record<VoiceKey, string> = {
-  jane: 'A warm woman, British',
-  olivia: 'A friendly woman, British',
-  oliver: 'A calm man, British',
-};
+/** The accent as a customer reads it (RP is jargon). */
+export const ACCENT_LABELS: Record<VoiceAccent, string> = { RP: 'Standard British', London: 'London', Northern: 'Northern', Midlands: 'Midlands', Scottish: 'Scottish', Welsh: 'Welsh' };
 
-/** The three voices, each with the free sample clip the operator plays before choosing. */
-export function voiceCards(): VoiceCardVm[] {
-  return VOICES.map((v) => ({ key: v.key, label: v.label, description: VOICE_SHORT[v.key], previewUrl: v.previewUrl }));
+/** A few words for each voice, short enough to sit on one line of a phone: "A woman, Standard British". */
+function shortLine(v: { gender: 'woman' | 'man'; accent: VoiceAccent }): string {
+  return `A ${v.gender}, ${ACCENT_LABELS[v.accent]}`;
 }
+
+function cardOf(v: (typeof VOICES)[number]): VoiceCardVm {
+  return { key: v.key, label: v.label, description: shortLine(v), previewUrl: v.previewUrl, gender: v.gender, accent: v.accent, accentLabel: ACCENT_LABELS[v.accent] };
+}
+
+/** The Academy keeps its one-voice choice among the original three (batch 38b), each with the free sample clip. */
+const ACADEMY_VOICE_KEYS: readonly VoiceKey[] = ['jane', 'olivia', 'oliver'];
+export function voiceCards(): VoiceCardVm[] {
+  return VOICES.filter((v) => ACADEMY_VOICE_KEYS.includes(v.key) && v.inHouse).map(cardOf);
+}
+
+/** Batch 68 (Phase 2a): every voice a customer can pick on the lead database route: in house only, never the others. */
+export function allVoiceCards(): VoiceCardVm[] {
+  return usableVoices().map(cardOf);
+}
+
+/** Batch 68: the words on the lead database voice step. */
+export const VOICE_MIX_LABEL = 'Mix voices for me';
+export const VOICE_MIX_HINT = 'Each video gets a different voice. You can change one afterwards.';
+export const VOICE_CHOOSE_LABEL = 'Choose my voices';
+export const VOICE_CHOOSE_HINT = 'Tick one or more voices. With more than one, each video gets a different one.';
+export const VOICE_TICK_MORE = 'Tick at least one voice.';
+export const VOICE_TRY_ANOTHER = 'Try a different voice';
+export const VOICE_USED_NOTE = 'You have changed the voice on this video.';
 
 // ── The video's state, as the screen says it ──
 

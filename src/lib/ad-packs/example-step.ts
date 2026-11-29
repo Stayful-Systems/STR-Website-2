@@ -32,6 +32,7 @@ import { FALLBACK_FORMAT, conceptFor, type AdFormat } from './concepts.ts';
 import { EXAMPLE_MASK, EXAMPLE_PAGES, examplePagePath, exampleInputFor, exampleResultFor, hasExampleFigures, parsePagesJson, postcodeAreaOf, strippedFromRow } from './example-report.ts';
 import { DEFAULT_BRAND_COLOUR, MIN_SANDBOX_SECONDS, ROUTE_MAX_SECONDS, ROUTE_RESERVE_SECONDS, RenderFail, VENV, attemptPence, fetchAsset, normaliseColour, settle, wholePence, type RenderDeps, type RenderLine, type SandboxLike, type SandboxRun } from './render-core.ts';
 import type { ExampleReady, RenderRow, RenderSettings } from './render-store.ts';
+import { isUsableVoiceKey } from './voices.ts';
 import { StoreError, type AdFileRef, type PackAdRow, type PackRow, type VideoBrand } from './store-types.ts';
 import { isVoiceKey } from './voices.ts';
 
@@ -252,8 +253,11 @@ async function afterExample(deps: RenderDeps, row: RenderRow, pack: PackRow, rea
   const ads = (await deps.packs.listAds(pack.ownerId, pack.id).catch(() => [] as PackAdRow[])).filter((a) => a.version === row.version);
   for (const kind of ['phone', 'loupe'] as const) {
     try {
-      const r = await deps.renders.enqueue(pack.id, row.version, row.voiceKey, kind);
       const ad = ads.find((a) => a.angle === (kind === 'phone' ? '5b' : '17'));
+      // Batch 68 (Phase 2a): each video has its own voice (ad_pack_ads.voice_key); an older row, or one whose voice is
+      // not in house, uses the example row's (the pack's) voice.
+      const voice = ad && isUsableVoiceKey(ad.voiceKey) ? ad.voiceKey : row.voiceKey;
+      const r = await deps.renders.enqueue(pack.id, row.version, voice, kind);
       if (ad) await deps.packs.setAdVideo(pack.ownerId, ad.id, r.row.state === 'done' && r.row.files ? r.row.files : { status: 'queued' });
     } catch {
       log('example_enqueue_failed', { packId: pack.id, code: kind });
