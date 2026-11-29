@@ -1,8 +1,9 @@
 /**
  * Batch 68: when a lead database pack fails its checks after the automatic retries, tell the admins ONCE.
  *
- *   alertFailedPack(deps, info)   claim the alert (a conditional update of ad_packs.failure_alerted_at where it is null),
- *                                 and only the call that wins the claim sends ONE email to the admins. A second call
+ *   alertFailedPack(deps, info)   claim the alert (a conditional update of ad_packs.failure_alerted_at where it is null
+ *                                 or older than this run's start, so each failed run is a new episode), and only the
+ *                                 call that wins the claim sends ONE email to the admins. A second call
  *                                 finds the claim taken and does nothing. A send that fails gives the claim back so the
  *                                 next failed run tries again. Never throws.
  *
@@ -17,11 +18,13 @@ export type FailureAlertInfo = {
   company: string;
   /** "where: detail" lines from the checks (all of them). */
   failures: string[];
+  /** ISO time this run began: an alert from an earlier run never blocks this one. */
+  runStartedAt: string;
 };
 
 export type FailureAlertDeps = {
-  /** True when this call took the claim (failure_alerted_at was null). False when it was already taken. May throw. */
-  claim: (packId: string) => Promise<boolean>;
+  /** True when this call took the claim (failure_alerted_at null or before sinceIso). False when already taken. May throw. */
+  claim: (packId: string, sinceIso: string) => Promise<boolean>;
   /** Give the claim back (failure_alerted_at null again) after a send that did not go. */
   release: (packId: string) => Promise<void>;
   /** The admin addresses (ADMIN_EMAILS). */
@@ -57,7 +60,7 @@ export async function alertFailedPack(deps: FailureAlertDeps, info: FailureAlert
   const log = deps.log ?? (() => {});
   let claimed = false;
   try {
-    claimed = await deps.claim(info.packId);
+    claimed = await deps.claim(info.packId, info.runStartedAt);
     if (!claimed) return false;
     const to = deps.recipients();
     if (to.length === 0) {
@@ -68,7 +71,7 @@ export async function alertFailedPack(deps: FailureAlertDeps, info: FailureAlert
     const mail = failureAlertMail(info);
     let any = false;
     for (const addr of to) {
-      const r = await deps.send(addr, { ...mail, idempotencyKey: `ad-pack-failed:${info.packId}:${addr}` });
+      const r = await deps.send(addr, { ...mail, idempotencyKey: `ad-pack-failed:${info.packId}:${info.runStartedAt}:${addr}` });
       if (r.sent) any = true;
     }
     if (!any) {
