@@ -5,7 +5,11 @@ import { buildFigure } from './figures.ts';
 import { factsFor, checkLineAgainstFacts, allowedNumbers } from './facts.ts';
 import { ldConceptFor, renderLdPack, type Look } from './ld-angles.ts';
 import {
+  changesBoth,
   chooseLook,
+  dimensionsChanged,
+  freshVsLastFailures,
+  parsePictureStats,
   colourHistogram,
   frameCorrelation,
   histogramOverlap,
@@ -209,4 +213,87 @@ test('mergeLdPictureChecks: replaces earlier picture failures and keeps the rest
   ]);
   assert.ok(!fixed.failures.some((f) => f.check === 'ld_picture'));
   assert.equal(fixed.failures.length, base.failures.length);
+});
+
+// ── Batch 68 (Phase 3): fresh against the customer's last set ──
+
+test('batch 68: a new set changes the base AND the hook of the last one, whatever the area looks like', () => {
+  const looks: Look[] = [
+    { base: 'cream', hook: 'a' },
+    { base: 'white', hook: 'b' },
+    { base: 'white', hook: 'a' },
+    { base: 'cream', hook: 'b' },
+  ];
+  for (const prev of looks) {
+    for (const others of [[], looks, [looks[0]], [looks[1], looks[1]]]) {
+      const next = chooseLook(others, prev).look;
+      assert.ok(changesBoth(prev, next), `${JSON.stringify(prev)} then ${JSON.stringify(next)}`);
+    }
+  }
+  assert.deepEqual(chooseLook([], { base: 'cream', hook: 'a' }).look, { base: 'white', hook: 'b' });
+  // With no previous set the area rule is exactly as before.
+  assert.deepEqual(chooseLook([]).look, { base: 'cream', hook: 'a' });
+});
+
+test('batch 68: a video ad changes three things between sets (hook, base, voice); a picture ad two; the rule asks for two', () => {
+  const prev = { look: { base: 'cream', hook: 'a' } as Look, voice: 'jane' };
+  const next = { look: chooseLook([], prev.look).look, voice: 'oliver' };
+  assert.equal(dimensionsChanged(prev, next), 3);
+  assert.equal(dimensionsChanged({ look: prev.look }, { look: next.look }), 2);
+  assert.ok(dimensionsChanged(prev, { look: next.look, voice: 'jane' }) >= 2);
+});
+
+test('batch 68: ld_fresh_vs_last fails a first frame that starts like the same ad last time, and says which ad', () => {
+  const same = gradient('h', [1, 0.3, 0.3]);
+  const fails = freshVsLastFailures([{ angle: '5b', picture: same }], { '5b': same });
+  assert.equal(fails.length, 1);
+  assert.equal(fails[0].check, 'ld_fresh_vs_last');
+  assert.equal(fails[0].where, 'ad 5b');
+  // Only the same ad is compared: the 17 ad matching last time's 5b is not a failure.
+  assert.deepEqual(freshVsLastFailures([{ angle: '17', picture: same }], { '5b': same }), []);
+  // A different first frame passes, using the same limits as the three-way check.
+  const other = gradient('v', [0.3, 0.3, 1]);
+  assert.equal(picturesTooSimilar(same, other).tooSimilar, false);
+  assert.deepEqual(freshVsLastFailures([{ angle: '5b', picture: other }], { '5b': same }), []);
+  assert.equal(PICTURE_MAX_OVERLAP, 80);
+  assert.equal(PICTURE_MAX_CORRELATION, 70);
+});
+
+test('batch 68: no previous set, or a previous ad without a measure, or no measure now: the check passes', () => {
+  const p = gradient('h', [1, 0.3, 0.3]);
+  assert.deepEqual(freshVsLastFailures([{ angle: '5b', picture: p }], null), []);
+  assert.deepEqual(freshVsLastFailures([{ angle: '5b', picture: p }], undefined), []);
+  assert.deepEqual(freshVsLastFailures([{ angle: '5b', picture: p }], {}), []);
+  assert.deepEqual(freshVsLastFailures([{ angle: '5b', picture: p }], { '5b': null }), []);
+  assert.deepEqual(freshVsLastFailures([{ angle: '5b', picture: null }], { '5b': p }), []);
+  assert.deepEqual(freshVsLastFailures([], { '5b': p }), []);
+});
+
+test('batch 68: the merge adds the fresh failure as its own row, replaces it on the next merge, and leaves the picture row alone', () => {
+  const a = gradient('h', [1, 0.3, 0.3]);
+  const b = gradient('v', [0.3, 0.3, 1]);
+  const c = solid(30, 160, 90);
+  const ads = [
+    { angle: '5b' as const, picture: a },
+    { angle: '3a' as const, picture: c },
+    { angle: '17' as const, picture: b },
+  ];
+  const bad = mergeLdPictureChecks(null, ads, { '5b': a });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.failures.every((f) => f.check === 'ld_fresh_vs_last'));
+  assert.equal(bad.results.find((r) => r.check === 'ld_fresh_vs_last')?.ok, false);
+  assert.equal(bad.results.find((r) => r.check === 'ld_picture')?.ok, true);
+  const fixed = mergeLdPictureChecks(bad, ads, { '5b': c });
+  assert.equal(fixed.ok, true);
+  assert.equal(fixed.results.find((r) => r.check === 'ld_fresh_vs_last')?.ok, true);
+  assert.equal(mergeLdPictureChecks(null, ads).ok, true, 'no previous set: passes');
+});
+
+test('batch 68: a stored measure reads back only when it is exactly 64 bins and a 32 by 32 thumbnail', () => {
+  const p = gradient('h', [1, 0.3, 0.3]);
+  assert.deepEqual(parsePictureStats(JSON.parse(JSON.stringify(p))), p);
+  assert.equal(parsePictureStats({ hist: [1], thumb: [1] }), null);
+  assert.equal(parsePictureStats(null), null);
+  assert.equal(parsePictureStats('x'), null);
+  assert.equal(parsePictureStats({ hist: new Array(HIST_BINS).fill('a'), thumb: p.thumb }), null);
 });

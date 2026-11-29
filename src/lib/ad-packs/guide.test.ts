@@ -375,3 +375,25 @@ test('audience location: the Academy guide is unchanged (no coverage passed), an
   assert.match(audienceChecklistFor({ mode: 'areas', areas: ['York'] })[0], /York/);
   assert.equal(LAST_CHECKED, '2026-11-23');
 });
+
+// ── Batch 68 (Phase 3): one campaign, one ad set, and the goal line ──
+
+test('batch 68: the guide says one campaign and one ad set for all three ads, never an ad set per ad, and how a second set joins', () => {
+  const campaign = guideStep('create-campaign')!;
+  assert.match(campaign.action, /one campaign for all three of your ads/);
+  assert.match(campaign.detail ?? '', /one ad set/);
+  assert.match(campaign.detail ?? '', /do not make a separate ad set for each ad/i);
+  assert.match(campaign.detail ?? '', /same ad set/);
+  assert.match(guideStep('set-audience')!.detail ?? '', /one ad set that holds all three ads/);
+  assert.match(guideStep('set-audience')!.detail ?? '', /let Facebook choose where each ad shows/i);
+  assert.ok(RECIPE_ITEMS.some((i) => i.id === 'placements' && /Advantage\+ placements/.test(i.setting)));
+  const publish = guideStep('publish')!.detail ?? '';
+  assert.match(publish, /same ad set/);
+  assert.match(publish, /switch off the old ads that have slowed/);
+});
+
+test('batch 68: the goal step is one line, Leads with the instant form, otherwise Traffic, and no step still says to avoid Leads', () => {
+  const goal = guideStep('choose-traffic')!;
+  assert.match(goal.action, /^Choose Leads if your ad uses Facebook's own instant form, otherwise choose Traffic and send people to your link\.$/);
+  assert.doesNotMatch(allText(), /rather than Leads/);
+});

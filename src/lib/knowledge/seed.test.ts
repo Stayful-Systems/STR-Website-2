@@ -115,7 +115,7 @@ test('the seed plan skips a retired entry whose seed text changed', async () => 
 test('the ad pack drafts cover the tenant notice video and its voice, with the count as a placeholder', async () => {
   const { SERVICE_FACTS } = await import('./service-facts.ts');
   const adpack = SEED.filter((e) => e.slug.startsWith('adpack_'));
-  assert.deepEqual(adpack.map((e) => e.slug), ['adpack_what', 'adpack_who', 'adpack_regenerate', 'adpack_video_voice', 'adpack_video_email', 'adpack_tagging', 'adpack_not_included', 'adpack_ld_calculator', 'adpack_ld_rounds', 'adpack_audience', 'adpack_ld_ad_leads', 'adpack_ld_brand_from_leaddb', 'adpack_ld_brand_first', 'adpack_ld_coverage', 'adpack_ld_creative', 'adpack_ld_samples', 'adpack_ld_checks_failed', 'adpack_logo_upload']);
+  assert.deepEqual(adpack.map((e) => e.slug), ['adpack_what', 'adpack_who', 'adpack_regenerate', 'adpack_video_voice', 'adpack_video_email', 'adpack_tagging', 'adpack_not_included', 'adpack_ld_calculator', 'adpack_ld_rounds', 'adpack_one_ad_set', 'adpack_audience', 'adpack_ld_ad_leads', 'adpack_ld_brand_from_leaddb', 'adpack_ld_brand_first', 'adpack_ld_coverage', 'adpack_ld_creative', 'adpack_ld_samples', 'adpack_ld_checks_failed', 'adpack_logo_upload']);
   const voice = SEED.find((e) => e.slug === 'adpack_video_voice');
   assert.ok(voice);
   assert.match(voice.answer, /\{ad_pack_voice_changes\}/);
@@ -146,6 +146,12 @@ test('the lead database ad pack drafts exist, use the two new placeholders and t
   assert.match(calc.answer, /\{ad_calc_reports_per_day\}/);
   assert.match(calc.answer, /pausing/i);
   assert.match(rounds.answer, /\{ad_pack_ld_round_days\}/);
+  assert.match(rounds.answer, /\{ad_pack_ld_rounds_per_window\}/);
+  const oneSet = SEED.find((e) => e.slug === 'adpack_one_ad_set');
+  assert.ok(oneSet);
+  assert.match(oneSet.answer, /one campaign and one ad set/);
+  assert.match(oneSet.answer, /Leads if your ad uses Facebook’s own instant form, otherwise choose Traffic/);
+  assert.doesNotMatch(`${oneSet.question} ${oneSet.variants.join(' ')} ${oneSet.answer}`, /!|\d|£/);
   assert.match(audience.answer, /United Kingdom/);
   assert.match(audience.answer, /last checked/);
   for (const e of [calc, rounds, audience]) {
@@ -155,6 +161,8 @@ test('the lead database ad pack drafts exist, use the two new placeholders and t
   assert.match(SERVICE_FACTS, /LEAD DATABASE AD PACKS/);
   assert.match(SERVICE_FACTS, /\{ad_calc_reports_per_day\}/);
   assert.match(SERVICE_FACTS, /\{ad_pack_ld_round_days\}/);
+  assert.match(SERVICE_FACTS, /\{ad_pack_ld_rounds_per_window\}/);
+  assert.match(SERVICE_FACTS, /one ad set/);
 });
 
 // Batch 55 step 2: the ad leads draft. A draft, no typed figure or price (the price setting comes in step 3).

@@ -26,8 +26,13 @@
     no ElevenLabs key here, so the videos are silent and the sound button is hidden (SAMPLES_HAVE_VOICE in
     SampleGallery.tsx). Zac can re-run the script with the key and flip it. Zip route takes ?set=<packId>; the README
     shows the ad name, which carries the SI code. Report PDF for samples is built directly (render.tsx is server-only).
-- [ ] Phase 3a: F5 different and fresh
-  - Notes:
+- [x] Phase 3a: F5 different and fresh
+  - Notes: Rounds, freshness chooser, fresh-vs-last gate, guide and schema block done. REAL-RENDER FINDING: within a set
+    5b vs 17 frame one measure 93 overlap / 90 correlation (5b/3a 65/9, 3a/17 70/12), and the same ad with the other base
+    and hook measures 98-100 / 99-100. So today ld_picture fails real packs and ld_fresh_vs_last would fail every second
+    set. Limits not tightened (they can't help). Phase 3b must give each video its own frame-one layout and colour mass,
+    and give each ad two clearly different frame-one variants that alternate by round, measured until the gate passes.
+    Fresh set varies base and hook (voice for videos); guide keeps 13 steps with the one-ad-set text inside them.
 - [ ] Phase 3b: F6 professional finish
   - Notes:
 

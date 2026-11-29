@@ -8,7 +8,7 @@ import { EXAMPLE_OUT, type ExampleDeps } from './example-step.ts';
 import { buildBriefScript, cleanLines, joinScriptLines } from './captions.ts';
 import { makeAlignment } from './voice-test-support.ts';
 import { sampleAnalysis } from '../pdf/__fixtures__/sample.ts';
-import { THUMB, type PictureStats } from './ld-gate.ts';
+import { dimensionsChanged, THUMB, type PictureStats } from './ld-gate.ts';
 import type { AdPackStore, PackAdRow } from './store-types.ts';
 import type { SynthesiseResult } from './voice-core.ts';
 
@@ -181,4 +181,54 @@ test('a loupe that fails for good leaves 17 on its type-only cards, recorded; th
   assert.ok(ad(r, '17').files.images.length > 0);
   const view = await r.h.engine.listPackForOwner(OWNER);
   assert.equal(view?.approval.ok, true, JSON.stringify(view?.approval));
+});
+
+// ── Batch 68 (Phase 3): each ad against the same ad in the customer's last set ──
+
+const RE_INPUT = { areaKey: 'NG7', photos: [] as string[], brand: { company: 'Brightstone Stays', logoUrl: null, brandColour: '#1F6F5C', feePct: 12, areas: ['Nottingham'], photoUrl: null }, domain: APP_HOST, route: 'leaddb' as const, sitePath: 'brightstone-calc', typeOnly: true };
+
+/** The second set's example report, then its two videos. */
+async function renderSecondSet(r: Rig): Promise<void> {
+  await runRenderQueue(r.deps);
+  await runRenderQueue(r.deps, { limit: 2 });
+}
+
+test('batch 68: the first set keeps its frame-one measures on its ads and passes the fresh check (nothing to compare)', async () => {
+  const r = await rig();
+  await runRenderQueue(r.deps, { limit: 2 });
+  const pack = (await r.h.store.getPack(OWNER))!;
+  assert.equal(pack.status, 'preview');
+  assert.ok(pack.checks!.results.some((x) => x.check === 'ld_fresh_vs_last' && x.ok));
+  for (const a of ['5b', '3a', '17']) assert.ok(r.h.store.measures.has(ad(r, a).id), `${a} has its measure`);
+});
+
+test('batch 68: the next set differs in two or more ways on every ad, and an ad that starts like its twin in the last set fails the fresh check', async () => {
+  const r = await rig();
+  await runRenderQueue(r.deps, { limit: 2 });
+  const before = [...r.h.store.ads.values()].map((a) => ({ angle: a.angle, look: a.texts.ld!.look, voice: a.voiceKey ?? null }));
+  const second = await r.h.engine.generatePack({ ownerId: OWNER, by: 'operator', input: RE_INPUT });
+  assert.ok(second.ok && !second.dry, JSON.stringify(second));
+  const now = [...r.h.store.ads.values()].filter((a) => a.version === 2);
+  assert.equal(now.length, 3);
+  for (const a of now) {
+    const was = before.find((b) => b.angle === a.angle)!;
+    assert.ok(dimensionsChanged({ look: was.look, voice: was.voice }, { look: a.texts.ld!.look, voice: a.voiceKey ?? null }) >= 2, `${a.angle} changes at least two things`);
+  }
+  // Render it with the same first frames as the last set: every ad starts like its twin, so the set fails (and is not approvable).
+  await renderSecondSet(r);
+  const pack = (await r.h.store.getPack(OWNER))!;
+  assert.equal(pack.version, 2);
+  assert.equal(pack.status, 'checks_failed');
+  assert.ok(pack.checks!.failures.some((f) => f.check === 'ld_fresh_vs_last' && f.rule === 'fresh_too_close'), JSON.stringify(pack.checks!.failures));
+});
+
+test('batch 68: a last set whose ads have no stored measure never fails the fresh check', async () => {
+  const r = await rig();
+  await runRenderQueue(r.deps, { limit: 2 });
+  r.h.store.measures.clear();
+  const second = await r.h.engine.generatePack({ ownerId: OWNER, by: 'operator', input: RE_INPUT });
+  assert.ok(second.ok && !second.dry);
+  await renderSecondSet(r);
+  const pack = (await r.h.store.getPack(OWNER))!;
+  assert.ok(!pack.checks!.failures.some((f) => f.check === 'ld_fresh_vs_last'), JSON.stringify(pack.checks!.failures));
 });

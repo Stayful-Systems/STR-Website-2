@@ -45,6 +45,13 @@ export const LD_CHECK_LABELS: Record<LdCheckId, string> = {
   ld_fresh_vs_last: 'Each ad looks new next to your last set',
 };
 
+/**
+ * Real-render check (Batch 68, Phase 3a; demo brand, the real renderer, scripts/make-ad-samples.ts path, pipeline's own measure):
+ * within a set the first frames measured 5b/3a 65 overlap, 9 correlation; 3a/17 70, 12; 5b/17 93, 90 (the two videos share one
+ * frame-one layout, so the 80/70 limits already refuse them). The same ad in a set with the other base and hook line measured
+ * 98 to 100 overlap and 99 to 100 correlation: the 4-bin measure cannot see cream against white or a different headline.
+ * The limits were left as they are (tightening cannot help); the layouts need to differ, see the Phase 3a note in the plan.
+ */
 export const PICTURE_MAX_OVERLAP = 80;
 export const PICTURE_MAX_CORRELATION = 70;
 /** 4 bins per channel: 64 colour bins. */
