@@ -60,6 +60,7 @@ import { buildFigure, type Figure, type FigureAgg } from './figures.ts';
 import { factsFor } from './facts.ts';
 import { DEFAULT_LOOK, ldFallbackCards, renderLdTexts, type Look } from './ld-angles.ts';
 import { chooseLook } from './ld-gate.ts';
+import type { FailureAlertInfo } from './failure-alert.ts';
 import { coverageColumns, coverageOfPack, lookKey, makeCoverage, type Coverage } from './coverage.ts';
 import { AD_ROUTES, type AdRoute } from './eligibility.ts';
 import { adLink, adName } from './links.ts';
@@ -305,6 +306,11 @@ export type GenerateDeps = {
    * are not about it, and the Academy wiring), no example report is queued and none is priced.
    */
   exampleReports?: ExampleReportQueue;
+  /**
+   * Batch 68: a lead database pack ended `checks_failed` after its automatic retries. The live wiring claims
+   * ad_packs.failure_alerted_at and emails the admins once (failure-alert.ts). Optional; never fails the generation.
+   */
+  onChecksFailed?: (info: FailureAlertInfo) => Promise<unknown>;
 };
 
 /** Batch 55 step 5: queue the version's example report (render-store kind 'example_report'); never throws. */
@@ -608,6 +614,21 @@ function planAds(a: { input: GenerateInput; source: AreaSource; figure: Figure |
       video: angle === '5b' ? 'coming' : null,
     };
   });
+}
+
+/** Batch 68: how many times a lead database pack that fails its checks is rebuilt with another look before it stops. */
+export const LD_CHECK_RETRIES = 2;
+
+/** The other looks to try after `first` (the 55c variations: base and hook), in a fixed order. */
+export function retryLooks(first: Look | undefined): Look[] {
+  const all: Look[] = [
+    { base: 'cream', hook: 'a' },
+    { base: 'white', hook: 'b' },
+    { base: 'white', hook: 'a' },
+    { base: 'cream', hook: 'b' },
+  ];
+  const f = first ?? DEFAULT_LOOK;
+  return all.filter((l) => !(l.base === f.base && l.hook === f.hook));
 }
 
 function checkInputOf(a: { input: GenerateInput; source: AreaSource; figure: Figure | null; operator: string; planned: PlannedAd[]; files: Map<Angle, { name: string; width: number; height: number }[]> }): CheckInput {
@@ -1014,7 +1035,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
         const planned = planAds({ input, source, figure, operator, version, look });
         const files = new Map<Angle, { name: string; width: number; height: number }[]>();
         for (const p of planned) files.set(p.angle, plannedImageNames(p.angle, p.cards.length));
-        const checks = runChecks(checkInputOf({ input, source, figure, operator, planned, files }));
+        const checks = runChecks({ ...checkInputOf({ input, source, figure, operator, planned, files }), ...(settings.houseOwnerIds.includes(ownerId.toLowerCase()) ? { houseAccount: true } : {}) });
         const prefix = `${ownerId}/${pack?.id ?? '<pack>'}/v${version}`;
         return {
           ok: true,
@@ -1057,43 +1078,55 @@ export function createAdPackEngine(deps: GenerateDeps) {
       }
       const taken = held;
       const operator = taken.operatorCode;
-      const planned = planAds({ input, source, figure, operator, version, look });
-
-      const imagesByAngle = new Map<Angle, AdFileRef[]>();
-      const checkFiles = new Map<Angle, { name: string; width: number; height: number }[]>();
-      let imageCount = 0;
-      for (const p of planned) {
-        const refs: AdFileRef[] = [];
-        if (p.cards.length > 0) {
-          let rendered: RenderedImage[];
-          try {
-            rendered = await deps.renderImages({
-              angle: p.angle,
-              cards: p.cards,
-              brand: { company: input.brand.company.trim(), brandColour: input.brand.brandColour ?? null, logoUrl: input.brand.logoUrl ?? null },
-              photos: { pack: [...input.photos], site: input.brand.photoUrl ?? null },
-            });
-          } catch {
-            throw new GenError('render_failed');
-          }
-          for (const img of rendered) {
-            const path = `${ownerId}/${taken.id}/v${version}/${img.name}`;
-            let up: { ok: boolean };
+      const houseAccount = settings.houseOwnerIds.includes(ownerId.toLowerCase());
+      const attempt = async (lk: Look | undefined) => {
+        const planned = planAds({ input, source, figure, operator, version, look: lk });
+        const imagesByAngle = new Map<Angle, AdFileRef[]>();
+        const checkFiles = new Map<Angle, { name: string; width: number; height: number }[]>();
+        let imageCount = 0;
+        for (const p of planned) {
+          const refs: AdFileRef[] = [];
+          if (p.cards.length > 0) {
+            let rendered: RenderedImage[];
             try {
-              up = await deps.upload(path, img.png, 'image/png');
+              rendered = await deps.renderImages({
+                angle: p.angle,
+                cards: p.cards,
+                brand: { company: input.brand.company.trim(), brandColour: input.brand.brandColour ?? null, logoUrl: input.brand.logoUrl ?? null },
+                photos: { pack: [...input.photos], site: input.brand.photoUrl ?? null },
+              });
             } catch {
-              throw new GenError('upload_failed');
+              throw new GenError('render_failed');
             }
-            if (!up.ok) throw new GenError('upload_failed');
-            refs.push({ name: img.name, path, width: img.width, height: img.height, contentType: 'image/png', bytes: img.png.byteLength });
+            for (const img of rendered) {
+              const path = `${ownerId}/${taken.id}/v${version}/${img.name}`;
+              let up: { ok: boolean };
+              try {
+                up = await deps.upload(path, img.png, 'image/png');
+              } catch {
+                throw new GenError('upload_failed');
+              }
+              if (!up.ok) throw new GenError('upload_failed');
+              refs.push({ name: img.name, path, width: img.width, height: img.height, contentType: 'image/png', bytes: img.png.byteLength });
+            }
           }
+          imagesByAngle.set(p.angle, refs);
+          checkFiles.set(p.angle, refs.map((r) => ({ name: r.name, width: r.width, height: r.height })));
+          imageCount += refs.length;
         }
-        imagesByAngle.set(p.angle, refs);
-        checkFiles.set(p.angle, refs.map((r) => ({ name: r.name, width: r.width, height: r.height })));
-        imageCount += refs.length;
+        const checks = runChecks({ ...checkInputOf({ input, source, figure, operator, planned, files: checkFiles }), ...(houseAccount ? { houseAccount: true } : {}) });
+        return { planned, imagesByAngle, imageCount, checks };
+      };
+      // Batch 68: a lead database pack that fails its checks is retried up to twice with another look (free: images only, no
+      // voice, no report, and never a round: only a run that ends 'preview' counts, see round-limit.ts countsAsRound).
+      let made = await attempt(look);
+      if (route === 'leaddb') {
+        for (const alt of retryLooks(look).slice(0, LD_CHECK_RETRIES)) {
+          if (made.checks.ok) break;
+          made = await attempt(alt);
+        }
       }
-
-      const checks = runChecks(checkInputOf({ input, source, figure, operator, planned, files: checkFiles }));
+      const { planned, imagesByAngle, imageCount, checks } = made;
       const status: Extract<PackStatus, 'preview' | 'checks_failed'> = checks.ok ? 'preview' : 'checks_failed';
       const cost = pricing.actual(ANGLES);
 
@@ -1155,6 +1188,15 @@ export function createAdPackEngine(deps: GenerateDeps) {
           if (!(await store.useRoundGrant(ownerId, grantId, nowIso))) log('round_grant_not_used', { packId: taken.id, code: 'already_used' });
         } catch (e) {
           log('round_grant_not_used', { packId: taken.id, code: e instanceof StoreError ? e.code : 'error' });
+        }
+      }
+
+      // Batch 68: still failing after the retries: one alert to the admins (claimed once). Never throws, never blocks.
+      if (status === 'checks_failed' && route === 'leaddb' && deps.onChecksFailed) {
+        try {
+          await deps.onChecksFailed({ packId: taken.id, ownerId, company: input.brand.company.trim(), failures: checks.failures.map((f) => `${f.where}: ${f.detail}`), runStartedAt: now.toISOString() });
+        } catch {
+          log('failure_alert_error', { packId: taken.id, code: 'error' });
         }
       }
 

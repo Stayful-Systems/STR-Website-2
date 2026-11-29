@@ -10870,3 +10870,14 @@ alter table public.ad_packs add constraint ad_packs_coverage_areas_check
   check (public.ad_pack_coverage_areas_ok(coverage_areas));
 
 notify pgrst, 'reload schema';
+
+-- ── Batch 68 (Phase 1): ad pack failure alert, and house accounts ──────────────
+-- Additive and inert. A lead database pack that still fails its checks after the automatic retries emails the admins once;
+-- the claim is this column (set by a conditional update where it is null). House accounts (the operator's own test
+-- customers) are a list of owner uuids; for them the source word is a warning, not a failure.
+alter table public.ad_packs add column if not exists failure_alerted_at timestamptz;
+insert into public.billing_settings (key, value) values
+  ('ad_packs_house_owner_ids', '[]'::jsonb)
+on conflict (key) do nothing;
+
+notify pgrst, 'reload schema';

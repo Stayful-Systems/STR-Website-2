@@ -20,6 +20,7 @@ import React from 'react';
 import { ImageResponse } from 'next/og';
 import sharp from 'sharp';
 import { pickTextColour } from './checks.ts';
+import { choosePlate, DARK_PLATE, plateStats, type Plate } from '../images/shrink-plan.ts';
 import { cleanCompany, cleanText, loadFonts, resolveImage, SIZE_PX, type CardSize, type FetchImage, type ResolvedImage } from './images.tsx';
 import { BASE_HEX, CTA_LINE, EXAMPLE_STAMP, type LookBase } from './ld-angles.ts';
 import { exampleAddress } from './example-report.ts';
@@ -35,11 +36,28 @@ async function toPng(element: React.ReactElement, width: number, height: number)
   return new Uint8Array(await res.arrayBuffer());
 }
 
-function LogoStrip({ brand, logo, width, company }: { brand: string; logo: ResolvedImage | null; width: number; company: string }) {
+/**
+ * Which plate the logo sits on so a viewer can always see it (shrink-plan.ts choosePlate): white for a solid logo or a dark
+ * see-through one, dark for a see-through light one (a white logo on nothing). A logo sharp cannot read sits on white.
+ */
+export async function logoPlate(logo: ResolvedImage | null): Promise<Plate> {
+  if (!logo) return 'white';
+  try {
+    const bytes = Buffer.from(logo.dataUri.slice(logo.dataUri.indexOf(',') + 1), 'base64');
+    const { data, info } = await sharp(bytes).ensureAlpha().resize(96, 96, { fit: 'inside' }).raw().toBuffer({ resolveWithObject: true });
+    return choosePlate(plateStats(data, info.width, info.height));
+  } catch {
+    return 'white';
+  }
+}
+
+const plateColour = (plate: Plate) => (plate === 'dark' ? DARK_PLATE : '#ffffff');
+
+function LogoStrip({ brand, logo, width, company, plate }: { brand: string; logo: ResolvedImage | null; width: number; company: string; plate: Plate }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', width, height: 96, padding: '0 24px', borderRadius: 26, backgroundColor: brand }}>
       {logo ? (
-        <div style={{ display: 'flex', padding: 8, marginRight: 20, borderRadius: 14, backgroundColor: '#ffffff' }}>
+        <div style={{ display: 'flex', padding: 8, marginRight: 20, borderRadius: 14, backgroundColor: plateColour(plate) }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img alt="" src={logo.dataUri} height={56} style={{ height: 56, objectFit: 'contain' }} />
         </div>
@@ -49,7 +67,7 @@ function LogoStrip({ brand, logo, width, company }: { brand: string; logo: Resol
   );
 }
 
-function CarouselCard(p: { size: CardSize; base: string; brand: string; company: string; logo: ResolvedImage | null; caption: string; page: { uri: string; width: number; height: number } | null; cta: boolean }) {
+function CarouselCard(p: { size: CardSize; base: string; brand: string; company: string; logo: ResolvedImage | null; plate: Plate; caption: string; page: { uri: string; width: number; height: number } | null; cta: boolean }) {
   const { width, height } = SIZE_PX[p.size];
   const text = pickTextColour(p.brand);
   const ink = pickTextColour(p.base);
@@ -68,7 +86,7 @@ function CarouselCard(p: { size: CardSize; base: string; brand: string; company:
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width, height, padding: '48px 60px', backgroundColor: p.base, fontFamily: 'Archivo' }}>
       <div style={{ display: 'flex', width: width - 120, alignItems: 'center', justifyContent: 'space-between' }}>
-        <LogoStrip brand={p.brand} logo={p.logo} width={width - 120} company={p.company} />
+        <LogoStrip brand={p.brand} logo={p.logo} width={width - 120} company={p.company} plate={p.plate} />
       </div>
       <div style={{ display: 'flex', marginTop: 28, width: width - 120, fontWeight: 600, fontSize: capSize, lineHeight: 1.15, color: ink }}>{p.caption}</div>
       {p.page && !p.cta ? (
@@ -100,6 +118,7 @@ export async function renderCarousel(a: {
   const base = BASE_HEX[a.base];
   const company = cleanCompany(a.brand.company);
   const logo = a.fetchImage && a.brand.logoUrl ? await resolveImage(a.brand.logoUrl, a.fetchImage) : null;
+  const plate = await logoPlate(logo);
   const pages = a.pages.slice(0, 3).map((p) => ({ uri: dataUri(p.png), width: p.width, height: p.height }));
   const captions = a.captions.map(cleanText);
   const out: { name: string; width: number; height: number; png: Uint8Array }[] = [];
@@ -109,7 +128,7 @@ export async function renderCarousel(a: {
     const caption = cta ? captions[captions.length - 1] ?? CTA_LINE : captions[i] ?? '';
     for (const size of CAROUSEL_SIZES) {
       const { width, height } = SIZE_PX[size];
-      const png = await toPng(<CarouselCard size={size} base={base} brand={brand} company={company} logo={logo} caption={caption} page={cta ? null : pages[i]} cta={cta} />, width, height);
+      const png = await toPng(<CarouselCard size={size} base={base} brand={brand} company={company} logo={logo} plate={plate} caption={caption} page={cta ? null : pages[i]} cta={cta} />, width, height);
       out.push({ name: carouselName(i + 1, size), width, height, png });
     }
   }
@@ -131,6 +150,7 @@ export async function renderPhoneFrames(a: { company: string; brandColour: strin
   const text = pickTextColour(brand);
   const company = cleanCompany(a.company);
   const logo = a.fetchImage && a.logoUrl ? await resolveImage(a.logoUrl, a.fetchImage) : null;
+  const plate = await logoPlate(logo);
   const labels = phoneFrameLabels();
   const beds = a.bedrooms && a.bedrooms > 0 ? a.bedrooms : 2;
   const filled = { address: exampleAddress(a.areaLabel), postcode: '', bedrooms: String(beds), guests: String(Math.min(16, beds * 2)) };
@@ -138,7 +158,7 @@ export async function renderPhoneFrames(a: { company: string; brandColour: strin
     <div style={{ display: 'flex', flexDirection: 'column', width: 780, height: 1688, backgroundColor: '#ffffff', fontFamily: 'Archivo' }}>
       <div style={{ display: 'flex', alignItems: 'center', height: 180, padding: '60px 40px 0', backgroundColor: brand }}>
         {logo ? (
-          <div style={{ display: 'flex', padding: 8, marginRight: 22, borderRadius: 14, backgroundColor: '#ffffff' }}>
+          <div style={{ display: 'flex', padding: 8, marginRight: 22, borderRadius: 14, backgroundColor: plateColour(plate) }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img alt="" src={logo.dataUri} height={60} style={{ height: 60, objectFit: 'contain' }} />
           </div>

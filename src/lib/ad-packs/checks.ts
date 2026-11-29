@@ -156,6 +156,11 @@ export type CheckInput = {
    * output is then exactly as before (no ld_* result rows).
    */
   ld?: LdGateInput;
+  /**
+   * Batch 68: a house account (the operator's own test customers, `ad_packs_house_owner_ids`). The source word is then a
+   * warning, not a failure; every other rule still fails.
+   */
+  houseAccount?: boolean;
 };
 
 export const CHECK_IDS = ['brand', 'source_brand', 'figures', 'length', 'claims', 'links', 'files', 'video'] as const;
@@ -213,7 +218,7 @@ function excerpt(text: string, index: number, len: number): string {
 }
 
 // The source brand is built from parts so a repo-wide search for the name finds no copy of it in the package.
-const SOURCE_NAME = 'stay' + 'ful';
+export const SOURCE_NAME = 'stay' + 'ful';
 const SOURCE_WORD_RE = new RegExp(SOURCE_NAME, 'i');
 const SOURCE_FIGURES_RE = /(?<![\d,.])(?:2,?399|1,?349|3,?097|7,?681|939)(?![\d]|,\d)/;
 const VAT_RE = /\bV\.?A\.?T\.?(?![a-z])|\bplus\s+VAT\b/i;
@@ -361,21 +366,29 @@ export function runChecks(input: CheckInput): ChecksOutput {
     { where: 'area', text: String(brand.areaLabel ?? '') },
   ];
   // The lead database route links to this app's own address, so its host (and only its host) is not "the source brand" there.
-  const ownPrefix = input.sitePath === undefined ? null : `https://${String(input.domain ?? '').trim().toLowerCase()}/`;
+  // Batch 68: the whole own prefix `https://<host>/s/<site>` goes, so a site slug that happens to hold the word is not a hit.
+  const ownPrefix = input.sitePath === undefined ? null : `https://${String(input.domain ?? '').trim().toLowerCase()}/s/${String(input.sitePath).trim().toLowerCase()}`;
+  const sourceWord = (where: string, found: string) => {
+    const detail = `It mentions ${found}, which must never appear in your ads.`;
+    if (input.houseAccount === true) warn('source_brand', where, detail);
+    else fail('source_brand', 'source_word', where, detail);
+  };
   for (const ad of ads) {
     const link = String(ad.link ?? '');
-    const linkText = ownPrefix !== null && link.toLowerCase().startsWith(ownPrefix) ? link.slice(ownPrefix.length) : link;
+    // Only the exact own address: the next character must end the path (`?`, `/`, `#` or the end), so `/s/abcstayful` is scanned.
+    const atOwn = ownPrefix !== null && link.toLowerCase().startsWith(ownPrefix) && /^([?/#]|$)/.test(link.slice(ownPrefix.length));
+    const linkText = atOwn ? link.slice(ownPrefix!.length) : link;
     brandStrings.push({ where: `${ad.angle} link`, text: linkText }, { where: `${ad.angle} ad name`, text: String(ad.adName ?? '') });
   }
   for (const s of brandStrings) {
     const m = SOURCE_WORD_RE.exec(s.text);
-    if (m) fail('source_brand', 'source_word', s.where, `It mentions ${m[0]}, which must never appear in your ads.`);
+    if (m) sourceWord(s.where, m[0]);
   }
   for (const ad of ads) {
     const pieces = piecesOf(ad);
     for (const p of pieces) {
       const word = SOURCE_WORD_RE.exec(p.text);
-      if (word) fail('source_brand', 'source_word', `ad ${p.where}`, `It mentions ${word[0]}, which must never appear in your ads.`);
+      if (word) sourceWord(`ad ${p.where}`, word[0]);
       const fig = SOURCE_FIGURES_RE.exec(p.text);
       if (fig) fail('source_brand', 'source_figure', `ad ${p.where}`, `It carries a figure (${fig[0]}) that belongs to someone else’s example.`);
       const vat = VAT_RE.exec(p.text);
@@ -520,7 +533,13 @@ export function runChecks(input: CheckInput): ChecksOutput {
   }
 
   // (i) Batch 55 step 5: the lead database route's gate.
-  if (input.ld) failures.push(...ldGateChecks(input.ld));
+  if (input.ld) {
+    for (const f of ldGateChecks(input.ld)) {
+      // Batch 68: the gate's own source-brand rule is the same word, so a house account only gets a warning for it.
+      if (input.houseAccount === true && f.rule === 'source_brand') warnings.push({ check: f.check, where: f.where, detail: f.detail });
+      else failures.push(f);
+    }
+  }
 
   return { ok: failures.length === 0, failures, warnings, results: resultsOf(failures, warnings, Array.isArray(input.videos), input.ld !== undefined) };
 }

@@ -41,7 +41,7 @@ export function CalculatorBrand({ settings }: { settings: SiteSettings }) {
   return (
     <div className="grid gap-6 md:grid-cols-2">
       <div className="space-y-6">
-        <ImageUpload kind="logo" label="Logo (PNG or JPEG, under 1 MB)" current={settings.logoUrl} onFile={onLogoFile} upload={uploadCalculatorLogoAction} />
+        <ImageUpload kind="logo" label="Logo" current={settings.logoUrl} onFile={onLogoFile} upload={uploadCalculatorLogoAction} />
         <form action={action} className="space-y-5">
           <div>
             <label className={labelCls} htmlFor="companyName">

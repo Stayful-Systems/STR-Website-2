@@ -386,3 +386,11 @@ test('the generator reads each route’s own month and the render worker does th
   const render = strip(read('./render-core.ts'));
   assert.match(render, /monthSpendPence\(monthStartIso\(deps\.now\(\)\), pack\.route\)/);
 });
+
+test('batch 68: a failed or checks_failed run never counts as a round, whoever made it', () => {
+  for (const outcome of ['failed', 'checks_failed']) {
+    assert.equal(countsAsRound({ by: 'operator', createdAt: '2026-11-29T10:00:00Z', result: { outcome } }), false);
+    assert.equal(countsAsRound({ by: 'admin', createdAt: '2026-11-29T10:00:00Z', result: { outcome } }), false);
+  }
+  assert.equal(countsAsRound({ by: 'operator', createdAt: '2026-11-29T10:00:00Z', result: { outcome: 'preview' } }), true);
+});

@@ -39,6 +39,8 @@ export interface AdPackSettings {
   ldRoundDays: number;
   /** Batch 55: the lead database route's own monthly house-spend backstop, in pence. */
   ldMonthlyCapPence: number;
+  /** Batch 68: owner ids of house accounts (the operator's own test customers): the source word is only a warning for them. */
+  houseOwnerIds: string[];
 }
 
 /**
@@ -58,6 +60,7 @@ export const AD_PACK_KEYS = {
   renderMaxAttempts: 'ad_pack_render_max_attempts',
   ldRoundDays: 'ad_pack_ld_round_days',
   ldMonthlyCapPence: 'ad_pack_ld_monthly_cap_pence',
+  houseOwnerIds: 'ad_packs_house_owner_ids',
 } as const satisfies Record<keyof AdPackSettings, string>;
 
 export const DEFAULT_AD_PACK_SETTINGS: AdPackSettings = {
@@ -71,6 +74,7 @@ export const DEFAULT_AD_PACK_SETTINGS: AdPackSettings = {
   renderMaxAttempts: 3,
   ldRoundDays: 30,
   ldMonthlyCapPence: 25000,
+  houseOwnerIds: [],
 };
 
 /** Highest values the admin may set (a typo guard, also what the parser accepts). */
@@ -88,6 +92,24 @@ function wholeIn(raw: unknown, min: number, max: number, fallback: number): numb
   const n = Number(raw);
   if (!Number.isInteger(n) || n < min || n > max) return fallback;
   return n;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A list of owner uuids from a jsonb array (or a JSON string of one); anything else is the empty list. */
+export function parseOwnerIds(raw: unknown): string[] {
+  let v = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (const x of v) if (typeof x === 'string' && UUID_RE.test(x.trim()) && !out.includes(x.trim().toLowerCase())) out.push(x.trim().toLowerCase());
+  return out;
 }
 
 export type SettingRow = { key: string; value: unknown };
@@ -109,6 +131,7 @@ export function parseAdPackSettings(rows: readonly SettingRow[] | null | undefin
     renderMaxAttempts: wholeIn(kv.get(k.renderMaxAttempts), 1, 10, d.renderMaxAttempts),
     ldRoundDays: wholeIn(kv.get(k.ldRoundDays), 1, AD_PACK_LIMITS.ldRoundDays, d.ldRoundDays),
     ldMonthlyCapPence: wholeIn(kv.get(k.ldMonthlyCapPence), 0, AD_PACK_LIMITS.ldMonthlyCapPence, d.ldMonthlyCapPence),
+    houseOwnerIds: parseOwnerIds(kv.get(k.houseOwnerIds)),
   };
 }
 

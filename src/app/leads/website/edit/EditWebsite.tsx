@@ -1,5 +1,7 @@
 "use client";
 
+import { replaceInputFile, prepareLogo, shrinkIfNeeded } from "@/lib/images/shrink-client";
+import { LOGO_ACCEPT, LOGO_HELP } from "@/lib/images/shrink-plan";
 import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -24,7 +26,7 @@ import {
 
 const INITIAL: EditState = {};
 
-// A server action's body is capped at 1 MB by default, so say so before the upload rather than after it fails.
+// A photo is fitted in the browser first (shrink-client.ts); what is still over this after that is refused here, before it is sent.
 const MAX_UPLOAD_BYTES = 900_000;
 
 export interface EditVersion {
@@ -177,7 +179,7 @@ export function EditWebsite(props: EditWebsiteProps) {
       {/* ── Logo and photo ── */}
       <section className="space-y-5">
         <h2 className="text-lg font-semibold text-foreground">Logo and photo</h2>
-        <ImageUpload kind="logo" label="Logo (PNG or JPEG)" current={settings.logoUrl} />
+        <ImageUpload kind="logo" label="Logo" current={settings.logoUrl} />
         <ImageUpload kind="photo" label="Photo of you or your team (optional)" current={settings.photoUrl} />
       </section>
 
@@ -385,11 +387,11 @@ function PageCard({ pageKey, ref_, copy, written, label, onDone }: { pageKey: st
   );
 }
 
-/** An image upload (logo or photo): PNG or JPEG, sent as soon as it is chosen, into the draft. */
+/** An image upload (logo or photo): a logo may be PNG, JPEG, WebP or SVG (made to fit first), a photo PNG or JPEG, sent as soon as it is chosen, into the draft. */
 function ImageUpload({ kind, label, current }: { kind: "logo" | "photo"; label: string; current: string | null }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(uploadImageAction, INITIAL);
-  const [tooBig, setTooBig] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     if (state.ok) router.refresh();
   }, [state.ok, router]);
@@ -405,23 +407,39 @@ function ImageUpload({ kind, label, current }: { kind: "logo" | "photo"; label: 
         id={`image-${kind}`}
         name="image"
         type="file"
-        accept="image/png,image/jpeg"
+        accept={kind === "logo" ? LOGO_ACCEPT : "image/png,image/jpeg"}
         className="block w-full text-sm"
-        onChange={(e) => {
+        onChange={async (e) => {
           const input = e.currentTarget;
-          const file = input.files?.[0];
-          if (!file) return;
-          if (file.size > MAX_UPLOAD_BYTES) {
-            setTooBig(true);
-            input.value = "";
-            return;
+          const form = input.form;
+          const chosen = input.files?.[0];
+          if (!chosen) return;
+          setNote(null);
+          let file = chosen;
+          if (kind === "logo") {
+            // Any size, any of PNG, JPEG, WebP or SVG: made to fit here, in the browser, before it is sent.
+            const ready = await prepareLogo(chosen);
+            if (!ready.ok) {
+              setNote(ready.message);
+              input.value = "";
+              return;
+            }
+            file = ready.file;
+          } else {
+            file = await shrinkIfNeeded(chosen);
+            if (file.size > MAX_UPLOAD_BYTES) {
+              setNote("That photo is too big for us to use. Please choose a smaller one.");
+              input.value = "";
+              return;
+            }
           }
-          setTooBig(false);
-          input.form?.requestSubmit();
+          replaceInputFile(input, file);
+          form?.requestSubmit();
         }}
       />
+      {kind === "logo" ? <p className="text-xs text-muted-foreground">{LOGO_HELP}</p> : null}
       {pending ? <p className="text-xs text-muted-foreground">Uploading…</p> : null}
-      {tooBig ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">That file is over 1 MB. Please choose a smaller PNG or JPEG.</p> : null}
+      {note ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{note}</p> : null}
       <ErrorLine state={state} />
       {state.ok ? <p role="status" className="text-xs text-muted-foreground">Saved to your draft.</p> : null}
     </form>

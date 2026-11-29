@@ -38,6 +38,16 @@ export async function runRegenerateAction(packId: string, token: string): Promis
   }
 }
 
+export async function retryFailedPackAction(packId: string): Promise<RegenerateResult> {
+  try {
+    const result = await liveAdPackAdminRunner().retryFailed(packId);
+    refresh();
+    return result;
+  } catch {
+    return FAIL_REGEN;
+  }
+}
+
 export async function dryRunLinkMissingAction(ownerId?: string): Promise<LinkMissingAdminResult> {
   try {
     return await liveAdPackAdminRunner().dryLinkMissing(ownerId);
@@ -53,5 +63,15 @@ export async function runLinkMissingAction(ownerId?: string): Promise<LinkMissin
     return result;
   } catch {
     return FAIL_LINK;
+  }
+}
+
+export async function setHouseOwnersAction(text: string): Promise<{ ok: boolean; message: string; ids: string[] }> {
+  try {
+    const result = await liveAdPackAdminRunner().setHouseOwners(text);
+    refresh();
+    return result;
+  } catch {
+    return { ok: false, message: NOT_ALLOWED, ids: [] };
   }
 }

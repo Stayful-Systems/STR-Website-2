@@ -1255,6 +1255,38 @@ export const SEED: readonly SeedEntry[] = [
     ],
     answer: 'Each ad is for one kind of landlord: a tenant leaving, a move abroad, or the new renting rules. They are made from an example report in your brand for an example property in your main area, never a real landlord’s home: a phone video of your calculator and the report, a set of report pages, and a video with a magnifier over nearby listings. Every page says Example report and its money figures are blurred except one labelled example. Both videos have a voiceover. We check the ads before you see them. If the example report cannot be made, you get the simpler look.',
   },
+  // ── Batch 68 Phase 1 (drafts for Zac to approve; no figure typed) ──
+  {
+    slug: 'adpack_ld_checks_failed',
+    from: 'Batch 68 Phase 1, lead database ad route (when the ads fail the checks: up to two automatic retries with another look, then the ads are finished by hand and the customer is emailed; nothing goes live and nothing is charged; a failed set does not count as a round)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What happens if my ads fail the checks?',
+    variants: [
+      'Why does it say you are finishing my ads by hand?',
+      'My ads did not come out. What now?',
+      'Do I lose my round if the ads fail?',
+      'Will I be charged if my ads fail?',
+      'How long until my ads are ready?',
+    ],
+    answer: 'Every set of ads is checked before you see it. If a check fails, we quietly make the ads again with a different look, up to twice. If they still do not pass, we finish them by hand and email you when they are ready, usually the same day. Nothing goes live and nothing is charged, and a set that fails does not use up your round. There is nothing for you to fix.',
+  },
+  {
+    slug: 'adpack_logo_upload',
+    from: 'Batch 68 Phase 1, logos (any size within the upload limit; PNG, JPEG, WebP or SVG; it is fitted for you)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'How big can my logo be, and what type of file?',
+    variants: [
+      'Why was my logo refused for being too big?',
+      'Can I upload an SVG or WebP logo?',
+      'What size should my logo be?',
+      'Can my logo have a transparent background?',
+    ],
+    answer: 'Upload your logo. Any size is fine; we will fit it. It can be a PNG, JPEG, WebP or SVG file of any size we can take (the upload button says if a file is too big). We shrink it and tidy its edges for you, and keep a transparent background if it has one. You can change it later and make new ads.',
+  },
   // ── Batch 35: Facebook lead forms through Google Sheets, attribution, one-tap outcomes and Your ads (drafts for Zac to approve; every figure is an ad_sheet_* setting) ──
   {
     slug: 'adsheet_what',

@@ -97,6 +97,8 @@ export interface AdPackAdminDeps {
   readRegenSource: (packId: string) => Promise<RegenSource>;
   generate: (req: { ownerId: string; by: 'admin'; dry: boolean; input: GenerateInput }) => Promise<GenerateResult>;
   linkMissing: (opts: { ownerId?: string; sinceApproved?: boolean; dry?: boolean }) => Promise<LinkMissingResult>;
+  /** Batch 68: write the house account owner ids (billing_settings.ad_packs_house_owner_ids). */
+  writeHouseOwners?: (ids: string[]) => Promise<boolean>;
   /** One audit line: who did what to which pack. Never a lead, a text or an address. */
   audit?: (line: string) => void;
 }
@@ -219,6 +221,56 @@ export function adPackAdminRunner(deps: AdPackAdminDeps) {
     };
   }
 
+  /**
+   * Batch 68: retry a checks_failed or failed pack. Builds it again from the owner's current settings and runs the checks
+   * (the engine's by:'admin' path: never a round, never the operator's regeneration count). No dry run is needed: nothing
+   * the operator can see is replaced, because a failed pack has no preview. Admin only.
+   */
+  async function retryFailed(packId: unknown): Promise<RegenerateResult> {
+    const adminEmail = await gate();
+    if (!adminEmail) return NO_REGEN(NOT_ALLOWED);
+    if (typeof packId !== 'string' || !UUID.test(packId)) return NO_REGEN('That is not a pack.');
+    const src = await deps.readRegenSource(packId);
+    if (!src.ok) return NO_REGEN(SOURCE_TEXT[src.code]);
+    const made = await deps.generate({ ownerId: src.ownerId, by: 'admin', dry: false, input: src.input });
+    if (!made.ok) {
+      audit(`${adminEmail} retried pack ${packId}: ${made.code}`);
+      return NO_REGEN(made.message || generateMessage(made.code));
+    }
+    if (made.dry) return NO_REGEN(NOT_ALLOWED);
+    audit(`${adminEmail} retried pack ${packId}: version ${made.version}, ${made.status}`);
+    const lines = made.checks.failures.map((f) => `${f.where}: ${f.detail}`);
+    return {
+      ok: made.status === 'preview',
+      message: made.status === 'preview' ? 'Retried. The pack is now “Ready to look at”. It did not count as a round.' : 'Retried, but the checks still fail. See the list below.',
+      lines,
+      canRun: false,
+      token: null,
+    };
+  }
+
+  /** Batch 68: the house account list from the admin's text (one owner id per line or comma). Any bad id refuses the whole list. */
+  async function setHouseOwners(text: unknown): Promise<{ ok: boolean; message: string; ids: string[] }> {
+    const adminEmail = await gate();
+    if (!adminEmail) return { ok: false, message: NOT_ALLOWED, ids: [] };
+    if (typeof text !== 'string' || text.length > 5000) return { ok: false, message: 'That is not a list of owner ids.', ids: [] };
+    const ids: string[] = [];
+    for (const raw of text.split(/[\s,;]+/)) {
+      const t = raw.trim();
+      if (t === '') continue;
+      if (!UUID.test(t)) return { ok: false, message: 'One of those is not an owner id. Nothing was saved.', ids: [] };
+      if (!ids.includes(t.toLowerCase())) ids.push(t.toLowerCase());
+    }
+    if (ids.length > 50) return { ok: false, message: 'That is too many. Nothing was saved.', ids: [] };
+    try {
+      if (!deps.writeHouseOwners || !(await deps.writeHouseOwners(ids))) return { ok: false, message: 'Could not save just now. Nothing was changed.', ids: [] };
+    } catch {
+      return { ok: false, message: 'Could not save just now. Nothing was changed.', ids: [] };
+    }
+    audit(`${adminEmail} set the house accounts list (${ids.length})`);
+    return { ok: true, message: ids.length === 0 ? 'Saved. There are no house accounts.' : `Saved. ${ids.length} house account${ids.length === 1 ? '' : 's'}.`, ids };
+  }
+
   // ── Link missing leads ──
 
   /** Empty means everyone; otherwise one owner's id. Anything else is refused. */
@@ -270,7 +322,7 @@ export function adPackAdminRunner(deps: AdPackAdminDeps) {
     };
   }
 
-  return { dryRegenerate, runRegenerate, dryLinkMissing, runLinkMissing };
+  return { dryRegenerate, runRegenerate, retryFailed, setHouseOwners, dryLinkMissing, runLinkMissing };
 }
 
 export type AdPackAdminRunner = ReturnType<typeof adPackAdminRunner>;

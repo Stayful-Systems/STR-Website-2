@@ -90,6 +90,11 @@ export type AdminPackRow = {
   unplaced: number;
   /** A regenerate needs a stored area, so a pack that never got one cannot be redone from here. */
   canRegenerate: boolean;
+  /** Batch 68: the full technical failure list of a checks_failed pack (admin only), and a failed pack's short error code. */
+  failureList: string[];
+  errorCode: string | null;
+  /** Batch 68: a checks_failed or failed pack can be retried from here (never a round). */
+  canRetry: boolean;
 };
 
 export type AdminTotals = { packs: number; taggedLeads: number; untagged: number; unplaced: number; costPence: number };
@@ -181,6 +186,9 @@ export function buildAdminView(input: {
       untagged: untaggedBy.get(p.ownerId) ?? 0,
       unplaced: unplacedBy.get(p.ownerId) ?? 0,
       canRegenerate: p.areaKey !== null && p.areaKey !== '',
+      failureList: p.status === 'checks_failed' ? (p.checks?.failures ?? []).map((f) => `${f.where}: ${f.detail}`) : [],
+      errorCode: p.status === 'failed' && p.errorCode ? String(p.errorCode).slice(0, 60) : null,
+      canRetry: (p.status === 'checks_failed' || p.status === 'failed') && p.areaKey !== null && p.areaKey !== '',
     };
   });
 

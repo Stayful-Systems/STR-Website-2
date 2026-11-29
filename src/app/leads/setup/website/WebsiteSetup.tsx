@@ -3,6 +3,8 @@
 import { useActionState, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { replaceInputFile, prepareLogo, shrinkIfNeeded } from "@/lib/images/shrink-client";
+import { LOGO_ACCEPT, LOGO_HELP } from "@/lib/images/shrink-plan";
 import { BRAND_SWATCHES } from "@/lib/management/setup";
 import { checkSite, type CheckProblem } from "@/lib/websites/checks";
 import { dominantColour } from "@/lib/websites/colour";
@@ -44,7 +46,7 @@ const INITIAL: WebsiteState = {};
  * who is signed in.
  */
 
-// A server action's body is capped at 1 MB by default, so say so before the upload rather than after it fails.
+// A photo is fitted in the browser first (shrink-client.ts); what is still over this after that is refused here, before it is sent.
 const MAX_UPLOAD_BYTES = 900_000;
 
 export interface WebsiteSetupProps {
@@ -165,11 +167,11 @@ export function ColourPicker({ value, onPick }: { value: string; onPick: (hex: s
   );
 }
 
-/** An image upload (logo or photo): PNG or JPEG, sent as soon as it is chosen, through the owner's own action. */
+/** An image upload (logo or photo): a logo may be PNG, JPEG, WebP or SVG (made to fit first), a photo PNG or JPEG, sent as soon as it is chosen, through the owner's own action. */
 export function ImageUpload({ kind, label, current, onFile, upload = uploadImageAction }: { kind: "logo" | "photo"; label: string; current: string | null; onFile?: (file: File) => void; upload?: typeof uploadImageAction }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(upload, INITIAL);
-  const [tooBig, setTooBig] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     if (state.saved) router.refresh();
   }, [state.saved, router]);
@@ -187,26 +189,42 @@ export function ImageUpload({ kind, label, current, onFile, upload = uploadImage
         id={`image-${kind}`}
         name="image"
         type="file"
-        accept="image/png,image/jpeg"
+        accept={kind === "logo" ? LOGO_ACCEPT : "image/png,image/jpeg"}
         className="block w-full text-sm"
-        onChange={(e) => {
+        onChange={async (e) => {
           const input = e.currentTarget;
-          const file = input.files?.[0];
-          if (!file) return;
-          if (file.size > MAX_UPLOAD_BYTES) {
-            setTooBig(true);
-            input.value = "";
-            return;
+          const form = input.form;
+          const chosen = input.files?.[0];
+          if (!chosen) return;
+          setNote(null);
+          let file = chosen;
+          if (kind === "logo") {
+            // Any size, any of PNG, JPEG, WebP or SVG: made to fit here, in the browser, before it is sent.
+            const ready = await prepareLogo(chosen);
+            if (!ready.ok) {
+              setNote(ready.message);
+              input.value = "";
+              return;
+            }
+            file = ready.file;
+          } else {
+            file = await shrinkIfNeeded(chosen);
+            if (file.size > MAX_UPLOAD_BYTES) {
+              setNote("That photo is too big for us to use. Please choose a smaller one.");
+              input.value = "";
+              return;
+            }
           }
-          setTooBig(false);
+          replaceInputFile(input, file);
           onFile?.(file);
-          input.form?.requestSubmit();
+          form?.requestSubmit();
         }}
       />
+      {kind === "logo" ? <p className="text-xs text-muted-foreground">{LOGO_HELP}</p> : null}
       {pending ? <p className="text-xs text-muted-foreground">Uploading…</p> : null}
-      {tooBig ? (
+      {note ? (
         <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          That file is over 1 MB. Please choose a smaller PNG or JPEG.
+          {note}
         </p>
       ) : null}
       <ErrorLine state={state} />
@@ -243,7 +261,7 @@ function CompanyStep({ settings }: { settings: SiteSettings }) {
   return (
     <div className="grid gap-6 md:grid-cols-2">
       <div className="space-y-5">
-        <ImageUpload kind="logo" label="Logo (PNG or JPEG, under 1 MB)" current={settings.logoUrl} onFile={onLogoFile} />
+        <ImageUpload kind="logo" label="Logo" current={settings.logoUrl} onFile={onLogoFile} />
         <form action={action} className="space-y-5">
           <div>
             <label className={labelCls} htmlFor="companyName">
@@ -352,7 +370,7 @@ function AboutStep({ settings }: { settings: SiteSettings }) {
   useAdvance(state, stepPath(5));
   return (
     <div className="space-y-6">
-      <ImageUpload kind="photo" label="A photo of you or your team (PNG or JPEG, under 1 MB)" current={settings.photoUrl} />
+      <ImageUpload kind="photo" label="A photo of you or your team" current={settings.photoUrl} />
       <form action={action} className="space-y-5">
         <div>
           <label className={labelCls} htmlFor="aboutText">

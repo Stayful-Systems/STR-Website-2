@@ -45,6 +45,10 @@ const AD_RENDER_FILES = [
 ];
 
 const nextConfig: NextConfig = {
+  // Batch 68: a server action body defaults to 1 MB. Logos and photos are fitted in the browser (src/lib/images/shrink-client.ts) to under 900 KB; this leaves room for the form around them.
+  experimental: {
+    serverActions: { bodySizeLimit: "4mb" },
+  },
   outputFileTracingIncludes: {
     "/api/generate-pdf": PDF_ASSETS,
     "/r/[token]/pdf": PDF_ASSETS,

@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type GenerateInput, type GenerateOk, type GenerateResult } from './generate-core.ts';
 import { harness } from './test-store.ts';
+import { createAdPackEngine } from './generate-core.ts';
+import { countsAsRound } from './round-limit.ts';
 
 /**
  * Batch 55 (Part A), phase A7: the lead database route through the generator. The pack keeps its route, the links go to
@@ -272,4 +274,56 @@ test('coverage: nationwide ads say the UK, and the Academy pack writes no covera
   const ap = await academy.store.getPack(OWNER_A);
   assert.equal(ap?.coverage, null);
   assert.ok(!academy.store.writes.some((w) => w.includes('coverage')));
+});
+
+// ── Batch 68 Phase 1: retries, the failure alert, house accounts ──
+const BAD_COMPANY = 'Stay' + 'ful Lettings';
+
+test('batch 68: a lead database pack that keeps failing its checks is retried twice, ends checks_failed, alerts once and counts no round', async () => {
+  const h = harness();
+  const alerts: string[] = [];
+  h.deps.onChecksFailed = async (info) => {
+    alerts.push(info.packId);
+  };
+  h.engine = createAdPackEngine(h.deps);
+  const before = h.renderer.calls.length;
+  const r = ok(await h.engine.generatePack({ ownerId: OWNER_A, by: 'operator', input: leadDb({ brand: { ...input().brand, company: BAD_COMPANY } }) }));
+  assert.equal(r.status, 'checks_failed');
+  assert.equal(r.checks.ok, false);
+  // The first build and two retries: three renders of every angle with images.
+  const perBuild = h.renderer.calls.length - before;
+  assert.ok(perBuild % 3 === 0 && perBuild >= 3);
+  assert.deepEqual(alerts, [r.packId]);
+  const run = h.store.runs.at(-1)!;
+  assert.equal(run.result?.outcome, 'checks_failed');
+  assert.equal(countsAsRound({ by: run.by, createdAt: run.createdAt, result: run.result }), false);
+  // The customer's next try is still a free round.
+  const again = await h.engine.generatePack({ ownerId: OWNER_A, by: 'operator', input: leadDb() });
+  assert.ok(again.ok && !again.dry, 'no round was used up by the failed run');
+});
+
+test('batch 68: an Academy pack that fails its checks is not retried and sends no alert', async () => {
+  const h = harness();
+  let alerts = 0;
+  h.deps.onChecksFailed = async () => {
+    alerts++;
+  };
+  h.engine = createAdPackEngine(h.deps);
+  const r = ok(await h.engine.generatePack({ ownerId: OWNER_A, by: 'operator', input: input({ brand: { ...input().brand, company: BAD_COMPANY } }) }));
+  assert.equal(r.status, 'checks_failed');
+  assert.equal(alerts, 0);
+});
+
+test('batch 68: a house account passes with the source word in the company name (a warning only), and nothing is alerted', async () => {
+  const h = harness();
+  h.store.settings = { ...h.store.settings, houseOwnerIds: [OWNER_A] };
+  let alerts = 0;
+  h.deps.onChecksFailed = async () => {
+    alerts++;
+  };
+  h.engine = createAdPackEngine(h.deps);
+  const r = ok(await h.engine.generatePack({ ownerId: OWNER_A, by: 'operator', input: leadDb({ brand: { ...input().brand, company: BAD_COMPANY } }) }));
+  assert.equal(r.status, 'preview', JSON.stringify(r.checks.failures));
+  assert.ok(r.checks.warnings.length > 0);
+  assert.equal(alerts, 0);
 });

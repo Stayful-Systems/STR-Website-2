@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { AD_PACK_KEYS, DEFAULT_AD_PACK_SETTINGS, fitsCap, parseAdPackSettings } from './settings.ts';
 
 test('no rows: the defaults the schema seeds', () => {
-  assert.deepEqual(parseAdPackSettings([]), { freeRegens: 1, voiceChanges: 1, maxRawPence: 500, monthlyCapPence: 5000, minAreaSamples: 5, renderMaxSeconds: 300, sandboxVcpus: 2, renderMaxAttempts: 3, ldRoundDays: 30, ldMonthlyCapPence: 25000 });
+  assert.deepEqual(parseAdPackSettings([]), { freeRegens: 1, voiceChanges: 1, maxRawPence: 500, monthlyCapPence: 5000, minAreaSamples: 5, renderMaxSeconds: 300, sandboxVcpus: 2, renderMaxAttempts: 3, ldRoundDays: 30, ldMonthlyCapPence: 25000, houseOwnerIds: [] });
   assert.deepEqual(parseAdPackSettings(null), DEFAULT_AD_PACK_SETTINGS);
   assert.deepEqual(parseAdPackSettings(undefined), DEFAULT_AD_PACK_SETTINGS);
 });
@@ -24,7 +24,7 @@ test('jsonb numbers and numeric strings are read; the other keys are ignored', (
     { key: 'ad_packs_enabled', value: true },
     { key: 'something_else', value: 99 },
   ]);
-  assert.deepEqual(s, { freeRegens: 2, voiceChanges: 3, maxRawPence: 250, monthlyCapPence: 12000, minAreaSamples: 8, renderMaxSeconds: 240, sandboxVcpus: 4, renderMaxAttempts: 5, ldRoundDays: 14, ldMonthlyCapPence: 40000 });
+  assert.deepEqual(s, { freeRegens: 2, voiceChanges: 3, maxRawPence: 250, monthlyCapPence: 12000, minAreaSamples: 8, renderMaxSeconds: 240, sandboxVcpus: 4, renderMaxAttempts: 5, ldRoundDays: 14, ldMonthlyCapPence: 40000, houseOwnerIds: [] });
 });
 
 test('zero is allowed where it means "none" (no free regenerations, cap 0)', () => {
@@ -103,4 +103,14 @@ test('every ad pack setting the schema seeds is parsed, and the seeded values ar
   }
   assert.equal(rows.find((r) => r.key === AD_PACK_KEYS.ldRoundDays)?.value, 30);
   assert.equal(rows.find((r) => r.key === AD_PACK_KEYS.ldMonthlyCapPence)?.value, 25000);
+});
+
+test('batch 68: the house owner list reads uuids only, from a jsonb array or its text, and is seeded empty', () => {
+  const a = '3f9a2c11-7b4e-4d2a-9c10-aa55bb66cc77';
+  assert.deepEqual(parseAdPackSettings([{ key: AD_PACK_KEYS.houseOwnerIds, value: [a, 'nope', 5, a.toUpperCase()] }]).houseOwnerIds, [a]);
+  assert.deepEqual(parseAdPackSettings([{ key: AD_PACK_KEYS.houseOwnerIds, value: JSON.stringify([a]) }]).houseOwnerIds, [a]);
+  assert.deepEqual(parseAdPackSettings([{ key: AD_PACK_KEYS.houseOwnerIds, value: 'garbage' }]).houseOwnerIds, []);
+  const sql = readFileSync(new URL('../../../supabase/schema.sql', import.meta.url), 'utf8');
+  assert.match(sql, /\('ad_packs_house_owner_ids', '\[\]'::jsonb\)/);
+  assert.match(sql, /add column if not exists failure_alerted_at timestamptz/);
 });

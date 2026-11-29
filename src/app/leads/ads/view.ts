@@ -197,11 +197,11 @@ export const BRAND_LOGO_ADD = 'Add your logo';
 export const BRAND_LOGO_CHANGE = 'Change your logo';
 export const BRAND_LOGO_ADDING = 'Adding your logo…';
 export const BRAND_LOGO_SAVED = 'Logo saved. Your new ads will use it.';
-/** The largest logo the brand card sends (a server action carries about 1 MB; the calculator's upload box uses the same). */
+/** The most the server accepts for a logo (a backstop: the browser fits every logo under this before sending, see shrink-client.ts). */
 export const BRAND_LOGO_MAX_BYTES = 900_000;
-export const BRAND_LOGO_HELP = 'Use a PNG or JPEG under 1 MB.';
-export const BRAND_LOGO_TOO_BIG = 'That logo is over 1 MB. Please choose a smaller PNG or JPEG.';
-export const BRAND_LOGO_FAILED = 'That logo could not be saved. Please try a PNG or JPEG under 1 MB.';
+export const BRAND_LOGO_HELP = "Upload your logo. Any size is fine; we'll fit it.";
+export const BRAND_LOGO_TOO_BIG = 'That logo file is too big for us to use. Please choose a smaller one.';
+export const BRAND_LOGO_FAILED = 'That logo could not be saved. Please try a PNG, JPEG, WebP or SVG file.';
 export const BRAND_SAVE_FAILED = 'We could not save your brand just now. Please try again.';
 
 /** Batch 55 (lead database route): the brand card's own field messages, never "get in touch" and never a link. */
@@ -403,7 +403,15 @@ export const LD_CHECK_PLAIN: Record<LdCheckId, string> = {
 export type ProblemView = { title: string; lines: string[]; contact: string };
 
 /** "We couldn't finish your ads": what went wrong in plain English (one line each), never a code. */
-export function problemView(checks: { failures: readonly { check: string }[] } | null | undefined): ProblemView {
+export function problemView(checks: { failures: readonly { check: string }[] } | null | undefined, route?: 'academy' | 'leaddb'): ProblemView {
+  // Batch 68: on the lead database route a failed pack is finished by hand (the admins are alerted once); the customer is told so, calmly.
+  if (route === 'leaddb') {
+    return {
+      title: "We're finishing your ads by hand.",
+      lines: ["We'll email you when they're ready, usually the same day."],
+      contact: 'Nothing has gone live and nothing has been charged.',
+    };
+  }
   const seen: string[] = [];
   for (const f of checks?.failures ?? []) if (!seen.includes(f.check)) seen.push(f.check);
   const plain: Record<string, string> = { ...CHECK_PLAIN, ...LD_CHECK_PLAIN };

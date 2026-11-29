@@ -62,3 +62,12 @@ test('freeSlug skips taken, reserved and too-short slugs', () => {
   const c = freeSlug(long, [long]);
   assert.ok(c && c.length <= 40 && c.endsWith('-2'));
 });
+
+test('batch 68: a new calculator slug never holds the source word', async () => {
+  const { makeCalculatorSlug } = await import('./slug.ts');
+  const word = 'stay' + 'ful';
+  assert.equal(makeCalculatorSlug(`${word} Lettings`), 'lettings');
+  assert.equal(makeCalculatorSlug(`Harbour & Pine`), 'harbour-and-pine');
+  assert.equal(makeCalculatorSlug(`${word}`), '');
+  assert.ok(!makeCalculatorSlug(`Best ${word} Homes`).includes(word));
+});
