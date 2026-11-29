@@ -1,5 +1,9 @@
 # Batch 68 plan (customer ad packs, fix and polish)
 
+**Status 29 Nov:** all phases built. PRs (merge in order): Stayful-Systems/STR-Website-2#193 (Phase 1), #194 (Phase 2),
+#195 (Phase 3); notes in Stayful-Systems/lead-database#432. Final review found three bugs (alert only ever once, own-address
+strip without a boundary, double-click voice change); all fixed and pushed to the right PRs.
+
 - Branch: claude/kind-mccarthy-09v4n6 (phase PRs branch from it: claude/batch68-p1-blockers, -p2-voices-preview, -p3-fresh-finish)
 - Worktree: /home/user/STR-Website-2 (cloud session clone)
 - Claim issue: Stayful-Systems/lead-database#388
