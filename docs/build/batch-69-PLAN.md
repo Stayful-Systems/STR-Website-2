@@ -114,7 +114,7 @@ Notes: `stampAdLead({leadId, funnel, body})` (funnel-server.ts) saves lead_sourc
 
 Notes: `funnelAdMode(funnel, rawCode)` looks the owner up by funnel id and fails open to full. Wording constants in contact-only.ts (TITLE, BODY, THANKS; drafts for Zac). The contact route stamps `ad_report_leads` only when the server-side mode is contact_only (so no address-less lead is ever held for the drain). Validators: `isUkPhone` (websites/checks.ts), `normalisePostcode` (market/goals.ts).
 
-### [ ] Phase 6 — Alerts + cron — depends on 3
+### [x] Phase 6 — Alerts + cron — depends on 3
 - `src/lib/notify/cap.ts`: add the message class `'billing'` with `BILLING_KINDS = ['ad_report_billing']`, and export `capExempt(kind)` true only for those. Test: no existing `SendKind` is exempt, and the exemption is reachable only from `src/lib/ad-reports/alerts.ts` (grep test).
 - `src/lib/ad-reports/alerts.ts`: four alerts, email + SMS (`profiles.mobile`, `numberStopped` respected), dedupe key `adrep:<owner>:<block_no>:<kind>:<channel>`. Each links to /account/billing and says "Pause your ads in Meta now, they are still spending your money." No landlord data in any alert.
 - `src/lib/email/ad-reports.ts`: templates.
@@ -132,7 +132,7 @@ Notes: `funnelAdMode(funnel, rawCode)` looks the owner up by funnel id and fails
 - Check: `npm test -- src/lib/ad-reports src/lib/notify` and `npm run typecheck`.
 
 
-Notes:
+Notes: cron core `runAdReportsCron({dry, now}, deps)` in `src/lib/ad-reports/cron.ts` (for the Phase 8 admin buttons); route `/api/internal/ad-reports`. Email wording lives in `alerts.ts alertEmailCopy` (testable); `src/lib/email/ad-reports.ts` renders it. `capExempt`/`BILLING_KINDS` in notify/cap.ts. Hooks use dynamic imports to avoid a cycle. `liveDrainDeps` in funnel-server.ts. Held leads with no address/archived/missing funnel become `unavailable`.
 
 ### [ ] Phase 7 — Member screen + activity kinds — depends on 3, 6
 - `src/app/leads/ads/reports/page.tsx` + `AdReportsPanel.tsx` + `actions.ts` (owner only, `ownerIdOrNull`; funnel owners only):

@@ -6,14 +6,16 @@ import { analysisComplete } from '../analysis/reuse';
 import type { AnalysisInput } from '../analysis/input';
 import type { AnalysisResult } from '../types';
 import { linkLeadToPackAd } from '../ad-packs/attribution-server';
-import type { Funnel } from '../funnels/index';
+import { getFunnel, type Funnel } from '../funnels/index';
 import { notifyOwnerOfLead } from '../funnels/new-lead-server';
 import { completeLead } from '../leads/store';
 import { isTrustworthyReport } from '../market/quality';
 import { parseSources } from '../websites/sources';
 import { consumeAdReport, failAdReport, startAdReport } from './consume-server';
-import { tagFunnelLead, type AdRunDeps, type TagDeps } from './funnel-branch.ts';
-import { liveAdReportStore } from './store.ts';
+import { queuedAnalysisInput } from '../leads/queue-input';
+import type { DrainDeps, DrainRunResult } from './drain.ts';
+import { runAdLead, tagFunnelLead, type AdRunDeps, type TagDeps } from './funnel-branch.ts';
+import { liveAdReportStore, type ReserveResult } from './store.ts';
 
 /**
  * Batch 69 (Phase 4): the real wiring of funnel-branch.ts for the analyse
@@ -92,6 +94,48 @@ export function liveAdRunDeps(o: {
     },
     async notifyOwner() {
       await notifyOwnerOfLead({ leadId: o.leadId, funnelId: o.funnel.id, ownerId: o.funnel.userId, funnelName: o.funnel.name });
+    },
+  };
+}
+
+/**
+ * The live dependencies of the held-report drain (drain.ts). A held lead is run
+ * as house spend by the same ad path the analyse route uses; a lead that cannot
+ * run at all (no address, archived, funnel gone) is set 'unavailable' so it never
+ * blocks the ones behind it.
+ */
+export function liveDrainDeps(): DrainDeps {
+  const store = liveAdReportStore();
+  return {
+    heldLeads: async (ownerId, limit) => (await store.heldLeads(ownerId, limit)).map((l) => ({ leadId: l.leadId })),
+    nowMs: () => Date.now(),
+    async runLead(leadId) {
+      const unrunnable = async (reason: string) => {
+        await store.setLeadState(leadId, 'unavailable', reason).catch(() => {});
+        return { reserve: 'not_ad' as ReserveResult, result: 'skipped' as const };
+      };
+      const { data } = await createAdminClient()
+        .from('leads')
+        .select('id, user_id, funnel_id, address, postcode, bedrooms, input, archived_at')
+        .eq('id', leadId)
+        .maybeSingle();
+      const lead = data as { id: string; user_id: string; funnel_id: string | null; address: string | null; postcode: string | null; bedrooms: number | null; input?: unknown; archived_at: string | null } | null;
+      if (!lead || !lead.funnel_id || !lead.address || !lead.postcode || lead.archived_at) return unrunnable('not_runnable');
+      const funnel = await getFunnel(lead.user_id, lead.funnel_id);
+      if (!funnel) return unrunnable('funnel_gone');
+      const runInput = queuedAnalysisInput(lead, { enhanced: funnel.reportDepth === 'enhanced' });
+      if (!runInput) return unrunnable('unparseable');
+
+      const deps = liveAdRunDeps({ leadId, funnel, runInput, queuedMessage: '' });
+      let reserve: ReserveResult = 'not_ad';
+      const start = deps.start;
+      deps.start = async () => (reserve = await start());
+      // A lead another run already holds ('already') is never run twice: the drain treats it as waiting.
+      deps.leadState = async () => 'held';
+      let last = '';
+      await runAdLead(deps, (e) => void (last = e.stage));
+      const result: DrainRunResult = last === 'complete' ? 'complete' : last === 'error' ? 'unavailable' : 'queued';
+      return { reserve, result };
     },
   };
 }
