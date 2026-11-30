@@ -77,18 +77,23 @@ const enc = new TextEncoder();
 const MAX_ZIP = 0xffffffff;
 
 /**
- * A minimal zip (method 0, stored: no compression, as pictures and videos are already compressed). One file is read at
- * a time and handed on at once, so the whole archive is never in memory. No zip64: a file or a total over 4 GB throws.
+ * A minimal zip (method 0, stored: no compression, as pictures and videos are already compressed) from entries handed
+ * over one at a time, so the whole archive is never in memory. The entry count is what was written (max 65535). No zip64: a file or a total over 4 GB throws.
  */
-export async function* zipChunks(sources: readonly ZipSource[], now: Date = new Date()): AsyncGenerator<Uint8Array> {
+export async function* zipEntries(
+  entries: AsyncIterable<{ name: string; bytes: Uint8Array }> | Iterable<{ name: string; bytes: Uint8Array }>,
+  now: Date = new Date(),
+): AsyncGenerator<Uint8Array> {
   const { time, date } = dosDateTime(now);
   const central: Uint8Array[] = [];
   let offset = 0;
-  for (const src of sources) {
+  let count = 0;
+  for await (const src of entries) {
     const name = enc.encode(safeZipName(src.name));
     if (name.length === 0) throw new Error('zip_bad_name');
-    const bytes = await src.read();
-    if (!bytes) throw new Error('zip_unreadable');
+    const bytes = src.bytes;
+    if (count >= 0xffff) throw new Error('zip_too_many');
+    count += 1;
     if (bytes.length > MAX_ZIP || offset + bytes.length > MAX_ZIP) throw new Error('zip_too_big');
     const crc = crc32(bytes);
     const local = new DataView(new ArrayBuffer(30));
@@ -130,11 +135,24 @@ export async function* zipChunks(sources: readonly ZipSource[], now: Date = new 
   }
   const end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, 0x06054b50, true);
-  end.setUint16(8, sources.length, true);
-  end.setUint16(10, sources.length, true);
+  end.setUint16(8, count, true);
+  end.setUint16(10, count, true);
   end.setUint32(12, size, true);
   end.setUint32(16, offset, true);
   yield new Uint8Array(end.buffer);
+}
+
+/** The same zip from sources read one at a time. An unreadable source throws (the zip never half-lies). */
+export async function* zipChunks(sources: readonly ZipSource[], now: Date = new Date()): AsyncGenerator<Uint8Array> {
+  async function* inner(): AsyncGenerator<{ name: string; bytes: Uint8Array }> {
+    for (const src of sources) {
+      if (enc.encode(safeZipName(src.name)).length === 0) throw new Error('zip_bad_name');
+      const bytes = await src.read();
+      if (!bytes) throw new Error('zip_unreadable');
+      yield { name: src.name, bytes };
+    }
+  }
+  yield* zipEntries(inner(), now);
 }
 
 /** The whole zip in memory (tests and small archives). */

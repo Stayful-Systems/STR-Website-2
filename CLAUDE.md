@@ -374,3 +374,20 @@ the bar race and ledger videos; the Academy route moves over). Code `src/lib/ad-
   samples `public/ad-samples/carousel-1..5.png` and `photo.png` (drawn by ad-render/v2 for the made-up company). Each story
   ad is headed by its angle's label with its card's "for who" line.
 - **Knowledge.** Draft `adpack_different_angles`, updated `adpack_ld_creative`, a "Three different angles" line in `service-facts.ts`.
+
+# Batch 70: the Reports tab and PDF downloads (Leads → Reports)
+
+Every funnel, website and ad report in one list, with a zip download. Plan: `docs/build/batch-70-PLAN.md`.
+
+- **Where.** `src/app/leads/reports`, `src/lib/reports-store`, one `LeadsNav` entry.
+- **List.** SQL functions `reports_page` / `reports_resolve` in the "-- Batch 70" block of `supabase/schema.sql`, `service_role` only. Owner is
+  `leadScopeOrPaused` `ownerId`; archived leads excluded; 50 a page; search and sort in SQL.
+- **Cost.** Read from `funnel_lead_charges`, `website_report_charges`, `website_reports.billing_mode` and `leaddb_ad_deliveries`, never recomputed;
+  "Older pricing" when a funnel lead has no charge row. Batch 69's block panel and "From your ad report block" are Phase 8, after 69 merges.
+- **Zip.** `/leads/reports/zip` (GET), cap `ZIP_CAP` = 100, `maxDuration` 300, deadline 240 s; failed or late PDFs are listed in
+  `not-included.txt`. `zipEntries` in `src/lib/ad-packs/download.ts`.
+- **PDF.** `/leads/reports/pdf/[id]` logs then redirects to the untouched `/leads/[id]/pdf`.
+- **Activity.** `reports_tab_opened` (once per UK day), `report_pdf_downloaded`, `reports_zip_downloaded`; `touchLeads` on download, never on listing.
+- **Never.** Nothing is charged or re-run; addresses never in URLs, logs or activity; `ACCESS_COLUMNS` unchanged; `leads.status` and
+  `leads.crm_pushed_at` are never written.
+- **Knowledge.** Draft `leads_reports_tab` in `seed.ts` and a Reports tab line in `service-facts.ts`.

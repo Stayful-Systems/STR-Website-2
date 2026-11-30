@@ -101,6 +101,11 @@ export const ACTIVITY_KINDS = {
   // Batch 35: opened "Your ads" (which ad brought the meetings and signings). Record only; extras: counts, never a lead.
   ad_ranking_viewed: recordOnly('Looked at which of their ads brought leads'),
 
+  // Batch 70: the Reports tab. Opening it and downloading from it count as using the app.
+  reports_tab_opened: inApp('Opened their Reports tab'),
+  report_pdf_downloaded: inApp('Downloaded a report PDF'),
+  reports_zip_downloaded: inApp('Downloaded reports as a zip'),
+
   // Money
   topup: inApp('Topped up'),
   auto_topup_settings: inApp('Changed auto top-up'),
