@@ -64,7 +64,7 @@ export async function decideVideoEmail(deps: Pick<NotifyDeps, 'packs'>, row: Ren
   if (!pack || pack.id !== row.packId || pack.version !== row.version) return skip;
   // Batch 55 step 5: ONE email, for the 5b video (notice or phone). The example report and the loupe video send none.
   const kind = kindOf(row);
-  if (kind === 'example_report' || kind === 'loupe') return skip;
+  if (kind === 'example_report' || kind === 'loupe' || kind === 'stills') return skip;
   if (row.state === 'done') {
     const ads = await deps.packs.listAds(pack.ownerId, pack.id);
     const slot = ads.find((a) => a.angle === '5b' && a.version === row.version)?.files.video ?? null;

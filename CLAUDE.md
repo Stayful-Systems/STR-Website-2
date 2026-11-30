@@ -310,3 +310,24 @@ and brief v1 are unchanged. Spec `docs/build/55c-customer-ad-creative.md` in lea
   "and more". `area_key`/`area_label` stay the example figure's area (first chosen, else the main area, else
   `busiestArea`). The look pool keys on `lookKey` (`'uk'`, else the first area's key); the guide's location line comes from
   `recipeItemsFor` (UK, or each town with a 25 mile radius; the Academy keeps `RECIPE_ITEMS`). Draft `adpack_ld_coverage`.
+
+# Ad engine v2, step 1: the still ads (both routes)
+
+One engine draws every pack's still ads (Academy and lead database), ported from Zac's ad kit as a parametric PIL layer:
+`ad-render/v2/` (`stills.py --brief`, `kit.py`, `layouts.py`, `palette.py`, `brief.py`; brief version 3). Render kind
+`stills` (schema block "Ad engine v2 (step 1)") runs in the render worker's sandbox (`stills-step.ts`), queued after the
+example report (lead database) or at generation (Academy). Code `src/lib/ad-packs/stills-*.ts`.
+
+- **What.** 17: photo ad 1 (rent from a tenant vs short-term let) and photo ad 2 (one big number over the breakdown), each
+  1:1, 4:5, 9:16; 3a: a five-card written carousel. Stored under `v<n>/stills/`; they REPLACE the 17 and 3a pictures only
+  when the stills gate (`stills-gate.ts`, on what was really drawn: sizes, company name, label, only the example's own £
+  amounts, claims, source brand, type minimums 70/42/34/32, 9:16 safe zone 270 to 1250) passes; otherwise the earlier cards
+  stay and the problems are `stills` warnings (never blocking). An existing pack keeps its cards.
+- **Figures** (`stills-figures.ts`): shown and labelled, never blurred, never a range. Lead database: the example report
+  (`example/result.json`); Academy: `VideoBrand.stillsFigure` pinned at generation (no long-let rent, so one card). Label
+  never names a town. No percentage is drawn; management only with the customer's own fee, else "after costs".
+- **Copy** sits behind ONE function, `stillsCopy` (`stills-copy.ts`): step 3 swaps its body for Claude-written copy. The
+  lead database names its coverage areas (offer card); the Academy names no town.
+- **Never** anything from the kit's assets, reviews, tagline or figures (`render-assets.test.ts` covers `ad-render/v2/`).
+  Fonts: Inter Display and Instrument Serif italic, SIL OFL, in `ad-render/fonts/`. Python tests: `test_v2_stills.py`.
+- **Knowledge.** Draft `adpack_pictures`, updated `adpack_what` and `adpack_ld_creative`, a "Picture ads" line in `service-facts.ts`.

@@ -5,6 +5,7 @@
  *
  * Pure: no network, no database, no server-only.
  */
+import type { StillsAreaParts } from './stills-figures.ts';
 import { isAngle } from './codes.ts';
 import { CONCEPT_ID_RE, isAdFormat } from './concepts.ts';
 import type { AdFileRef, AdFiles, AdTexts, LdTexts, NewAd, PackAdRow, PackPatch, PackRow, PackStatus, RunBy, RunResult, RunRow, VideoBrand } from './store-types.ts';
@@ -100,7 +101,19 @@ function parseVideoBrand(raw: unknown): VideoBrand | null {
     bedrooms,
     feeSentence: typeof o.feeSentence === 'string' && o.feeSentence !== '' ? o.feeSentence : null,
     figure: o.figure && typeof o.figure === 'object' && !Array.isArray(o.figure) ? (o.figure as Record<string, unknown>) : null,
+    // Ad engine v2: the area figure's parts for the stills (left out on rows written before it, so they read as before).
+    ...(parseStillsFigure(o.stillsFigure) ? { stillsFigure: parseStillsFigure(o.stillsFigure) as StillsAreaParts } : {}),
   };
+}
+
+function parseStillsFigure(raw: unknown): StillsAreaParts | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const bedrooms = n(o.bedrooms);
+  const sampleCount = n(o.sampleCount);
+  if (bedrooms === null || sampleCount === null) return null;
+  return { bedrooms: Math.trunc(bedrooms), sampleCount: Math.trunc(sampleCount), gross: n(o.gross), net: n(o.net), takeHome: n(o.takeHome) };
 }
 
 export function parseTexts(raw: unknown): AdTexts {

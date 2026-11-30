@@ -192,8 +192,10 @@ const RE_INPUT = { areaKey: 'NG7', photos: [] as string[], brand: { company: 'Br
 
 /** The second set's example report, then its two videos. */
 async function renderSecondSet(r: Rig): Promise<void> {
-  await runRenderQueue(r.deps);
-  await runRenderQueue(r.deps, { limit: 2 });
+  // Ad engine v2: the stills rows (the last set's, now superseded, and this set's) share the queue with the example report
+  // and the two videos, so the passes run until the videos have had their turn.
+  await runRenderQueue(r.deps, { limit: 5 });
+  await runRenderQueue(r.deps, { limit: 5 });
 }
 
 test('batch 68: the first set keeps its frame-one measures on its ads and passes the fresh check (nothing to compare)', async () => {

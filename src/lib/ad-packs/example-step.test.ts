@@ -127,8 +127,8 @@ test('the example run: "Example property, <area>" at the representative postcode
   assert.ok(done.example!.pages.every((p) => p.path.startsWith(`${OWNER}/${r.packId}/v1/example/page-`)));
   assert.equal(done.example!.source, 'run');
   assert.equal(done.example!.targets.length, 3);
-  // Then the two new videos are queued, and their slots say so.
-  assert.deepEqual(rows(r).map(kindOf).sort(), ['example_report', 'loupe', 'phone']);
+  // Then the two new videos are queued, and their slots say so; ad engine v2: and the still ads.
+  assert.deepEqual(rows(r).map(kindOf).sort(), ['example_report', 'loupe', 'phone', 'stills']);
   assert.equal(ads(r).find((a) => a.angle === '17')!.files.video?.status, 'queued');
   // The cost is on ad_pack_runs (the month's cap reads it), and it stays under the ceiling.
   const runRows = await r.h.store.listRuns(OWNER, r.packId);

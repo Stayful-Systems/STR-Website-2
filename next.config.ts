@@ -37,6 +37,8 @@ const AD_PACK_GUIDE_SHOTS = ["public/ad-packs/guide/*.png"];
  */
 const AD_RENDER_FILES = [
   "ad-render/*.py",
+  // Ad engine v2 (step 1): the still ads' renderer (render-store kind 'stills').
+  "ad-render/v2/*.py",
   "ad-render/*.txt",
   "ad-render/fonts/*",
   // Batch 55 step 5: the worker also draws the example report (the PDF's fonts) and the 3a carousel (the card fonts).

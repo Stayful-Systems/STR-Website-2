@@ -384,7 +384,7 @@ export interface Harness {
   now: Date;
 }
 
-export function harness(opts: { pricing?: Pricing; now?: Date; /** Batch 55 step 5: wire the example report queue. */ exampleReports?: boolean } = {}): Harness {
+export function harness(opts: { pricing?: Pricing; now?: Date; /** Batch 55 step 5: wire the example report queue. */ exampleReports?: boolean; /** Ad engine v2: wire the stills queue (the Academy queues at generation). */ stills?: boolean } = {}): Harness {
   const h = {} as Harness;
   h.now = opts.now ?? new Date('2026-11-20T10:00:00Z');
   h.store = new MemoryAdPackStore();
@@ -426,6 +426,7 @@ export function harness(opts: { pricing?: Pricing; now?: Date; /** Batch 55 step
     },
     log: (event, fields) => h.logs.push({ event, fields }),
     ...(opts.exampleReports ? { exampleReports: { enqueue: (i: { packId: string; version: number; voiceKey: VoiceKey }) => enqueueRender(h.renders, { ...i, kind: 'example_report' }) } } : {}),
+    ...(opts.stills ? { stills: { enqueue: (i: { packId: string; version: number; voiceKey: VoiceKey }) => enqueueRender(h.renders, { ...i, kind: 'stills' }) } } : {}),
   };
   h.finishVideo = async (ownerId, o = {}) => {
     const pack = await h.store.getPack(ownerId);

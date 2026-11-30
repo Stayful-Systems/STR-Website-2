@@ -178,7 +178,10 @@ export const CHECK_LABELS: Record<CheckId, string> = {
 };
 
 /** A check of either set: the batch 38 checks, or the lead database gate's (only on that route). */
-export type AnyCheckId = CheckId | LdCheckId;
+/** Ad engine v2: the still ads' own gate (stills-gate.ts), merged in by the stills render step. */
+export const STILLS_CHECK_ID = 'stills' as const;
+export const STILLS_CHECK_LABEL = 'The picture ads are drawn properly';
+export type AnyCheckId = CheckId | LdCheckId | typeof STILLS_CHECK_ID;
 export type CheckFailure = { check: AnyCheckId; rule: string; where: string; detail: string };
 export type CheckWarning = { check: AnyCheckId; where: string; detail: string };
 /** `ran` is on the `video` entry only, and only when the video check was really run on rendered files (38b): its absence means "not checked yet". */
@@ -281,12 +284,17 @@ export function videoChecks(videos: readonly CheckVideo[], opts: { prefix?: 'not
   return { failures, warnings: [] };
 }
 
-function resultsOf(failures: readonly CheckFailure[], warnings: readonly CheckWarning[], videoRan = false, ld = false): CheckResult[] {
+function resultsOf(failures: readonly CheckFailure[], warnings: readonly CheckWarning[], videoRan = false, ld = false, stills = false): CheckResult[] {
   const base: CheckResult[] = CHECK_IDS.map((check) => {
     const fs = failures.filter((f) => f.check === check).length;
     return { check, label: CHECK_LABELS[check], ok: fs === 0, failures: fs, warnings: warnings.filter((w) => w.check === check).length, ...(check === 'video' && videoRan ? { ran: true as const } : {}) };
   });
-  if (!ld) return base;
+  // Ad engine v2: the stills row, last, once the stills step has run (its problems are warnings: refused stills are not
+  // attached, so they never block the pack; the earlier cards stay).
+  const stillsRow: CheckResult[] = stills
+    ? [{ check: STILLS_CHECK_ID, label: STILLS_CHECK_LABEL, ok: warnings.every((w) => w.check !== STILLS_CHECK_ID), failures: 0, warnings: warnings.filter((w) => w.check === STILLS_CHECK_ID).length, ran: true as const }]
+    : [];
+  if (!ld) return [...base, ...stillsRow];
   // Batch 55 step 5: the lead database gate's rows, after the batch 38 ones (only on that route).
   return [
     ...base,
@@ -294,7 +302,22 @@ function resultsOf(failures: readonly CheckFailure[], warnings: readonly CheckWa
       const fs = failures.filter((f) => f.check === check).length;
       return { check, label: LD_CHECK_LABELS[check], ok: fs === 0, failures: fs, warnings: warnings.filter((w) => w.check === check).length };
     }),
+    ...stillsRow,
   ];
+}
+
+const hasStillsRow = (prev: ChecksOutput | null | undefined): boolean => (prev?.results ?? []).some((r) => r.check === STILLS_CHECK_ID);
+
+/**
+ * Ad engine v2: the stills gate's result merged into the pack's stored checks. Earlier `stills` warnings are dropped and
+ * the new problems added AS WARNINGS (a refused set of stills is simply not attached), and the stills row is added.
+ * Failures, `ok` and every other row are kept as they were.
+ */
+export function mergeStillsChecks(prev: ChecksOutput | null | undefined, problems: readonly { where: string; detail: string }[]): ChecksOutput {
+  const failures = [...(prev?.failures ?? [])];
+  const warnings = [...(prev?.warnings ?? []).filter((w) => w.check !== STILLS_CHECK_ID), ...problems.map((p) => ({ check: STILLS_CHECK_ID, where: p.where, detail: p.detail }))];
+  const videoRan = (prev?.results ?? []).some((r) => r.check === 'video' && r.ran === true);
+  return { ok: failures.length === 0, failures, warnings, results: resultsOf(failures, warnings, videoRan, hasLdRows(prev), true) };
 }
 
 const hasLdRows = (prev: ChecksOutput | null | undefined): boolean => (prev?.results ?? []).some((r) => (LD_CHECK_IDS as readonly string[]).includes(r.check));
@@ -313,7 +336,7 @@ export function mergeLdPictureChecks(
   const failures = [...(prev?.failures ?? []).filter((f) => f.check !== 'ld_picture' && f.check !== 'ld_fresh_vs_last'), ...p];
   const warnings = [...(prev?.warnings ?? [])];
   const videoRan = (prev?.results ?? []).some((r) => r.check === 'video' && r.ran === true);
-  return { ok: failures.length === 0, failures, warnings, results: resultsOf(failures, warnings, videoRan, true) };
+  return { ok: failures.length === 0, failures, warnings, results: resultsOf(failures, warnings, videoRan, true, hasStillsRow(prev)) };
 }
 
 /**
@@ -326,7 +349,7 @@ export function mergeVideoChecks(prev: ChecksOutput | null | undefined, videos: 
   const mine = (f: CheckFailure) => f.check === 'video' && (opts === undefined || f.where.startsWith(`ad ${opts.angle} `));
   const failures = [...(prev?.failures ?? []).filter((f) => !mine(f)), ...v.failures];
   const warnings = [...(prev?.warnings ?? []).filter((w) => w.check !== 'video'), ...v.warnings];
-  return { ok: failures.length === 0, failures, warnings, results: resultsOf(failures, warnings, true, hasLdRows(prev)) };
+  return { ok: failures.length === 0, failures, warnings, results: resultsOf(failures, warnings, true, hasLdRows(prev), hasStillsRow(prev)) };
 }
 
 // ── The checks ──

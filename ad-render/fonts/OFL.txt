@@ -1,8 +1,11 @@
-Fonts in this folder (Anton-Regular.ttf, Archivo-Medium.ttf, Archivo-SemiBold.ttf) are licensed under the
+Fonts in this folder (Anton-Regular.ttf, Archivo-Medium.ttf, Archivo-SemiBold.ttf, InterDisplay-Medium.ttf,
+InterDisplay-SemiBold.ttf, InterDisplay-Bold.ttf, InstrumentSerif-Italic.ttf) are licensed under the
 SIL Open Font License, Version 1.1, reproduced below. They are used unmodified.
 
 Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
 Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
 
 SIL OPEN FONT LICENSE
 

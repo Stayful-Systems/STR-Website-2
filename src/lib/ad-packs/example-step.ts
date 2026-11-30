@@ -14,7 +14,8 @@
  *   e  the sandbox: poppler-utils, then ad-render/example_pages.py: pdftoppm -r 144, every £ word blurred from its exact
  *      box (pdftotext -bbox-layout), "Example report" stamped on every page, the loupe's stops from the headings
  *   f  the pages go to the private bucket under the version (example/page-N.png); the row is done with ExampleReady
- *   g  then: the phone (5b) and loupe (17) renders are queued, and the 3a carousel is drawn (deps.example.renderCarousel)
+ *   g  then: the phone (5b) and loupe (17) renders are queued, and the 3a carousel is drawn (deps.example.renderCarousel);
+ *      ad engine v2: the still ads are queued last (kind 'stills'), drawn from this report's figures and put on 17 and 3a
  *
  * FAILURE never blocks the pack (55c section 8). After the last try (or at once for a code no retry can fix) the
  * fallback look is made: the notice video is queued for 5b (notice.py, with the lead database script), 3a and 17 keep
@@ -263,6 +264,7 @@ async function afterExample(deps: RenderDeps, row: RenderRow, pack: PackRow, rea
       log('example_enqueue_failed', { packId: pack.id, code: kind });
     }
   }
+  await queueStills(deps, pack.id, row.version, row.voiceKey);
   const ex = deps.example;
   const ad3a = ads.find((a) => a.angle === '3a');
   if (!ex?.renderCarousel || !ad3a || !ad3a.texts.ld) return;
@@ -296,6 +298,15 @@ async function afterExample(deps: RenderDeps, row: RenderRow, pack: PackRow, rea
   }
 }
 
+/** Ad engine v2 (step 1): queue the version's still ads (kind 'stills'). Never throws. */
+async function queueStills(deps: RenderDeps, packId: string, version: number, voiceKey: string): Promise<void> {
+  try {
+    await deps.renders.enqueue(packId, version, voiceKey, 'stills');
+  } catch {
+    (deps.log ?? (() => {}))('stills_enqueue_failed', { packId, code: 'store_failed' });
+  }
+}
+
 /** The fallback look (55c section 8). Never throws. */
 export async function fallBackFromExample(deps: RenderDeps, pack: PackRow, version: number, voiceKey: string, code: string): Promise<void> {
   const log = deps.log ?? (() => {});
@@ -310,6 +321,8 @@ export async function fallBackFromExample(deps: RenderDeps, pack: PackRow, versi
     const ad = ads.find((a) => a.angle === angle);
     if (ad && conceptFor(angle).format !== FALLBACK_FORMAT[angle]) await setFormat(deps, pack, ad, FALLBACK_FORMAT[angle]);
   }
+  // Ad engine v2: the stills still come, from the pinned area figure (no example report to draw on).
+  await queueStills(deps, pack.id, version, voiceKey);
   if (!isVoiceKey(voiceKey)) return;
   try {
     const r = await deps.renders.enqueue(pack.id, version, voiceKey);

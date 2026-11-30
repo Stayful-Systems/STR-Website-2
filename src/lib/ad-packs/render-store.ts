@@ -34,15 +34,18 @@ export const RENDER_STATES = ['queued', 'running', 'done', 'failed'] as const;
  *   example_report  the example report a lead database pack is built from, and its masked page pictures
  *   phone           the lead database 5b video: the calculator on a phone, then the report (report_walk.py)
  *   loupe           the lead database 17 video: a report page under a moving magnifier (loupe.py)
+ *   stills          ad engine v2 (step 1): the still ads (two photo ads in three sizes on 17, the five-card carousel on 3a),
+ *                   drawn by ad-render/v2/stills.py from the example report's figures (lead database) or the area figure
+ *                   (Academy). Queued after the example report (lead database) or at generation (Academy); see stills-step.ts
  * A row without a kind is a notice row: RenderRow.kind is left out for it, so every batch 38 row reads as before.
  */
-export const RENDER_KINDS = ['notice', 'example_report', 'phone', 'loupe'] as const;
+export const RENDER_KINDS = ['notice', 'example_report', 'phone', 'loupe', 'stills'] as const;
 export type RenderKind = (typeof RENDER_KINDS)[number];
 export const isRenderKind = (v: unknown): v is RenderKind => typeof v === 'string' && (RENDER_KINDS as readonly string[]).includes(v);
 /** The kind of a row (absent is 'notice'). */
 export const kindOf = (r: { kind?: RenderKind | null }): RenderKind => r.kind ?? 'notice';
 /** The video kinds and the ad whose `files.video` slot they fill. */
-export const VIDEO_KIND_ANGLE: Record<Exclude<RenderKind, 'example_report'>, '5b' | '17'> = { notice: '5b', phone: '5b', loupe: '17' };
+export const VIDEO_KIND_ANGLE: Record<Exclude<RenderKind, 'example_report' | 'stills'>, '5b' | '17'> = { notice: '5b', phone: '5b', loupe: '17' };
 export type RenderState = (typeof RENDER_STATES)[number];
 
 /**
@@ -93,6 +96,8 @@ export type RenderRow = {
   files: AdVideoReady | null;
   /** Batch 55 step 5: an example_report row's pages, once done (left out on every other row). */
   example?: ExampleReady;
+  /** Ad engine v2: a stills row's pictures, once done (left out on every other row). */
+  stills?: StillsReady;
   createdAt: string;
   updatedAt: string;
   /**
@@ -134,6 +139,8 @@ export const RENDER_CODES = [
   'example_no_figures',
   'pages_failed',
   'no_example',
+  // Ad engine v2 (stills): no figures to draw (the pack keeps its earlier cards).
+  'no_figures',
 ] as const;
 export type RenderCode = (typeof RENDER_CODES)[number];
 
@@ -145,7 +152,27 @@ export type RenderFinish = {
   sandboxId: string | null;
   finishedAt: string | null;
 };
-export type RenderDone = { costPence: number; sandboxId: string | null; files: AdVideoReady | ExampleReady; finishedAt: string };
+export type RenderDone = { costPence: number; sandboxId: string | null; files: AdVideoReady | ExampleReady | StillsReady; finishedAt: string };
+
+/**
+ * Ad engine v2: what a finished stills row holds (ad_pack_renders.files). `attached` is false when the stills gate found a
+ * problem: the pictures were not put on the ads (the earlier cards stay) and `problems` says how many rules failed.
+ * Never a text or a figure.
+ */
+export type StillsReady = { status: 'stills'; images: AdFileRef[]; attached: boolean; problems: number; source: 'example' | 'area' };
+
+export function parseStillsReady(raw: unknown): StillsReady | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  if (o.status !== 'stills' || !Array.isArray(o.images)) return null;
+  return {
+    status: 'stills',
+    images: o.images.map(fileRef).filter((f): f is AdFileRef => f !== null),
+    attached: o.attached === true,
+    problems: int(o.problems),
+    source: o.source === 'area' ? 'area' : 'example',
+  };
+}
 
 /**
  * Batch 55 step 5: what a finished example_report row holds (ad_pack_renders.files): the masked pages in the bucket,
@@ -341,6 +368,7 @@ export function toRenderRow(r: Record<string, unknown>): RenderRow {
     errorCode: typeof r.error_code === 'string' && r.error_code !== '' ? r.error_code : null,
     files: video && video.status === 'ready' ? video : null,
     ...(r.kind === 'example_report' && parseExampleReady(r.files) ? { example: parseExampleReady(r.files) as ExampleReady } : {}),
+    ...(r.kind === 'stills' && parseStillsReady(r.files) ? { stills: parseStillsReady(r.files) as StillsReady } : {}),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
     notifiedAt: typeof r.notified_at === 'string' ? r.notified_at : null,

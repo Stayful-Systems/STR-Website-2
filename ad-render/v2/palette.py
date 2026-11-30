@@ -1,0 +1,105 @@
+"""v2 stills: the palette, derived from ONE brand colour.
+
+Follows the approved "paper" look of the ad kit (warm white page, near-black type, one brand colour for the
+dark card, the button, the top rule and the serif-italic accent), with every colour worked out from the
+customer's own colour instead of a fixed green:
+
+    paper    warm white page                   ink / ink2   near-black and grey type
+    brand    the customer's colour (the top rule and the chips)
+    deep     the brand colour, darkened only as far as white type needs 4.5:1 on it (dark card, button)
+    accent   the brand colour, darkened only as far as it needs 3:1 on the paper (the italic accent word)
+    light    a pale tint that reads at 4.5:1 on deep (the big number on the dark card)
+    tint     a very pale tint (highlighted report rows)
+
+Text on a colour is white or near-black, whichever has the higher WCAG contrast: the same rule as
+src/lib/ad-packs/checks.ts pickTextColour (TEXT_ON_DARK #ffffff, TEXT_ON_LIGHT #111111).
+"""
+import colorsys
+import re
+
+HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+TEXT_ON_DARK = (255, 255, 255)
+TEXT_ON_LIGHT = (17, 17, 17)
+
+PAPER = (251, 249, 244)
+INK = (24, 30, 26)
+INK2 = (88, 94, 88)
+RULE = (226, 222, 212)
+
+
+def parse_hex(value):
+    if not isinstance(value, str) or not HEX6.match(value.strip()):
+        return None
+    h = value.strip()[1:]
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def mix(rgb, target, amount):
+    return tuple(int(round(c + (t - c) * amount)) for c, t in zip(rgb, target))
+
+
+def _channel(v):
+    s = v / 255.0
+    return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
+
+
+def luminance(rgb):
+    r, g, b = rgb[:3]
+    return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
+
+
+def contrast(a, b):
+    la, lb = luminance(a), luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def pick_text(rgb):
+    """White or near-black, whichever reads better on rgb (checks.ts pickTextColour)."""
+    return TEXT_ON_DARK if contrast(rgb, TEXT_ON_DARK) >= contrast(rgb, TEXT_ON_LIGHT) else TEXT_ON_LIGHT
+
+
+def _towards(rgb, target, against, need, step=0.06):
+    """Move rgb towards target in small steps until it has `need` contrast against `against`."""
+    out = tuple(rgb)
+    k = 0.0
+    while contrast(out, against) < need and k < 1.0:
+        k = min(1.0, k + step)
+        out = mix(rgb, target, k)
+    return out
+
+
+def _bright(rgb):
+    """A light, still-coloured tint of the brand (the kit's bright number on the dark card), not a grey."""
+    h, l, s = colorsys.rgb_to_hls(*(c / 255 for c in rgb))
+    r, g, b = colorsys.hls_to_rgb(h, 0.8, max(s, 0.55) if s > 0.05 else s)
+    return (int(r * 255), int(g * 255), int(b * 255))
+
+
+def palette(hex_colour):
+    brand = parse_hex(hex_colour)
+    if brand is None:
+        raise ValueError("colour")
+    deep = _towards(brand, BLACK, WHITE, 4.5)
+    accent = _towards(brand, BLACK, PAPER, 3.0)
+    light = _towards(_bright(brand), WHITE, deep, 4.5)
+    on_deep2 = _towards(mix(WHITE, brand, 0.22), WHITE, deep, 4.5)
+    tint = mix(brand, WHITE, 0.84)
+    tint2 = mix(brand, WHITE, 0.93)
+    return {
+        "paper": PAPER,
+        "ink": INK,
+        "ink2": INK2,
+        "rule": RULE,
+        "brand": brand,
+        "deep": deep,
+        "accent": accent,
+        "light": light,
+        "on_deep": WHITE,
+        "on_deep2": on_deep2,
+        "tint": tint,
+        "tint2": tint2,
+        "white": WHITE,
+    }
