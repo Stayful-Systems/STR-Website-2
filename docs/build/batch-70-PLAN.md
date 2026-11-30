@@ -116,7 +116,7 @@ Files: new `src/app/leads/reports/zip/route.ts`, new `src/app/leads/reports/pdf/
   `npm run typecheck` must also pass.
 - Notes: logActivity takes `extras` (not `meta`). The PDF button links to /leads/reports/pdf/<id>, which redirects (303) to /leads/<id>/pdf. zip.ts has `entriesStream`, which awaits touchLeads and the activity log before it closes the stream.
 
-## [ ] Phase 5 — The screen (depends on 2, 4)
+## [x] Phase 5 — The screen (depends on 2, 4)
 Files: new `src/app/leads/reports/page.tsx` (server), new `src/app/leads/reports/ReportsList.tsx` (client), `src/app/leads/LeadsNav.tsx` (one entry: `{ href: "/leads/reports", label: "Reports", memberCan: true }`), new `src/app/leads/reports/plain-language.test.ts`.
 - `page.tsx`:
   - Reads the user and calls `leadScopeOrPaused`. The layout already handles paused members, and the page returns null as a second guard.

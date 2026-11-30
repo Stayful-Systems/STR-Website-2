@@ -17,6 +17,7 @@ import { usePathname } from "next/navigation";
 // — this only stops offering links that would be refused.
 const ITEMS = [
   { href: "/leads", label: "Leads", memberCan: true },
+  { href: "/leads/reports", label: "Reports", memberCan: true },
   { href: "/leads/funnels", label: "Funnels", memberCan: false },
   { href: "/leads/integrations", label: "Integrations", memberCan: false },
   { href: "/leads/api", label: "API & MCP", memberCan: false },
