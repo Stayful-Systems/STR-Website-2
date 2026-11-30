@@ -366,6 +366,8 @@ type HomePageProps = {
   initialExpensesExpanded?: boolean;
   funnel?: FunnelMode;
   prefill?: FunnelPrefill;
+  /** Batch 69: the landing link ad code, utm fields and fbclid, strings only, sent with the funnel submission. */
+  sources?: Record<string, string>;
   /**
    * A saved Full analysis of a feed deal (Batch 10, /reports/[id]): when its
    * figures were found, shown as "Analysed on" if that was before today, and
@@ -412,7 +414,7 @@ function BrandMark({
   return <span className={`font-semibold tracking-tight ${className ?? ""}`}>{label}</span>;
 }
 
-export default function HomePage({ initialResult, initialExpensesExpanded, funnel, prefill, savedAnalysis }: HomePageProps = {}) {
+export default function HomePage({ initialResult, initialExpensesExpanded, funnel, prefill, sources, savedAnalysis }: HomePageProps = {}) {
   const [address, setAddress] = useState("");
   const [postcode, setPostcode] = useState("");
   const [email, setEmail] = useState(prefill?.email ?? "");
@@ -736,7 +738,7 @@ export default function HomePage({ initialResult, initialExpensesExpanded, funne
           outdoorSpace,
           propertyType,
           enhanced: funnel ? funnel.reportDepth === "enhanced" : enhanced,
-          ...(funnel ? { name: leadName, phone: leadPhone, consent, turnstileToken } : {}),
+          ...(funnel ? { name: leadName, phone: leadPhone, consent, turnstileToken, ...(sources && Object.keys(sources).length > 0 ? { sources } : {}) } : {}),
           ...(purchasePrice !== "" && Number(purchasePrice) > 0 && { purchasePrice: Number(purchasePrice) }),
           ...(advertisedRent !== "" && Number(advertisedRent) > 0 && { advertisedRent: Number(advertisedRent) }),
           ...(listing && {

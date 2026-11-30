@@ -88,7 +88,7 @@ Notes: logic is in `consume.ts` (deps injected; testable), `consume-server.ts` i
 
 Notes:
 
-### [ ] Phase 4 — Funnel attribution + branch in the analyse route and queue drain — depends on 2
+### [x] Phase 4 — Funnel attribution + branch in the analyse route and queue drain — depends on 2
 - `src/app/f/[token]/page.tsx` + `src/app/estimate/page.tsx`: read `ad`, `utm_*`, `fbclid` from the landing URL and send `sources` with the analyse POST.
 - `src/app/api/f/[token]/analyse/route.ts`:
   - After `captureLead`, save `lead_sources` with `parseSources` (src/lib/websites/sources.ts:57) the way `api/s/[slug]/lead` does.
@@ -102,7 +102,7 @@ Notes:
 - Check: `npm test -- src/lib/ad-reports src/lib/funnels` and `npm run typecheck`.
 
 
-Notes:
+Notes: `stampAdLead({leadId, funnel, body})` (funnel-server.ts) saves lead_sources then stamps; `runAdLead` (funnel-branch.ts) is the ad path; owner email via `notifyOwnerOfLead`. A reused lead that already has a report is not stamped. `linkLeadToPackAd` skips non-website leads, so funnel leads get no ad_pack_lead_links row yet (the charge does not depend on it; ad-packs is out of scope).
 
 ### [ ] Phase 5 — Contact-only form — depends on 4
 - `src/lib/ad-reports/contact-only.ts` (`adRouteMode(funnel, code)` returns `full | contact_only`. It is contact-only when the code is valid and the state is `contact_only`, or when the state is `off` / `plan_ended` with no slots left past grace).

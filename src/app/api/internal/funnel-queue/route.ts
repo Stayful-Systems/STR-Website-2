@@ -75,17 +75,24 @@ export async function GET(request: Request) {
   const started = Date.now();
   const cutoff = new Date(started - MAX_AGE_DAYS * 86_400_000).toISOString();
 
-  const queuedLeads = (columns: string) =>
-    admin
+  // Batch 69: ad report leads (a member's own ads, paid by card blocks) are never run here; left out of the read so
+  // they cannot crowd the five a run takes. A read error leaves the in-loop check below as the guard.
+  const adIds = await admin.from('ad_report_leads').select('lead_id').gte('created_at', cutoff).limit(1000);
+  const skipIds = adIds.error ? [] : ((adIds.data ?? []) as { lead_id: string }[]).map((r) => r.lead_id);
+
+  const queuedLeads = (columns: string) => {
+    const q = admin
       .from('leads')
       .select(columns)
-      .eq('status', 'queued')
+      .eq('status', 'queued');
+    return (skipIds.length ? q.not('id', 'in', `(${skipIds.join(',')})`) : q)
       // An archived lead is one the customer chose to drop: running its report
       // now would charge them for it.
       .is('archived_at', null)
       .gte('created_at', cutoff)
       .order('created_at', { ascending: true })
       .limit(MAX_PER_RUN);
+  };
 
   // With the stored input when the column exists (Batch 21a); without it, as
   // before, on a database that is behind on the schema.
@@ -102,6 +109,12 @@ export async function GET(request: Request) {
   for (const lead of queued) {
     if (Date.now() - started > START_BUDGET_MS) {
       outcomes.push({ leadId: lead.id, outcome: 'out_of_time' });
+      continue;
+    }
+    // Batch 69: a lead from a member's own ad is run by the ad report drain (card blocks), never here.
+    const adRow = await admin.from('ad_report_leads').select('lead_id').eq('lead_id', lead.id).maybeSingle();
+    if (adRow.data) {
+      outcomes.push({ leadId: lead.id, outcome: 'ad_report_lead' });
       continue;
     }
     if (!lead.funnel_id || !lead.address || !lead.postcode) {

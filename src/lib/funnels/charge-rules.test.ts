@@ -45,3 +45,19 @@ test("the tier charge is not under the run's action id", () => {
   assert.doesNotMatch(meta, /\{ action_id:|^\s*action_id:/m);
   assert.match(meta, /run_action_id/);
 });
+
+test('Batch 69: chargeFunnelLead returns before the charge RPC for an ad report lead, and carries on when the read fails', () => {
+  const fn = charge.slice(charge.indexOf('export async function chargeFunnelLead'));
+  const guard = fn.indexOf('isAdReportLead(o.leadId)');
+  assert.ok(guard > 0 && guard < fn.indexOf("rpc('funnel_lead_charge'"), 'the ad lead check comes before the RPC');
+  assert.match(fn.slice(guard - 10, guard + 60), /return null/);
+  const helper = charge.slice(charge.indexOf('async function isAdReportLead'), charge.indexOf('export interface LeadCharge'));
+  assert.match(helper, /from\('ad_report_leads'\)/);
+  assert.match(helper, /return !error && Boolean\(data\)/, 'a read error is not an ad lead');
+  assert.match(helper, /catch \{\s*return false;/);
+});
+
+test('Batch 69: the drain leaves ad report leads alone', () => {
+  assert.match(drain, /from\('ad_report_leads'\)/);
+  assert.match(drain, /outcome: 'ad_report_lead'/);
+});

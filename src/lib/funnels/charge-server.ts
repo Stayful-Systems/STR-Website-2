@@ -53,6 +53,15 @@ export function analysisBilling(q: LeadQuote): { markupOverride?: number; fixedP
   return q.mode === 'tiers' ? { fixedPrice: true, reserveBasePence: q.holdBasePence } : { markupOverride: q.markupOverride };
 }
 
+async function isAdReportLead(leadId: string): Promise<boolean> {
+  try {
+    const { data, error } = await createAdminClient().from('ad_report_leads').select('lead_id').eq('lead_id', leadId).maybeSingle();
+    return !error && Boolean(data);
+  } catch {
+    return false;
+  }
+}
+
 export interface LeadCharge {
   n: number;
   basePence: number;
@@ -67,6 +76,9 @@ export interface LeadCharge {
  */
 export async function chargeFunnelLead(o: { funnel: Pick<Funnel, 'id' | 'userId' | 'name'>; leadId: string; quote: LeadQuote; actionId: string | null }): Promise<LeadCharge | null> {
   if (o.quote.mode !== 'tiers' || !hasServiceRole()) return null;
+  // Batch 69: a lead from a member's own ad is paid by their card blocks, never charged here (belt and braces:
+  // the route does not send one, and the SQL refuses a double charge). A read error carries on as before.
+  if (await isAdReportLead(o.leadId)) return null;
   try {
     const { data, error } = await createAdminClient().rpc('funnel_lead_charge', {
       p: {
