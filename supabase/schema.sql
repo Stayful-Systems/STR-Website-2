@@ -11023,8 +11023,12 @@ alter table public.ad_report_blocks add column if not exists attempt_started_at 
 alter table public.ad_report_blocks drop constraint if exists ad_report_blocks_status_check;
 alter table public.ad_report_blocks add constraint ad_report_blocks_status_check
   check (status in ('pending', 'paid', 'failed', 'disputed'));
-alter table public.ad_report_blocks drop constraint if exists ad_report_blocks_owner_block_key;
-alter table public.ad_report_blocks add constraint ad_report_blocks_owner_block_key unique (owner_id, block_no);
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'ad_report_blocks_owner_block_key' and conrelid = 'public.ad_report_blocks'::regclass) then
+    alter table public.ad_report_blocks add constraint ad_report_blocks_owner_block_key unique (owner_id, block_no);
+  end if;
+end $$;
 create unique index if not exists ad_report_blocks_one_unpaid_idx
   on public.ad_report_blocks (owner_id) where status in ('pending', 'failed');
 alter table public.ad_report_blocks enable row level security;  -- no policies: service role only
