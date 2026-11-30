@@ -155,7 +155,7 @@ Files: `src/app/leads/reports/BlockPanel.tsx` (new), `page.tsx`, `labels.ts`, `s
 - Check: `npm test`, `npm run typecheck` and `npm run build` pass, and a `grep` for any literal "7 of 10" or "£35" in `src/app/leads/reports` finds nothing.
 - Notes:
 
-## [ ] Final — Review and merge prep
+## [x] Final — Review and merge prep
 - [ ] A fresh subagent reviews the full branch diff against this plan and replies in 150 words or fewer. Fix any real gaps.
 - [ ] Merge origin/main, resolve CLAUDE.md conflicts by keeping both sections, and grep for conflict markers. Rerun `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` (failures only). Push and open a **draft** PR. Stop: the merge is yours.
 
