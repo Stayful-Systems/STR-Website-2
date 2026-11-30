@@ -134,7 +134,7 @@ Notes: `funnelAdMode(funnel, rawCode)` looks the owner up by funnel id and fails
 
 Notes: cron core `runAdReportsCron({dry, now}, deps)` in `src/lib/ad-reports/cron.ts` (for the Phase 8 admin buttons); route `/api/internal/ad-reports`. Email wording lives in `alerts.ts alertEmailCopy` (testable); `src/lib/email/ad-reports.ts` renders it. `capExempt`/`BILLING_KINDS` in notify/cap.ts. Hooks use dynamic imports to avoid a cycle. `liveDrainDeps` in funnel-server.ts. Held leads with no address/archived/missing funnel become `unavailable`.
 
-### [ ] Phase 7 — Member screen + activity kinds — depends on 3, 6
+### [x] Phase 7 — Member screen + activity kinds — depends on 3, 6
 - `src/app/leads/ads/reports/page.tsx` + `AdReportsPanel.tsx` + `actions.ts` (owner only, `ownerIdOrNull`; funnel owners only):
   - card on file (add/update → `startCardSetup`)
   - switch on (charges the first block; no card → card setup first, then the charge on return) / off
@@ -147,7 +147,7 @@ Notes: cron core `runAdReportsCron({dry, now}, deps)` in `src/lib/ad-reports/cro
 - Check: `npm test` (whole suite), `npm run lint`, `npm run typecheck`.
 
 
-Notes:
+Notes: screen logic in `src/lib/ad-reports/screen.ts` (tested). The /leads/ads link is in `LiveActions.tsx` (every ads state except "cannot use yet"). The billing page reads `ad_report_accounts` with the admin client to show the "Card for ad reports" link. Activity kinds were done in Phase 3.
 
 ### [ ] Phase 8 — Admin → Ad packs section + knowledge + docs — depends on 6
 - `src/app/admin/ad-packs/AdReports.tsx` + `ad-reports-actions.ts`:

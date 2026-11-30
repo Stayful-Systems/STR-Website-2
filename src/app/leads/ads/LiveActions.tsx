@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { AdsActionsProvider, type AdsActions } from "./ActionsContext";
 import { approvePackAction, areaPreviewAction, changeVoiceAction, downloadFileAction, generatePackAction, pollPackAction, recordCopyAction, retryVideoAction, uploadBrandLogoAction, uploadPhotoAction, videoUrlAction } from "./actions";
 
@@ -19,5 +20,10 @@ const LIVE: AdsActions = {
 };
 
 export function LiveActions({ children }: { children: React.ReactNode }) {
-  return <AdsActionsProvider actions={LIVE}>{children}</AdsActionsProvider>;
+  return (
+    <AdsActionsProvider actions={LIVE}>
+      <p className="mx-auto max-w-2xl px-4 pt-3 text-right text-sm"><Link href="/leads/ads/reports" className="text-primary hover:underline">Ad reports</Link></p>
+      {children}
+    </AdsActionsProvider>
+  );
 }
