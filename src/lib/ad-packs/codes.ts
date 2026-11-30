@@ -12,7 +12,23 @@
  */
 
 export const ANGLES = ['5b', '3a', '17'] as const;
+/**
+ * The pack's three PLACES (ad_pack_ads.angle): '5b' the video, '3a' the carousel, '17' the photo ad. Until 30 Nov 2026 the
+ * place was also the angle the ad told; since then each place tells its own angle from the catalogue (angle-cards.ts) and
+ * the code carries THAT angle (`codeAngle`), so a lead is still tied to what the ad said.
+ */
 export type Angle = (typeof ANGLES)[number];
+
+/**
+ * The angle a code carries: one of the three places (older packs: '5b', '3a', '17') or a catalogue angle
+ * (angle-cards.ts STORY_ANGLES: '1' to '17', '3a', '3b'). Lower case.
+ */
+export type CodeAngle = string;
+const CODE_ANGLE_RE = /^(?:5b|3a|3b|1[0-8]|[1-9])$/;
+
+export function isCodeAngle(v: unknown): v is CodeAngle {
+  return typeof v === 'string' && CODE_ANGLE_RE.test(v);
+}
 
 /** lead_sources.ad_code is varchar(40). */
 export const PACK_CODE_MAX = 40;
@@ -21,9 +37,9 @@ export const PACK_VERSION_MAX = 9999;
 
 const OPERATOR_CODE_LEN = 6;
 const OPERATOR_CODE_RE = /^[0-9A-F]{6}$/;
-const PACK_CODE_RE = /^SI-([0-9A-F]{6})-(5B|3A|17)-([1-9][0-9]{0,3})$/;
+const PACK_CODE_RE = /^SI-([0-9A-F]{6})-(5B|3A|3B|1[0-8]|[1-9])-([1-9][0-9]{0,3})$/;
 
-export type ParsedCode = { operatorCode: string; angle: Angle; n: number };
+export type ParsedCode = { operatorCode: string; angle: CodeAngle; n: number };
 
 export function isAngle(v: unknown): v is Angle {
   return typeof v === 'string' && (ANGLES as readonly string[]).includes(v);
@@ -49,11 +65,11 @@ export function operatorCode(ownerId: string, taken?: ReadonlySet<string>): stri
   throw new Error('operatorCode: every 6-character slice of this owner id is already taken');
 }
 
-/** SI-3F9A2C-5B-1. Throws on a bad operator code, angle or version. */
-export function packCode(operator: string, angle: Angle, n: number): string {
+/** SI-3F9A2C-5B-1 (or SI-3F9A2C-9-2 for a catalogue angle). Throws on a bad operator code, angle or version. */
+export function packCode(operator: string, angle: CodeAngle, n: number): string {
   const op = String(operator ?? '').toUpperCase();
   if (!OPERATOR_CODE_RE.test(op)) throw new Error('packCode: the operator code must be 6 hex characters');
-  if (!isAngle(angle)) throw new Error('packCode: unknown angle');
+  if (!isCodeAngle(angle)) throw new Error('packCode: unknown angle');
   if (!Number.isInteger(n) || n < 1 || n > PACK_VERSION_MAX) {
     throw new Error(`packCode: the pack version must be a whole number from 1 to ${PACK_VERSION_MAX}`);
   }
@@ -99,5 +115,5 @@ export function parseCode(raw: unknown): ParsedCode | null {
   if (!code) return null;
   const m = PACK_CODE_RE.exec(code);
   if (!m) return null;
-  return { operatorCode: m[1], angle: m[2].toLowerCase() as Angle, n: Number(m[3]) };
+  return { operatorCode: m[1], angle: m[2].toLowerCase(), n: Number(m[3]) };
 }

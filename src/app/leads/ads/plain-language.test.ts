@@ -15,6 +15,7 @@ import {
   SAMPLES_TITLE,
   SAMPLES_HELP,
   LD_START_ADS,
+  LD_NEW_EACH_TIME,
   PLAIN_CODES,
   SIZE_INFO,
   adHeading,
@@ -104,7 +105,7 @@ test('every sentence the view models can produce is plain', () => {
   for (const v of [voiceVm({ key: 'jane', changesLeft: 1, canChange: true, free: false, blocked: null }), voiceVm({ key: 'jane', changesLeft: 0, canChange: false, free: false, blocked: { code: 'voice_limit_used', message: 'Your pack…' } }), voiceVm({ key: 'oliver', changesLeft: 2, canChange: true, free: true, blocked: { code: 'video_running', message: 'x' } })]) said.push(v.note, v.blocked ?? '');
   for (const v of voiceCards()) said.push(v.label, v.description);
   for (const t of Object.values(AD_TITLES)) said.push(t.title, t.blurb);
-  said.push(START_INTRO_LD, LD_ADS_WHERE, START_NOTE_LD, SAMPLES_TITLE, SAMPLES_HELP, ...LD_START_ADS.flatMap((a) => [a.title, a.line]));
+  said.push(START_INTRO_LD, LD_ADS_WHERE, LD_NEW_EACH_TIME, START_NOTE_LD, SAMPLES_TITLE, SAMPLES_HELP, ...LD_START_ADS.flatMap((a) => [a.title, a.line]));
   for (const a of ['5b', '3a', '17'] as const) said.push(adHeading(a));
   for (const z of Object.values(SIZE_INFO)) said.push(z.label, z.hint);
   for (const s of said) assert.doesNotMatch(s, BANNED, s);

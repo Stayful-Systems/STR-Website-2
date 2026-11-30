@@ -10946,4 +10946,24 @@ alter table public.ad_pack_renders drop constraint if exists ad_pack_renders_kin
 alter table public.ad_pack_renders add constraint ad_pack_renders_kind_check
   check (kind in ('notice', 'example_report', 'phone', 'loupe', 'stills'));
 
+-- =========================
+-- Customer ad packs: three different angles (Zac, 30 Nov 2026)
+-- =========================
+-- Each of a lead database pack's three ads now tells its OWN angle from the ad kit's catalogue
+-- (src/lib/ad-packs/angle-cards.ts, pack-plan.ts): the video (5b's place), the photo ad (17's place, drawn by the v2
+-- stills engine) and the carousel (3a's place). ad_pack_ads.angle stays the PLACE (its check is unchanged); the angle the
+-- ad tells is in its code (SI-<op>-<angle>-<n>) and in texts.story (jsonb, no new column). Additive and inert: older rows
+-- and the old code read and write exactly as before.
+--   ad_pack_ads.format     two new values: 'photo' (the photo ad) and 'carousel' (the written carousel)
+--   ad_pack_ld_story_angles  the off switch: true (default) gives new packs their own three angles; false puts new
+--                          lead database packs back on the fixed 5b / 3a / 17 set
+
+alter table public.ad_pack_ads drop constraint if exists ad_pack_ads_format_check;
+alter table public.ad_pack_ads add constraint ad_pack_ads_format_check
+  check (format is null or format in ('phone_recording', 'report_carousel', 'loupe', 'notice_video', 'type_cards', 'photo', 'carousel'));
+
+insert into public.billing_settings (key, value) values
+  ('ad_pack_ld_story_angles', 'true'::jsonb)
+on conflict (key) do nothing;
+
 notify pgrst, 'reload schema';

@@ -122,10 +122,16 @@ export type VideoBrand = {
  * Academy route). `screenLines` is frame one, the scene lines and the CTA (the renderers draw exactly these); `look` is
  * the base and frame-one wording the same-area rule chose (ld-gate.ts chooseLook); `scriptLines` the voiceover lines.
  */
+import type { StoryPlan } from './pack-plan.ts';
+
 export type LdTexts = { screenLines: string[]; look: Look; scriptLines?: string[] };
 
 /** Everything an operator copies. `script` is the 5b voiceover; `cardsText` is one string per image card; `brand` is the video's pinned look (never shown or copied). */
-export type AdTexts = { primary: string[]; headlines: string[]; descriptions: string[]; script?: string; cardsText?: string[]; brand?: VideoBrand; ld?: LdTexts };
+/**
+ * `story` (30 Nov 2026, lead database packs): the catalogue angle this ad tells, its format, telling, look, pictures and the
+ * ad kit's attributes (pack-plan.ts StoryPlan). Absent on older packs and the Academy route.
+ */
+export type AdTexts = { primary: string[]; headlines: string[]; descriptions: string[]; script?: string; cardsText?: string[]; brand?: VideoBrand; ld?: LdTexts; story?: StoryPlan };
 
 export type PackAdRow = {
   id: string;
@@ -268,6 +274,11 @@ export interface AdPackStore {
    * database pack in the area (same pools as otherLooksInArea). Optional: a store without it reads as "nobody else here".
    */
   otherVoicesInArea?(ownerId: string, areaKey: string): Promise<string[]>;
+  /**
+   * Three different angles (30 Nov 2026): the angle codes (parseCode) of the latest version's ads of every OTHER owner's lead
+   * database pack in the area (same pools as otherLooksInArea), one entry per ad. Optional: absent reads as "nobody else here".
+   */
+  otherAnglesInArea?(ownerId: string, areaKey: string): Promise<string[]>;
   /**
    * Batch 68 (Phase 2a): set one ad's voice and how many changes it has used, only if the ad is the owner's. Optional.
    */

@@ -17,7 +17,7 @@
  * Pure: no network, no database, no server-only.
  */
 import { buildBriefV2, briefV2Problems, outputsV2, posterV2, type LoupeTarget } from './brief-v2.ts';
-import { mergeLdPictureChecks, mergeVideoChecks, type CheckVideo } from './checks.ts';
+import { mergeLdPictureChecks, mergeVideoChecks, type CheckVideo, type ChecksOutput } from './checks.ts';
 import { FALLBACK_FORMAT } from './concepts.ts';
 import { cleanLines } from './captions.ts';
 import type { Coverage } from './coverage.ts';
@@ -156,7 +156,8 @@ async function makeVideo(deps: RenderDeps, row: RenderRow, pack: PackRow, kind: 
     }
   }
   const brief = buildBriefV2({
-    conceptId: kind === 'phone' ? '5b-tenant-leaving' : '17-rules-changed',
+    // 30 Nov 2026: a video on its own catalogue angle carries that angle's concept.
+    conceptId: kind === 'phone' && ad.texts.story && ad.conceptId ? ad.conceptId : kind === 'phone' ? '5b-tenant-leaving' : '17-rules-changed',
     format: kind === 'phone' ? 'phone_recording' : 'loupe',
     company: brand.company,
     colour: brand.colour,
@@ -282,42 +283,58 @@ async function applyChecks(deps: RenderDeps, pack: PackRow, version: number, kin
   if (!fresh || fresh.id !== pack.id || fresh.version !== version || fresh.status !== 'preview') throw new RenderFail('superseded');
   let checks = mergeVideoChecks(fresh.checks, videos, { prefix: kind, angle: kind === 'phone' ? '5b' : '17' });
   const ads = (await deps.packs.listAds(pack.ownerId, pack.id)).filter((a) => a.version === version);
-  const other = ads.find((a) => a.angle === (kind === 'phone' ? '17' : '5b'))?.files.video;
-  const otherFrame = other && other.status === 'ready' ? other.firstFrame : undefined;
-  const carousel = deps.example?.measurePng ? await firstCardStats(deps, ads) : null;
-  if (ready.firstFrame && otherFrame && carousel) {
-    const pics = [
-      { angle: '5b' as const, picture: kind === 'phone' ? ready.firstFrame : otherFrame },
-      { angle: '3a' as const, picture: carousel },
-      { angle: '17' as const, picture: kind === 'loupe' ? ready.firstFrame : otherFrame },
-    ];
-    // Batch 68 (Phase 3): the same three first frames against the same ads of the customer's previous set. A read that fails, a
-    // missing column, no earlier set or an earlier ad without a measure all mean "nothing to compare": the check passes.
-    let previous: Partial<Record<Angle, PictureStats>> = {};
-    try {
-      const stored = (await deps.packs.listFrameOneMeasures?.(pack.ownerId, pack.id)) ?? [];
-      for (const m of stored) if (m.version < version) previous[m.angle] = m.measure; // ascending: the newest earlier version wins
-    } catch {
-      previous = {};
-    }
-    checks = mergeLdPictureChecks(checks, pics, previous);
-    // Keep this set's measures on its ads for the next set to compare with (a failed write only costs the next comparison).
-    for (const p of pics) {
-      const ad = ads.find((a) => a.angle === p.angle);
-      if (!ad || !p.picture) continue;
-      try {
-        await deps.packs.setFrameOneMeasure?.(pack.ownerId, ad.id, p.picture);
-      } catch {
-        /* the next set simply has nothing to compare with */
-      }
-    }
-  }
+  const frames = await firstFramesOf(deps, ads, { angle: kind === 'phone' ? '5b' : '17', frame: ready.firstFrame ?? null });
+  if (frames) checks = await pictureChecks(deps, pack, version, ads, checks, frames);
   const updated = await deps.packs.updatePack(pack.ownerId, pack.id, checks.ok ? { checks } : { checks, status: 'checks_failed' }, { from: ['preview'] });
   if (!updated) throw new RenderFail('superseded');
 }
 
-async function firstCardStats(deps: RenderDeps, ads: PackAdRow[]): Promise<PictureStats | null> {
-  const ad = ads.find((a) => a.angle === '3a');
+/**
+ * The first frame of each of the pack's three ads, or null until all three exist. A video's is the one its render measured
+ * (`current` is the video just made); a picture ad's is its first picture (the 9:16 one when there is one), measured here.
+ * 30 Nov 2026: on a pack whose ads tell their own angles, 17 is a photo ad, so its first PICTURE is measured.
+ */
+export async function firstFramesOf(deps: RenderDeps, ads: PackAdRow[], current?: { angle: '5b' | '17'; frame: PictureStats | null }): Promise<Record<'5b' | '3a' | '17', PictureStats> | null> {
+  const videoFrame = (angle: '5b' | '17'): PictureStats | null => {
+    if (current && current.angle === angle) return current.frame;
+    const v = ads.find((a) => a.angle === angle)?.files.video;
+    return v && v.status === 'ready' ? (v.firstFrame ?? null) : null;
+  };
+  const ad17 = ads.find((a) => a.angle === '17');
+  const f5b = videoFrame('5b');
+  const f17 = ad17?.texts.story ? await firstCardStats(deps, ads, '17') : videoFrame('17');
+  const f3a = deps.example?.measurePng ? await firstCardStats(deps, ads, '3a') : null;
+  return f5b && f3a && f17 ? { '5b': f5b, '3a': f3a, '17': f17 } : null;
+}
+
+/** The picture measure of all three first frames, against each other and the customer's last set; the measures are kept on the ads. */
+export async function pictureChecks(deps: RenderDeps, pack: PackRow, version: number, ads: PackAdRow[], checks: ChecksOutput, frames: Record<'5b' | '3a' | '17', PictureStats>): Promise<ChecksOutput> {
+  const pics = (['5b', '3a', '17'] as const).map((angle) => ({ angle, picture: frames[angle] }));
+  // Batch 68 (Phase 3): the same three first frames against the same ads of the customer's previous set. A read that fails, a
+  // missing column, no earlier set or an earlier ad without a measure all mean "nothing to compare": the check passes.
+  let previous: Partial<Record<Angle, PictureStats>> = {};
+  try {
+    const stored = (await deps.packs.listFrameOneMeasures?.(pack.ownerId, pack.id)) ?? [];
+    for (const m of stored) if (m.version < version) previous[m.angle] = m.measure; // ascending: the newest earlier version wins
+  } catch {
+    previous = {};
+  }
+  const out = mergeLdPictureChecks(checks, pics, previous);
+  // Keep this set's measures on its ads for the next set to compare with (a failed write only costs the next comparison).
+  for (const p of pics) {
+    const ad = ads.find((a) => a.angle === p.angle);
+    if (!ad || !p.picture) continue;
+    try {
+      await deps.packs.setFrameOneMeasure?.(pack.ownerId, ad.id, p.picture);
+    } catch {
+      /* the next set simply has nothing to compare with */
+    }
+  }
+  return out;
+}
+
+async function firstCardStats(deps: RenderDeps, ads: PackAdRow[], angle: '3a' | '17' = '3a'): Promise<PictureStats | null> {
+  const ad = ads.find((a) => a.angle === angle);
   const first = ad?.files.images.find((f) => f.height === 1920) ?? ad?.files.images[0];
   if (!first || !deps.example?.measurePng) return null;
   try {

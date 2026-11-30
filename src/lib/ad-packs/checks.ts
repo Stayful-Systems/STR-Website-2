@@ -34,7 +34,7 @@ import { parseCode, type Angle } from './codes.ts';
 import { figureIsLabelled, POUND_RE } from './figures.ts';
 import { adLink, adName, AD_ID_PLACEHOLDER } from './links.ts';
 import { checkLength } from './limits.ts';
-import { freshVsLastFailures, LD_CHECK_IDS, LD_CHECK_LABELS, ldGateChecks, ldPictureFailures, type LdCheckId, type LdGateInput, type PictureStats } from './ld-gate.ts';
+import { freshVsLastFailures, LD_CHECK_IDS, LD_CHECK_LABELS, ldAngleWarnings, ldGateChecks, ldPictureFailures, type LdCheckId, type LdGateInput, type PictureStats } from './ld-gate.ts';
 
 // ── Colour ──
 
@@ -108,6 +108,8 @@ export type CheckBrand = {
 
 export type CheckAd = {
   angle: Angle;
+  /** The angle the ad's code carries, when it is not its place (30 Nov 2026: a catalogue angle, angle-cards.ts). */
+  codeAngle?: string;
   code: string;
   adName: string;
   link: string;
@@ -506,14 +508,14 @@ export function runChecks(input: CheckInput): ChecksOutput {
       fail('links', 'link_code', where, 'The ad’s code is not a valid pack code.');
     } else {
       if (parsed.operatorCode !== operator) fail('links', 'link_operator', where, 'The ad’s code does not belong to this operator.');
-      if (parsed.angle !== ad.angle) fail('links', 'link_code', where, 'The ad’s code is for a different ad angle.');
+      if (parsed.angle !== (ad.codeAngle ?? ad.angle)) fail('links', 'link_code', where, 'The ad’s code is for a different ad angle.');
       if (seenCodes.has(ad.code)) fail('links', 'link_code', where, 'Two ads share the same code.');
       seenCodes.add(ad.code);
     }
     if (!String(ad.adName ?? '').startsWith(String(ad.code ?? '')) || !String(ad.code ?? '')) fail('links', 'ad_name', where, 'The ad name does not start with the ad’s code.');
     else if (parsed) {
       try {
-        if (ad.adName !== adName(ad.code, ad.angle)) fail('links', 'ad_name', where, 'The ad name is not the standard “code · name” form.');
+        if (ad.adName !== adName(ad.code, ad.codeAngle ?? ad.angle)) fail('links', 'ad_name', where, 'The ad name is not the standard “code · name” form.');
       } catch {
         fail('links', 'ad_name', where, 'The ad name is not the standard “code · name” form.');
       }
@@ -567,6 +569,7 @@ export function runChecks(input: CheckInput): ChecksOutput {
       if (input.houseAccount === true && f.rule === 'source_brand') warnings.push({ check: f.check, where: f.where, detail: f.detail });
       else failures.push(f);
     }
+    warnings.push(...ldAngleWarnings(input.ld));
   }
 
   return { ok: failures.length === 0, failures, warnings, results: resultsOf(failures, warnings, Array.isArray(input.videos), input.ld !== undefined) };

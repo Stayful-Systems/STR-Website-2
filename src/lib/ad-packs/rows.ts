@@ -5,6 +5,8 @@
  *
  * Pure: no network, no database, no server-only.
  */
+import { parseStory } from './pack-plan.ts';
+import { parseAttributes } from './difference.ts';
 import type { StillsAreaParts } from './stills-figures.ts';
 import { isAngle } from './codes.ts';
 import { CONCEPT_ID_RE, isAdFormat } from './concepts.ts';
@@ -125,6 +127,8 @@ export function parseTexts(raw: unknown): AdTexts {
   if (brand) out.brand = brand;
   const ld = parseLdTexts(o.ld);
   if (ld) out.ld = ld;
+  const story = parseStory(o.story, parseAttributes);
+  if (story) out.story = story;
   return out;
 }
 

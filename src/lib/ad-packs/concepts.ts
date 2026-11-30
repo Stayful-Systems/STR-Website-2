@@ -10,6 +10,11 @@
  *   phone_recording  55c Phase 2: the calculator on a phone, then the example report (5b)
  *   report_carousel  55c Phase 2: real example report pages, one per card (3a)
  *   loupe            55c Phase 2: a report page under a moving magnifier (17)
+ *   photo            30 Nov 2026 (three different angles): the photo ad drawn by the v2 stills engine (17's place)
+ *   carousel         30 Nov 2026: the written carousel drawn by the v2 stills engine (3a's place)
+ *
+ * Since 30 Nov 2026 each place tells its own catalogue angle (angle-cards.ts, pack-plan.ts): the concept id is
+ * `<angle>-<label>` (storyConceptId) and the format the place's (ld-angles.ts STORY_FORMAT).
  *
  * PHASE 1 wrote the batch 38 look (5b-v1 notice_video, 3a-v1 / 17-v1 type_cards). PHASE 2 (55c A2 to A5) writes the
  * three concepts in three formats (ld-angles.ts): 5b-tenant-leaving phone_recording, 3a-moving-abroad report_carousel,
@@ -21,7 +26,7 @@
  */
 import type { Angle } from './codes.ts';
 
-export const AD_FORMATS = ['phone_recording', 'report_carousel', 'loupe', 'notice_video', 'type_cards'] as const;
+export const AD_FORMATS = ['phone_recording', 'report_carousel', 'loupe', 'notice_video', 'type_cards', 'photo', 'carousel'] as const;
 export type AdFormat = (typeof AD_FORMATS)[number];
 
 /** The concept id's shape (the column's check): lower-case letters, digits and hyphens, 1 to 40, no leading hyphen. */

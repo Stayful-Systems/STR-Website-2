@@ -24,8 +24,15 @@ import { shortInPhrase, type Coverage } from './coverage.ts';
 import { CTA_LINE } from './ld-angles.ts';
 import { formatPounds } from './figures.ts';
 import type { StillsFigures } from './stills-figures.ts';
+import type { AngleCard, Telling } from './angle-cards.ts';
+import type { PhotoLayout } from './pack-plan.ts';
 
-export type StillsObject = 'tenancy' | 'rules' | 'away' | 'compare' | 'breakdown' | 'report' | 'offer';
+/**
+ * The picture under a carousel card's words (ad-render/v2/layouts.py _object). 30 Nov 2026 added the tellings' own:
+ * `empty` (nothing coming in against the take-home), `quiet` (the quietest month's take-home), `big` (one big take-home
+ * number), `year` (the 12-month shape of the bookings).
+ */
+export type StillsObject = 'tenancy' | 'rules' | 'away' | 'compare' | 'breakdown' | 'report' | 'offer' | 'empty' | 'quiet' | 'big' | 'year';
 
 export type StillsCopy = {
   photo_compare: { hook: string; sub: string[]; benefits: string[]; cta: string; cta_sub: string };
@@ -118,4 +125,78 @@ export function copyLines(c: StillsCopy): string[] {
     ...c.carousel.flatMap((x) => x.lines),
     ...c.report_items,
   ].map(clean);
+}
+
+// ── 30 Nov 2026: the stills of a pack whose ads each tell their own angle ──
+
+/**
+ * The words of ONE ad's stills (the photo ad's two pictures, or the five-card carousel) from its own angle card
+ * (angle-cards.ts) and its own telling of the example. The other ad's keys are filled too (the brief's shape is fixed),
+ * from the same card, and never drawn.
+ *
+ * The carousel tells the angle in five cards, the middle two from the telling:
+ *   1 the angle's own hook and picture   2-3 the example, told the angle's way   4 what the report shows, in the angle's
+ *   words   5 the offer and "you stay the owner"
+ */
+export type StoryStillsInput = {
+  route: 'academy' | 'leaddb';
+  company: string;
+  coverage: Coverage | null;
+  figures: StillsFigures;
+  card: AngleCard;
+  /** The telling the figures can really show (stills-figures.ts usableTelling). */
+  telling: Telling;
+  /** The photo ad's second picture (pack-plan.ts PHOTO_LAYOUTS_BY_TELLING). */
+  secondLayout: PhotoLayout;
+};
+
+const SECOND_HOOK: Record<PhotoLayout, string> = {
+  photo_compare: 'Side by side, *after costs*',
+  photo_breakdown: 'Every cost, *shown*',
+  photo_big: 'What it could *take home*',
+  photo_ledger: 'Every cost, *taken off*',
+  photo_year: 'Across the *whole year*',
+};
+
+export function storyStillsCopy(i: StoryStillsInput): StillsCopy {
+  const company = clean(i.company);
+  const f = i.figures;
+  const c = i.card;
+  const what = f.basis === 'take-home' ? '*take-home*' : '*income after costs*';
+  const whose = `On one ${f.bedrooms}-bed`;
+  const compare = f.left
+    ? `${whose}, the report put the ${what} at ${formatPounds(f.right.amount)} a month, against ${formatPounds(f.left.amount)} in rent from a tenant.`
+    : `${whose}, the report put the ${what} at ${formatPounds(f.right.amount)} a month.`;
+  const costs = f.breakdown.rows.filter((r) => r.kind === 'cost').map((r) => (r.label === 'Cleaning and laundry' ? 'cleaning' : r.label.toLowerCase()));
+  const costList = costs.length > 1 ? `${costs.slice(0, -1).join(', ')} and ${costs[costs.length - 1]}` : costs[0] ?? 'every cost';
+  const costLine = `Every cost is *taken off* first: ${costList}.`;
+  const emptyLine = `Left empty, it brings in *nothing*. ${whose}, the report put the take-home at ${formatPounds(f.right.amount)} a month.`;
+  const quietLine = f.quiet ? `${whose}, even the *quietest month* came to ${formatPounds(f.quiet.amount)} after costs.` : compare;
+  const yearLine = 'Bookings rise and fall *through the year*, and the report shows every month.';
+  const bigLine = `${whose}, the report put the ${what} at ${formatPounds(f.big.amount)} a month.`;
+  const middle: Record<Telling, [{ lines: string[]; object: StillsObject }, { lines: string[]; object: StillsObject }]> = {
+    compare: [{ lines: [compare], object: 'compare' }, { lines: [costLine], object: 'breakdown' }],
+    empty: [{ lines: [emptyLine], object: 'empty' }, f.bars ? { lines: [yearLine], object: 'year' } : { lines: [costLine], object: 'breakdown' }],
+    ledger: [{ lines: [costLine], object: 'breakdown' }, f.left ? { lines: [compare], object: 'compare' } : { lines: [bigLine], object: 'big' }],
+    quietest: [{ lines: [quietLine], object: 'quiet' }, f.bars ? { lines: [yearLine], object: 'year' } : { lines: [costLine], object: 'breakdown' }],
+    year: [{ lines: [yearLine], object: 'year' }, f.left ? { lines: [compare], object: 'compare' } : { lines: [bigLine], object: 'big' }],
+    big: [{ lines: [bigLine], object: 'big' }, { lines: [costLine], object: 'breakdown' }],
+  };
+  // The first card's picture: the angle's own, unless it needs a figure the example does not have.
+  const firstObject: StillsObject = (c.stills.object === 'quiet' && !f.quiet) || (c.stills.object === 'year' && !f.bars) ? 'big' : c.stills.object;
+  const where = i.route === 'leaddb' && i.coverage ? ` ${shortInPhrase(i.coverage)}` : '';
+  const offer = i.route === 'leaddb' ? `${company} manages short lets${where}, and you *stay the owner*.` : `${company} runs it all for you, and you *stay the owner*.`;
+  const [m2, m3] = middle[i.telling];
+  return {
+    photo_compare: { hook: c.stills.hook, sub: [c.stills.sub], benefits: [...c.stills.benefits], cta: CTA_LINE, cta_sub: 'Free, in about a minute.' },
+    photo_breakdown: { hook: SECOND_HOOK[i.secondLayout], sub: [], cta: CTA_LINE, cta_sub: 'Free, in about a minute.' },
+    carousel: [
+      { lines: [...c.stills.card1], object: firstObject },
+      m2,
+      m3,
+      { lines: [c.stills.card4], object: 'report' },
+      { lines: [offer], object: 'offer' },
+    ],
+    report_items: [...STILLS_REPORT_ITEMS],
+  };
 }

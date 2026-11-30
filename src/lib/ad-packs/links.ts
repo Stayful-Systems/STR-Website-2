@@ -10,7 +10,8 @@
  * Pure: no network, no database, no server-only.
  */
 import { normaliseCode, parseCode } from './codes.ts';
-import type { Angle } from './codes.ts';
+import type { Angle, CodeAngle } from './codes.ts';
+import { ANGLE_CARDS, isStoryAngle } from './angle-cards.ts';
 import { siteUrl } from '../url.ts';
 
 export const AD_ID_PLACEHOLDER = '{{ad.id}}';
@@ -22,6 +23,21 @@ export const ANGLE_LABELS: Record<Angle, string> = {
   '3a': 'Moving abroad',
   '17': 'Renting rules changed',
 };
+
+/**
+ * The label of whatever angle a code carries: an older pack's place ('5b' Tenant notice) or a catalogue angle
+ * ('9' Honest numbers). '3a' and '17' read the same either way. Null for an unknown angle.
+ */
+export function angleLabel(angle: CodeAngle | null | undefined): string | null {
+  const a = String(angle ?? '').toLowerCase();
+  if (a in ANGLE_LABELS) return ANGLE_LABELS[a as Angle];
+  return isStoryAngle(a) ? ANGLE_CARDS[a].label : null;
+}
+
+/** The label of a stored ad: from its code (what the ad told), else its place. */
+export function adLabelOf(ad: { code: string; angle: string }): string {
+  return angleLabel(parseCode(ad.code)?.angle) ?? angleLabel(ad.angle) ?? ad.angle;
+}
 
 const HOST_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
 
@@ -89,10 +105,10 @@ export function adLink(input: AdLinkInput): string {
 }
 
 /** `SI-3F9A2C-5B-1 · Tenant notice`: code first so Meta's truncation never cuts it. */
-export function adName(code: string, angle: Angle): string {
+export function adName(code: string, angle: CodeAngle): string {
   const c = normaliseCode(code);
   if (!c) throw new Error('adName: the code is not a pack code');
-  const label = ANGLE_LABELS[angle];
+  const label = angleLabel(angle);
   if (!label) throw new Error('adName: unknown angle');
   return `${c} · ${label}`;
 }

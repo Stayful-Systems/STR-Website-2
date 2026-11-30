@@ -25,7 +25,7 @@
  * Pure: no network, no database, no server-only.
  */
 import { parseCode, normaliseCode } from './codes.ts';
-import { ANGLE_LABELS, cleanMetaAdId } from './links.ts';
+import { adLabelOf, cleanMetaAdId } from './links.ts';
 import type { Angle } from './codes.ts';
 
 /** lead_sources.ad_code and ad_pack_lead_links.ad_code_seen are varchar(40). */
@@ -255,7 +255,7 @@ export function packAdLineView(input: {
   if (!input.hasApprovedPack) return { kind: 'hidden' };
   const { link, ad } = input;
   if (link && (link.match === 'code' || link.match === 'ad_id') && link.packAdId && ad) {
-    const label = ANGLE_LABELS[ad.angle as Angle] ?? ad.angle;
+    const label = adLabelOf(ad);
     return { kind: 'matched', text: `Ad: ${ad.code} · ${label}` };
   }
   return { kind: 'unknown', text: 'Ad unknown' };

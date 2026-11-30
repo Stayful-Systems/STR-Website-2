@@ -20,6 +20,7 @@ import type { AdFiles, AdTexts, PackStatus } from '../../../lib/ad-packs/store-t
 import type { PackView, VideoView } from '../../../lib/ad-packs/generate-core.ts';
 import { VOICES, usableVoices, voiceByKey, type VoiceAccent, type VoiceKey } from '../../../lib/ad-packs/voices.ts';
 // Batch 55 step 5: the lead database ads' concept lines (pure, client-safe) and the gate's ids (type only).
+import { ANGLE_CARDS } from '../../../lib/ad-packs/angle-cards.ts';
 import { LD_ANGLE_DEFS } from '../../../lib/ad-packs/ld-angles.ts';
 import type { LdCheckId } from '../../../lib/ad-packs/ld-gate.ts';
 
@@ -36,12 +37,20 @@ export const START_INTRO = 'We’ll make 3 ready-to-use ads in your company’s 
  * scripts' (ld-angles.ts: four or five spoken lines, about 30 seconds) and the carousel's cards (three report pages and a
  * closing card). The Academy route keeps START_INTRO and AD_TITLES.
  */
-export const START_INTRO_LD = 'We’ll make 3 ready-to-use ads in your company’s colours: two videos and a swipe-through of pictures. Each one sends landlords to your calculator.';
+export const START_INTRO_LD =
+  'We’ll make 3 ready-to-use ads in your company’s colours: a video, a swipe-through and a picture ad. Each one speaks to a different kind of landlord, and each sends them to your calculator.';
+/**
+ * 30 Nov 2026 (three different angles): the three ads are a video, a swipe-through and a picture ad, and each one tells its
+ * own story to its own kind of landlord (pack-plan.ts). Which stories is chosen when the ads are made, so the start screen
+ * describes the kinds of ad, not the stories.
+ */
 export const LD_START_ADS: readonly { number: number; title: string; line: string }[] = [
-  { number: 1, title: 'Your tenant is leaving', line: 'A 30-second video for landlords whose tenant is leaving. It shows your calculator on a phone and an example report.' },
-  { number: 2, title: 'Moving abroad', line: 'A swipe-through of 4 pictures for homeowners who are moving abroad. It shows pages of an example report, then a button to your calculator.' },
-  { number: 3, title: 'The renting rules have changed', line: 'A 30-second video for landlords after the renting rules changed. It zooms in on an example report to show the local market.' },
+  { number: 1, title: 'A video', line: 'A 30-second video with a voiceover. It shows your calculator on a phone and an example report.' },
+  { number: 2, title: 'A swipe-through', line: 'A swipe-through of 5 pictures that tells one landlord’s story, then a button to your calculator.' },
+  { number: 3, title: 'A picture ad', line: 'One picture in three sizes, with a labelled example from a real report.' },
 ];
+/** Said on the start screen: every new set is three new stories. */
+export const LD_NEW_EACH_TIME = 'Each new set tells three new stories, so your ads keep looking fresh.';
 export const LD_ADS_WHERE = 'All three run in the Facebook and Instagram feed, Stories and Reels.';
 export const START_NOTE_LD = 'About a minute. You’ll see every ad before you download anything.';
 export const SAMPLES_TITLE = 'What you will get';
@@ -403,6 +412,13 @@ export const adHeading = (angle: Angle): string => {
   return t ? `Ad ${t.number}: ${t.title}` : 'Your ad';
 };
 
+/** 30 Nov 2026: an ad that tells its own angle is named by that angle, and described by its kind. */
+const STORY_BLURB: Record<'video' | 'photo' | 'carousel', string> = {
+  video: 'A short video with a voiceover.',
+  carousel: 'A swipe-through of five pictures.',
+  photo: 'A picture ad, in three sizes.',
+};
+
 // ── What went wrong while making the ads ──
 
 const CHECK_PLAIN: Record<CheckId, string> = {
@@ -425,6 +441,7 @@ export const LD_CHECK_PLAIN: Record<LdCheckId, string> = {
   ld_facts: 'One line said something we cannot be sure is true for you.',
   ld_offer: 'One ad did not say the free income report first.',
   ld_fresh_vs_last: 'One ad looked too much like the same ad in your last set.',
+  ld_angles: 'Two of the ads told the same story in the same way.',
 };
 
 export type ProblemView = { title: string; lines: string[]; contact: string };
@@ -700,7 +717,7 @@ export function downloadGroups(ad: { cards: readonly AdCardVm[]; video: VideoVm 
  * notice video's live state from the pack read (it follows the render row); without it the ad's own video slot decides.
  */
 export function adViewModel(
-  ad: { id: string; angle: Angle; adName: string; link: string; texts: Pick<AdTexts, 'primary' | 'headlines' | 'descriptions'>; files: AdFiles },
+  ad: { id: string; angle: Angle; adName: string; link: string; texts: Pick<AdTexts, 'primary' | 'headlines' | 'descriptions' | 'story'>; files: AdFiles },
   urlOf: (path: string) => string | null,
   live?: Pick<VideoView, 'status' | 'code' | 'poll' | 'canRetry' | 'message'> | null,
   /** Batch 55 step 5: the lead database route (the concept line, and 17's video). Absent: exactly as before. */
@@ -715,13 +732,14 @@ export function adViewModel(
   const hasVideo = ad.angle === '5b' || (ld && ad.files.video !== null);
   const video = hasVideo ? videoVm(ad.files.video, (ad.angle === '5b' ? live : null) ?? videoViewOfSlot(ad.files.video), urlOf) : null;
   const meta = AD_TITLES[ad.angle];
+  const story = ad.texts.story ? ANGLE_CARDS[ad.texts.story.angle] : null;
   return {
-    ...(ld ? { concept: conceptLine(ad.angle) } : {}),
+    ...(ld ? { concept: story ? story.concept.forWho : conceptLine(ad.angle) } : {}),
     id: ad.id,
     angle: ad.angle,
     number: meta?.number ?? 0,
-    heading: adHeading(ad.angle),
-    blurb: meta?.blurb ?? '',
+    heading: story && meta ? `Ad ${meta.number}: ${story.label}` : adHeading(ad.angle),
+    blurb: story && ad.texts.story ? STORY_BLURB[ad.texts.story.format] : (meta?.blurb ?? ''),
     adName: ad.adName,
     copy: adCopyItems(ad),
     cards,

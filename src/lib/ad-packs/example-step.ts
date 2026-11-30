@@ -255,6 +255,8 @@ async function afterExample(deps: RenderDeps, row: RenderRow, pack: PackRow, rea
   for (const kind of ['phone', 'loupe'] as const) {
     try {
       const ad = ads.find((a) => a.angle === (kind === 'phone' ? '5b' : '17'));
+      // 30 Nov 2026: on a pack whose ads tell their own angles, 17 is the photo ad (the stills draw it): no loupe video.
+      if (kind === 'loupe' && ad?.texts.story) continue;
       // Batch 68 (Phase 2a): each video has its own voice (ad_pack_ads.voice_key); an older row, or one whose voice is
       // not in house, uses the example row's (the pack's) voice.
       const voice = ad && isUsableVoiceKey(ad.voiceKey) ? ad.voiceKey : row.voiceKey;
@@ -264,7 +266,15 @@ async function afterExample(deps: RenderDeps, row: RenderRow, pack: PackRow, rea
       log('example_enqueue_failed', { packId: pack.id, code: kind });
     }
   }
+  // The report-page carousel is drawn FIRST and the stills queued after it: both write 3a's pictures, and the stills (when
+  // their gate passes) must be the ones that stay. Before, the stills were queued first and a slow carousel could overwrite them.
+  await drawReportCarousel(deps, row, pack, ready, ads);
   await queueStills(deps, pack.id, row.version, row.voiceKey);
+}
+
+/** The 3a report-page carousel (55c A2). Never throws: a failure leaves 3a on its type-only cards, recorded as such. */
+async function drawReportCarousel(deps: RenderDeps, row: RenderRow, pack: PackRow, ready: ExampleReady, ads: PackAdRow[]): Promise<void> {
+  const log = deps.log ?? (() => {});
   const ex = deps.example;
   const ad3a = ads.find((a) => a.angle === '3a');
   if (!ex?.renderCarousel || !ad3a || !ad3a.texts.ld) return;
@@ -294,7 +304,8 @@ async function afterExample(deps: RenderDeps, row: RenderRow, pack: PackRow, rea
   } catch (e) {
     // The carousel failing leaves 3a on its type-only cards, recorded as such.
     log('carousel_failed', { packId: pack.id, code: e instanceof RenderFail ? e.code : 'render_failed' });
-    await setFormat(deps, pack, ad3a, FALLBACK_FORMAT['3a']);
+    // A pack whose ads tell their own angles keeps 'carousel': its stills draw the carousel anyway.
+    if (!ad3a.texts.story) await setFormat(deps, pack, ad3a, FALLBACK_FORMAT['3a']);
   }
 }
 

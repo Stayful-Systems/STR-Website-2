@@ -16,6 +16,9 @@ may not leave it. The TypeScript side writes it with src/lib/ad-packs/stills-bri
         "breakdown": {"title", "rows": [{"label", "amount" (int >= 0), "kind": "gross"|"cost"|"total"}] 2-6,
                       the last row the only "total"},
         "bars":  null | [12 numbers 0..1]                                 the 12-month shape, no numbers shown
+        optional since 30 Nov 2026:
+        "quiet": {"amount", "unit", "caption"}                            the quietest month's take-home
+        "empty": {"title", "amount": 0, "unit", "sub"}                    the 'empty' telling's white card
       },
       "copy": {
         "photo_compare":   {"hook": str, "sub": [str], "benefits": [str], "cta": str, "cta_sub": str},
@@ -23,7 +26,8 @@ may not leave it. The TypeScript side writes it with src/lib/ad-packs/stills-bri
         "carousel": [ {"lines": [str 1-3], "object": OBJECT} x 5 ],
         "report_items": [str 2-4]
       },
-      "outputs": [ {"layout": LAYOUT, "size": "1x1"|"4x5"|"9x16", "file": "<name>.png"} ],
+      "outputs": [ {"layout": LAYOUT, "size": "1x1"|"4x5"|"9x16", "file": "<name>.png",
+                    optional since 30 Nov 2026: "look": LOOK, "telling": TELLING, "copy": "photo_compare"|"photo_breakdown"} ],
       "out_dir": "<relative folder>"
     }
 
@@ -31,9 +35,13 @@ Copy lines may mark ONE accent phrase with asterisks ("Tenant just *moved out*?"
 """
 import re
 
-LAYOUTS = ("photo_compare", "photo_breakdown", "carousel_1", "carousel_2", "carousel_3", "carousel_4", "carousel_5")
+LAYOUTS = ("photo_compare", "photo_breakdown", "photo_big", "photo_ledger", "photo_year",
+           "carousel_1", "carousel_2", "carousel_3", "carousel_4", "carousel_5")
 SIZES = {"1x1": (1080, 1080), "4x5": (1080, 1350), "9x16": (1080, 1920)}
-OBJECTS = ("tenancy", "rules", "away", "compare", "breakdown", "report", "offer")
+OBJECTS = ("tenancy", "rules", "away", "compare", "breakdown", "report", "offer", "empty", "quiet", "big", "year")
+LOOKS = ("paper", "sage", "dark")
+TELLINGS = ("compare", "empty", "ledger", "quietest", "year", "big")
+COPIES = ("photo_compare", "photo_breakdown")
 FILE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}\.png$")
 HEX6 = re.compile(r"^#[0-9A-Fa-f]{6}$")
 MAX_LINE = 160
@@ -82,10 +90,14 @@ def _amount(v, where, positive=True):
     return v
 
 
-def _card(c, where):
+def _card(c, where, zero=False):
     _keys(c, ("title", "amount", "unit", "sub"), where)
     _str(c["title"], where, hi=40)
-    _amount(c["amount"], where)
+    if zero:
+        if isinstance(c["amount"], bool) or c["amount"] != 0:
+            raise BadBrief(where)
+    else:
+        _amount(c["amount"], where)
     _str(c["unit"], where, hi=30)
     _str(c["sub"], where, hi=60)
 
@@ -107,7 +119,14 @@ def validate(b):
     _str(b["stamp"], "stamp", hi=30)
 
     f = b["figures"]
-    _keys(f, ("left", "right", "big", "breakdown", "bars"), "figures")
+    _keys(f, ("left", "right", "big", "breakdown", "bars"), "figures", optional=("quiet", "empty"))
+    if "quiet" in f:
+        _keys(f["quiet"], ("amount", "unit", "caption"), "quiet")
+        _amount(f["quiet"]["amount"], "quiet")
+        _str(f["quiet"]["unit"], "quiet", hi=30)
+        _str(f["quiet"]["caption"], "quiet", hi=60)
+    if "empty" in f:
+        _card(f["empty"], "empty", zero=True)
     if f["left"] is not None:
         _card(f["left"], "left")
     _card(f["right"], "right")
@@ -166,8 +185,14 @@ def validate(b):
         raise BadBrief("outputs")
     seen = set()
     for o in outs:
-        _keys(o, ("layout", "size", "file"), "outputs")
+        _keys(o, ("layout", "size", "file"), "outputs", optional=("look", "telling", "copy"))
         if o["layout"] not in LAYOUTS or o["size"] not in SIZES:
+            raise BadBrief("outputs")
+        if o.get("look", "paper") not in LOOKS or o.get("telling", "compare") not in TELLINGS or o.get("copy", "photo_compare") not in COPIES:
+            raise BadBrief("outputs")
+        if (o.get("telling") == "quietest" and "quiet" not in f) or (o.get("telling") == "empty" and "empty" not in f):
+            raise BadBrief("outputs")
+        if o["layout"] == "photo_year" and f["bars"] is None:
             raise BadBrief("outputs")
         if o["layout"].startswith("carousel") and o["size"] != "1x1":
             raise BadBrief("outputs")

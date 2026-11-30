@@ -36,6 +36,7 @@
 import { ANGLES, type Angle } from './codes.ts';
 import { ANGLE_DEFS, feeSentence, type Card, type LeadFormQuestion } from './angles.ts';
 import type { AdFormat } from './concepts.ts';
+import { storyConceptId, type AngleCard } from './angle-cards.ts';
 import { AD_LIMITS } from './limits.ts';
 import { percentInWords, type Figure } from './figures.ts';
 import { placeCandidates, inAreaPhrase, manageSentence, shortInPhrase, spokenInPhrase, type Coverage } from './coverage.ts';
@@ -79,15 +80,15 @@ export type LdSceneLine = { id: string; text: string };
 export type LdAngleDef = {
   angle: Angle;
   concept: LdConcept;
-  primary: readonly [string, string, string, string, string];
-  /** Four fixed headlines; the fifth is `coverageHeadline` (Phase 3). */
-  headlines: readonly [string, string, string, string];
+  primary: readonly string[];
+  /** Four fixed headlines (three on a catalogue angle); the last is `coverageHeadline` (Phase 3). */
+  headlines: readonly string[];
   /**
    * Phase 3: the fifth headline, which says where. `uk` for a nationwide pack; `areas` with {places}: up to 2 names then
    * "and more", fewer when it would pass Meta's 40 characters, and "your area" as the last resort.
    */
   coverageHeadline: { uk: string; areas: string };
-  descriptions: readonly [string, string, string, string, string];
+  descriptions: readonly string[];
   /** Frame one, two wordings. */
   hooks: Record<HookVariant, string>;
   /** The on-screen lines after frame one (scenes L2 to L4, or carousel cards 2 to 4), in order. The CTA is added last. */
@@ -371,8 +372,32 @@ export type LdRendered = {
   script: string[] | null;
 };
 
-export function renderLdTexts(input: { angle: Angle; brand: LdBrand; figure: Figure | null; look?: Look }): LdRendered {
-  const def = LD_ANGLE_DEFS[input.angle];
+/**
+ * Customer ad packs (30 Nov 2026): a catalogue angle (angle-cards.ts) as an LdAngleDef for the place it is in, so it is
+ * filled by exactly the same slots and rules. The lead form stays the place's.
+ */
+export function storyLdDef(card: AngleCard, slot: Angle): LdAngleDef {
+  return {
+    angle: slot,
+    concept: { id: storyConceptId(card.id), sentence: card.concept.sentence, doubt: card.concept.doubt, forWho: card.concept.forWho, format: STORY_FORMAT[slot] },
+    primary: card.primary,
+    headlines: card.headlines,
+    coverageHeadline: card.coverageHeadline,
+    descriptions: card.descriptions,
+    hooks: card.hooks,
+    screen: card.screen.map((text, i) => ({ id: `line${i + 1}`, text })),
+    script: SLOT_HAS_SCRIPT[slot] ? card.script : null,
+    leadFormQuestions: ANGLE_DEFS[slot].leadFormQuestions,
+  };
+}
+
+/** The format a catalogue angle's ad has in each place: the video, the carousel, the photo ad. */
+export const STORY_FORMAT: Record<Angle, AdFormat> = { '5b': 'phone_recording', '3a': 'carousel', '17': 'photo' };
+/** Only the video has a voiceover. */
+const SLOT_HAS_SCRIPT: Record<Angle, boolean> = { '5b': true, '3a': false, '17': false };
+
+export function renderLdTexts(input: { angle: Angle; brand: LdBrand; figure: Figure | null; look?: Look; def?: LdAngleDef }): LdRendered {
+  const def = input.def ?? LD_ANGLE_DEFS[input.angle];
   if (!def) throw new Error('renderLdTexts: unknown angle');
   const look = input.look ?? DEFAULT_LOOK;
   const slots = slotsOf(input.brand, input.figure);

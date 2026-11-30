@@ -62,13 +62,16 @@ def inside_safe(texts, size, height):
 
 
 def render_all(b, folder):
-    pal = palette(b["brand"]["colour"])
+    pals = {}
     logo = load_logo(folder, b["brand"]["logo"])
     out_dir = os.path.join(folder, b["out_dir"])
     os.makedirs(out_dir, exist_ok=True)
     files = []
     for o in b["outputs"]:
-        frame = layouts.render(b, pal, logo, o["layout"], o["size"])
+        look = o.get("look", "paper")
+        if look not in pals:
+            pals[look] = palette(b["brand"]["colour"], look)
+        frame = layouts.render(b, pals[look], logo, o["layout"], o["size"], o)
         W, H = layouts.SIZES[o["size"]]
         frame.im.convert("RGB").save(os.path.join(out_dir, o["file"]), optimize=True)
         texts = [t for t in frame.texts if t["text"].strip()]
