@@ -72,7 +72,7 @@ Notes: added helper `ad_report_setting(key, default)` (service role). `ad_report
 
 Notes: logic is in `consume.ts` (deps injected; testable), `consume-server.ts` is the live wrapper (server-only, not importable under node --test). `charge-hook.ts` exports a no-op `chargeNextBlock(ownerId)` for Phase 3 to fill. `attribution.ts adCodeForOwner`, `store.ts liveAdReportStore`, `rules.ts` (blockPrice, alertsDue, switchAt, countdownText, leftLine, priceLine), `adReportStatus` behind `getAdReportStatus`. Release/fail never demote a `done` lead.
 
-### [ ] Phase 3 — Stripe: save card, block charge, webhook — depends on 2
+### [x] Phase 3 — Stripe: save card, block charge, webhook — depends on 2
 - `src/lib/ad-reports/stripe-server.ts`:
   - `startCardSetup(ownerId, returnTo)`: Checkout `mode:'setup'`, `setup_intent_data.metadata {kind:'ad_report_card', user_id}`, usage off_session
   - `chargeNextBlock(ownerId)`: `block_open`, then an off-session PaymentIntent from `profiles.stripe_default_payment_method_id`, key `adblock:<owner>:<n>:<attempt>`, metadata `{kind:'ad_report_block', user_id, block_no, size}` (**no landlord or address data**). Success → `block_paid` + `recordPayment(paymentFromIntent)` + receipt email. Decline or `requires_action` → `block_failed` + state `payment_failed` + `failed_at` + the decline alert. It refuses unless `isPaid` (plan ended → state `plan_ended`, no block).
@@ -86,7 +86,7 @@ Notes: logic is in `consume.ts` (deps injected; testable), `consume-server.ts` i
 - Check: `npm test -- src/lib/ad-reports src/lib/stripe` and `npm run typecheck`.
 
 
-Notes:
+Notes: activity kinds added here (not Phase 7). `stripe-core.ts` (deps) / `stripe-server.ts` (live): startCardSetup, chargeNextBlock, onCardUpdated, switchOn, switchOff. Hooks for Phase 6: `decline-hook.ts onBlockDeclined(ownerId, blockNo, {disputed})` and `drain-hook.ts drainHeldReports(ownerId)` are no-ops to fill. `block_open` returns `in_flight` for a pending block (stale after 15 min) so two card events never charge twice. member_payments kind widened to `ad_report_block`. Also touched `src/lib/stripe/deps.ts` and `src/lib/payments/{rules,server}.ts`.
 
 ### [x] Phase 4 — Funnel attribution + branch in the analyse route and queue drain — depends on 2
 - `src/app/f/[token]/page.tsx` + `src/app/estimate/page.tsx`: read `ad`, `utm_*`, `fbclid` from the landing URL and send `sources` with the analyse POST.

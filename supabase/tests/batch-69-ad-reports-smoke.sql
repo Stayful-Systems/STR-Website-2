@@ -70,6 +70,15 @@ begin
   if (select failed_at from public.ad_report_accounts where owner_id = u) is null then raise exception 'failed_at missing'; end if;
   b := public.ad_report_block_open(u, 10, 350, 0);
   if not (b->>'existing')::boolean or (b->>'attempt')::int <> 2 then raise exception 'retry should reuse the block: %', b; end if;
+  if (b->>'in_flight')::boolean then raise exception 'a retry after a failure is not in flight: %', b; end if;
+  -- A second open while the attempt is pending is in flight: no new attempt.
+  r := public.ad_report_block_open(u, 10, 350, 0);
+  if not (r->>'in_flight')::boolean or (r->>'attempt')::int <> 2 then raise exception 'second open should be in_flight, attempt 2: %', r; end if;
+  -- A stale pending attempt (over 15 minutes) may start again.
+  update public.ad_report_blocks set attempt_started_at = now() - interval '16 minutes' where id = (b->>'block_id')::uuid;
+  r := public.ad_report_block_open(u, 10, 350, 0);
+  if (r->>'in_flight')::boolean or (r->>'attempt')::int <> 3 then raise exception 'a stale attempt should restart as attempt 3: %', r; end if;
+  b := r;
   r := public.ad_report_block_paid((b->>'block_id')::uuid, 'pi_1');
   if not (r->>'applied')::boolean then raise exception 'paid should apply'; end if;
   r := public.ad_report_block_paid((b->>'block_id')::uuid, 'pi_1');
@@ -102,7 +111,7 @@ begin
     if i = 9 then
       if (r->>'recharge_due')::boolean then raise exception 'recharge_due must stop once a block is open'; end if;
       b := public.ad_report_block_open(u2, 10, 350, 0);
-      if not (b->>'existing')::boolean then raise exception 'a second open must return the existing block'; end if;
+      if not (b->>'existing')::boolean or not (b->>'in_flight')::boolean then raise exception 'a second open must return the existing block in flight'; end if;
     end if;
   end loop;
   select count(*) into n from public.ad_report_blocks where owner_id = u2;

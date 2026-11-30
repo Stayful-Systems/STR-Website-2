@@ -50,6 +50,8 @@ export interface BlockOpen {
   attempt: number;
   status: string;
   existing: boolean;
+  /** A payment attempt is already running for this block: start no second one. */
+  inFlight: boolean;
 }
 
 export interface OwnerPackAds {
@@ -65,6 +67,8 @@ export interface AdReportStore {
   blockPaid(blockId: string, paymentIntentId: string): Promise<{ applied: boolean }>;
   blockFailed(blockId: string, code: string, disputed?: boolean): Promise<{ applied: boolean; firstFailure: boolean }>;
   account(ownerId: string): Promise<AccountRow | null>;
+  /** A block that is not yet paid (pending or failed): at most one per owner. */
+  hasUnpaidBlock(ownerId: string): Promise<boolean>;
   adLead(leadId: string): Promise<AdLeadRow | null>;
   /** Held leads, oldest first. */
   heldLeads(ownerId: string, limit: number): Promise<AdLeadRow[]>;
@@ -120,8 +124,8 @@ export function liveAdReportStore(): AdReportStore {
     async blockOpen(ownerId, size, pricePence, vatPence) {
       const { data, error } = await db().rpc('ad_report_block_open', { p_owner: ownerId, p_size: size, p_price: pricePence, p_vat: vatPence });
       if (error) fail('block_open', error.code);
-      const d = data as { block_id: string; block_no: number; attempt: number; status: string; existing: boolean };
-      return { blockId: d.block_id, blockNo: d.block_no, attempt: d.attempt, status: d.status, existing: d.existing === true };
+      const d = data as { block_id: string; block_no: number; attempt: number; status: string; existing: boolean; in_flight?: boolean };
+      return { blockId: d.block_id, blockNo: d.block_no, attempt: d.attempt, status: d.status, existing: d.existing === true, inFlight: d.in_flight === true };
     },
     async blockPaid(blockId, paymentIntentId) {
       const { data, error } = await db().rpc('ad_report_block_paid', { p_block: blockId, p_pi: paymentIntentId });
@@ -138,6 +142,12 @@ export function liveAdReportStore(): AdReportStore {
       const { data, error } = await db().from('ad_report_accounts').select(ACCOUNT_COLS).eq('owner_id', ownerId).maybeSingle();
       if (error) fail('account read', error.code);
       return data ? toAccount(data as AccountDb) : null;
+    },
+    async hasUnpaidBlock(ownerId) {
+      const { count, error } = await db()
+        .from('ad_report_blocks').select('id', { count: 'exact', head: true }).eq('owner_id', ownerId).in('status', ['pending', 'failed']);
+      if (error) fail('unpaid block read', error.code);
+      return (count ?? 0) > 0;
     },
     async adLead(leadId) {
       const { data, error } = await db().from('ad_report_leads').select(LEAD_COLS).eq('lead_id', leadId).maybeSingle();

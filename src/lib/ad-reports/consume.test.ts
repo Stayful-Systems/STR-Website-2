@@ -21,7 +21,7 @@ function fake(opts: { leadState?: AdLeadRow['state'] | null; consume?: StoreCons
     account: async () => opts.account ?? null,
     heldCount: async () => opts.held ?? 0,
   } as unknown as AdReportStore;
-  let charges: string[] = [];
+  const charges: string[] = [];
   const deps = { store, chargeNextBlock: async (o: string) => void charges.push(o) };
   return { deps, calls, charges: () => charges };
 }

@@ -11017,6 +11017,7 @@ create table if not exists public.ad_report_blocks (
   paid_at timestamptz,
   failed_at timestamptz
 );
+alter table public.ad_report_blocks add column if not exists attempt_started_at timestamptz;
 alter table public.ad_report_blocks drop constraint if exists ad_report_blocks_status_check;
 alter table public.ad_report_blocks add constraint ad_report_blocks_status_check
   check (status in ('pending', 'paid', 'failed', 'disputed'));
@@ -11211,8 +11212,11 @@ $$;
 revoke all on function public.ad_report_release(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.ad_report_release(uuid, text, text) to service_role;
 
--- ad_report_block_open(owner, size, price, vat): the next block, or the
--- existing unpaid one (a retry: attempts + 1, back to pending).
+-- ad_report_block_open(owner, size, price, vat): the next block, or a retry of
+-- the failed one (attempts + 1, back to pending). A block already pending is
+-- in flight: no new attempt (in_flight true), so two callers can never both
+-- charge. A pending attempt older than 15 minutes is stale (a crash) and may
+-- start again.
 create or replace function public.ad_report_block_open(p_owner uuid, p_size integer, p_price integer, p_vat integer)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -11221,18 +11225,23 @@ begin
   perform 1 from public.ad_report_accounts where owner_id = p_owner for update;
   select * into v_row from public.ad_report_blocks where owner_id = p_owner and status in ('pending', 'failed') for update;
   if found then
-    update public.ad_report_blocks set attempts = attempts + 1, status = 'pending'
+    if v_row.status = 'pending' and v_row.attempt_started_at is not null
+       and v_row.attempt_started_at > now() - interval '15 minutes' then
+      return jsonb_build_object('block_id', v_row.id, 'block_no', v_row.block_no, 'attempt', v_row.attempts,
+                                'status', v_row.status, 'existing', true, 'in_flight', true);
+    end if;
+    update public.ad_report_blocks set attempts = attempts + 1, status = 'pending', attempt_started_at = now()
      where id = v_row.id returning * into v_row;
     return jsonb_build_object('block_id', v_row.id, 'block_no', v_row.block_no, 'attempt', v_row.attempts,
-                              'status', v_row.status, 'existing', true);
+                              'status', v_row.status, 'existing', true, 'in_flight', false);
   end if;
-  insert into public.ad_report_blocks (owner_id, block_no, size, price_pence, vat_pence, amount_pence, status, attempts)
+  insert into public.ad_report_blocks (owner_id, block_no, size, price_pence, vat_pence, amount_pence, status, attempts, attempt_started_at)
   values (p_owner,
           coalesce((select max(block_no) from public.ad_report_blocks where owner_id = p_owner), 0) + 1,
-          p_size, p_price, coalesce(p_vat, 0), p_size * p_price + coalesce(p_vat, 0), 'pending', 1)
+          p_size, p_price, coalesce(p_vat, 0), p_size * p_price + coalesce(p_vat, 0), 'pending', 1, now())
   returning * into v_row;
   return jsonb_build_object('block_id', v_row.id, 'block_no', v_row.block_no, 'attempt', v_row.attempts,
-                            'status', v_row.status, 'existing', false);
+                            'status', v_row.status, 'existing', false, 'in_flight', false);
 end;
 $$;
 revoke all on function public.ad_report_block_open(uuid, integer, integer, integer) from public, anon, authenticated;
@@ -11304,5 +11313,12 @@ end;
 $$;
 revoke all on function public.ad_report_block_failed(uuid, text, boolean) from public, anon, authenticated;
 grant execute on function public.ad_report_block_failed(uuid, text, boolean) to service_role;
+
+-- Batch 69: a prepaid block payment is a member payment of its own kind.
+do $$
+begin
+  alter table public.member_payments drop constraint if exists member_payments_kind_check;
+  alter table public.member_payments add constraint member_payments_kind_check check (kind in ('starter_pack', 'topup', 'auto_topup', 'subscription', 'ad_report_block'));
+end $$;
 
 notify pgrst, 'reload schema';

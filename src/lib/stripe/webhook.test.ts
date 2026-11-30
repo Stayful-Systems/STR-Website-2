@@ -1668,3 +1668,88 @@ test('Batch 34: an Academy trial cancelled before any paid month forfeits only i
   assert.equal(trialEndedUnpaid({ trial_end: end, ended_at: start + 86400 }, new Date(), true), true);
   assert.equal(trialEndedUnpaid({ trial_end: end, ended_at: end + 86400 }, new Date(), null), false, 'cannot tell: kept');
 });
+
+// ─── Batch 69: ad report cards and block payments ───────────────────────────
+
+function adDeps(piMeta: Record<string, string> | null = { kind: 'ad_report_block', user_id: 'u1', block_id: 'b1', block_no: '2', size: '10' }) {
+  const deps = fakeDeps();
+  const ad: Record<string, unknown[][]> = {};
+  const rec = (n: string) => (...a: unknown[]) => {
+    (ad[n] ??= []).push(a);
+  };
+  let needsCard = false;
+  deps.adReports = {
+    setupPaymentMethod: async () => 'pm_new',
+    blockPaid: async (...a) => rec('blockPaid')(...a),
+    blockFailed: async (...a) => rec('blockFailed')(...a),
+    cardUpdated: async (...a) => rec('cardUpdated')(...a),
+    accountNeedsCard: async () => needsCard,
+  };
+  if (piMeta) deps.retrievePaymentIntent = async (id) => ({ id, customer: 'cus_1', amount: piMeta.kind === 'topup' ? 2500 : 3500, metadata: piMeta }) as unknown as Stripe.PaymentIntent;
+  return { deps, ad, setNeedsCard: (v: boolean) => void (needsCard = v) };
+}
+
+test('Batch 69: a saved ad report card is kept, logged and pays what is owed', async () => {
+  const { deps, ad } = adDeps();
+  const r = await handleStripeEvent(ev('checkout.session.completed', { mode: 'setup', customer: 'cus_1', client_reference_id: 'u1', setup_intent: 'seti_1', metadata: { kind: 'ad_report_card', user_id: 'u1' } }), deps);
+  assert.equal(r.handled, true);
+  assert.deepEqual(deps.calls.savePaymentMethod![0], ['u1', 'cus_1', 'pm_new']);
+  assert.equal(deps.activity[0].kind, 'ad_report_card_added');
+  assert.deepEqual(ad.cardUpdated![0], ['u1']);
+  assert.equal(deps.calls.updateProfile, undefined);
+});
+
+test('Batch 69: a succeeded block payment is passed on; a failed one fails the block', async () => {
+  const { deps, ad } = adDeps();
+  const meta = { kind: 'ad_report_block', user_id: 'u1', block_id: 'b1', block_no: '2', size: '10' };
+  const ok = await handleStripeEvent(ev('payment_intent.succeeded', { id: 'pi_b', customer: 'cus_1', amount: 3500, metadata: meta }), deps);
+  assert.equal(ok.handled, true);
+  assert.deepEqual((ad.blockPaid![0][0] as { blockId: string; size: number }).blockId, 'b1');
+  assert.equal((ad.blockPaid![0][0] as { size: number }).size, 10);
+  assert.equal(deps.calls.grantTopup, undefined);
+  const bad = await handleStripeEvent(ev('payment_intent.payment_failed', { id: 'pi_b', metadata: meta, last_payment_error: { code: 'card_declined' } }), deps);
+  assert.equal(bad.handled, true);
+  assert.deepEqual(ad.blockFailed![0][0], { userId: 'u1', blockId: 'b1', blockNo: 2, code: 'card_declined', disputed: false });
+});
+
+test('Batch 69: payment_intent.payment_failed for any other payment is left alone', async () => {
+  const { deps, ad } = adDeps();
+  const r = await handleStripeEvent(ev('payment_intent.payment_failed', { id: 'pi_t', metadata: { kind: 'topup', user_id: 'u1' } }), deps);
+  assert.equal(r.handled, false);
+  assert.equal(ad.blockFailed, undefined);
+});
+
+test('Batch 69: a dispute on an ad report block fails the block as disputed and nothing else', async () => {
+  const { deps, ad } = adDeps();
+  const r = await handleStripeEvent(ev('charge.dispute.created', { id: 'dp_9', payment_intent: 'pi_b', amount: 3500 }), deps);
+  assert.equal(r.handled, true);
+  assert.deepEqual(ad.blockFailed![0][0], { userId: 'u1', blockId: 'b1', blockNo: 2, code: 'disputed', disputed: true });
+  assert.equal(deps.calls.refundTopup, undefined);
+});
+
+test('Batch 69: a dispute on a top-up still behaves as before, and ad reports are not touched', async () => {
+  const { deps, ad } = adDeps({ kind: 'topup', user_id: 'u1', amount_pence: '2500' });
+  const r = await handleStripeEvent(ev('charge.dispute.created', { id: 'dp_1', payment_intent: 'pi_t', amount: 2500 }), deps);
+  assert.equal(r.handled, true);
+  assert.equal(ad.blockFailed, undefined);
+  assert.deepEqual(deps.calls.refundTopup![0], ['u1', 'pi:pi_t', 2500, 'disputed']);
+});
+
+test('Batch 69: a top-up payment_intent.succeeded is unchanged', async () => {
+  const { deps, ad } = adDeps();
+  const r = await handleStripeEvent(ev('payment_intent.succeeded', { id: 'pi_t', customer: 'cus_1', amount: 2500, amount_received: 2500, metadata: { kind: 'topup', user_id: 'u1', amount_pence: '2500' } }), deps);
+  assert.equal(r.handled, true);
+  assert.equal(deps.calls.grantTopup![0][1], 2500);
+  assert.equal(ad.blockPaid, undefined);
+});
+
+test('Batch 69: a card attached for a member whose ad reports wait on one pays the block; otherwise not', async () => {
+  const { deps, ad, setNeedsCard } = adDeps();
+  const pm = { id: 'pm_2', customer: 'cus_1' };
+  await handleStripeEvent(ev('payment_method.attached', pm), deps);
+  assert.equal(deps.calls.savePaymentMethod!.length, 1);
+  assert.equal(ad.cardUpdated, undefined);
+  setNeedsCard(true);
+  await handleStripeEvent(ev('payment_method.attached', pm), deps);
+  assert.deepEqual(ad.cardUpdated![0], ['u1']);
+});
