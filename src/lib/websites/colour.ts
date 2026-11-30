@@ -103,3 +103,30 @@ export function brandColour(hex: unknown): BrandColour | null {
 export function brandColourFromPixels(pixels: RgbaPixels, width: number, height: number, opts?: QuantiseOptions): BrandColour | null {
   return brandColour(dominantColour(pixels, width, height, opts));
 }
+
+/**
+ * A colour a person TYPED (Zac, 30 Nov 2026: customers who know their brand's code), as #rrggbb, or null when it cannot
+ * be read. Accepted, spaces and case ignored:
+ *   #1F4E79  1F4E79       six-digit hex, with or without the #
+ *   #1A5     1A5          three-digit hex (each digit doubled: #11AA55)
+ *   rgb(31, 78, 121)      rgb(), commas or spaces, each 0 to 255 (rgba's alpha is ignored: brand colours are solid)
+ *   31, 78, 121           three numbers 0 to 255
+ * Anything else (a colour name, a percentage, a number over 255) is null; the picker then says so in plain words.
+ */
+export function parseColourInput(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim().toLowerCase();
+  if (s === '' || s.length > 40) return null;
+  const hex = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/.exec(s);
+  if (hex) {
+    const h = hex[1].length === 3 ? hex[1].split('').map((c) => c + c).join('') : hex[1];
+    return parseHexColour(`#${h}`);
+  }
+  const fn = /^rgba?\(\s*(.*?)\s*\)$/.exec(s);
+  const body = fn ? fn[1] : s;
+  const parts = body.split(/\s*[,\s/]\s*/).filter((p) => p !== '');
+  if (parts.length < 3 || parts.length > (fn ? 4 : 3)) return null;
+  const rgb = parts.slice(0, 3).map((p) => (/^\d{1,3}$/.test(p) ? Number(p) : NaN));
+  if (rgb.some((n) => !(n >= 0 && n <= 255))) return null;
+  return parseHexColour(`#${rgb.map((n) => n.toString(16).padStart(2, '0')).join('')}`);
+}

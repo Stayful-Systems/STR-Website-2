@@ -7,7 +7,7 @@ import { replaceInputFile, prepareLogo, shrinkIfNeeded } from "@/lib/images/shri
 import { LOGO_ACCEPT, LOGO_HELP } from "@/lib/images/shrink-plan";
 import { BRAND_SWATCHES } from "@/lib/management/setup";
 import { checkSite, type CheckProblem } from "@/lib/websites/checks";
-import { dominantColour } from "@/lib/websites/colour";
+import { dominantColour, parseColourInput } from "@/lib/websites/colour";
 import type { SiteCopy, SiteSettings } from "@/lib/websites/page-model";
 import { renderSitePage } from "@/lib/websites/render";
 import { siteBase } from "@/lib/websites/urls";
@@ -130,9 +130,35 @@ const validHex = (c: string | null | undefined): c is string => typeof c === "st
 /**
  * The eight swatches, "Custom" and the picker. `onPick` says the member chose it by hand. An empty value (no colour
  * yet: the lead database ads screen's brand card) shows nothing chosen; "Custom" then starts from the first swatch.
+ *
+ * 30 Nov 2026: a box to TYPE the colour too (a phone's own picker has no box to type into), read by colour.ts
+ * parseColourInput: #1F4E79, 1F4E79, #1A5, rgb(31, 78, 121) or 31, 78, 121. A colour that can be read is picked as it is
+ * typed; one that cannot shows a plain line once the box is left, and the colour already chosen stays.
  */
 export function ColourPicker({ value, onPick }: { value: string; onPick: (hex: string) => void }) {
   const [custom, setCustom] = useState(value !== "" && !isSwatch(value));
+  const typedId = useId();
+  const [typed, setTyped] = useState(validHex(value) ? value.toUpperCase() : "");
+  const [unreadable, setUnreadable] = useState(false);
+  // A swatch, the picker or the logo changed the colour: the box shows it (unless it is what was typed). Adjusted while
+  // rendering, React's pattern for state that follows a prop, so no effect is needed.
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    if (validHex(value) && parseColourInput(typed) !== value.toLowerCase()) {
+      setTyped(value.toUpperCase());
+      setUnreadable(false);
+    }
+  }
+  function onType(raw: string) {
+    setTyped(raw);
+    const hex = parseColourInput(raw);
+    if (hex) {
+      setUnreadable(false);
+      setCustom(!isSwatch(hex));
+      onPick(hex.toUpperCase());
+    }
+  }
   return (
     <fieldset>
       <legend className={labelCls}>Brand colour</legend>
@@ -163,6 +189,32 @@ export function ColourPicker({ value, onPick }: { value: string; onPick: (hex: s
         </button>
       </div>
       {custom ? <input type="color" aria-label="Pick your colour" value={validHex(value) ? value : "#2E3D2B"} onChange={(e) => onPick(e.target.value)} className="mt-3 h-10 w-20 cursor-pointer rounded border border-border bg-background" /> : null}
+      <div className="mt-3">
+        <label htmlFor={typedId} className="block text-sm font-medium">
+          Or type your colour
+        </label>
+        <div className="mt-1 flex items-center gap-2">
+          <span aria-hidden="true" className="h-10 w-10 shrink-0 rounded-full border border-border" style={{ background: validHex(value) ? value : "transparent" }} />
+          <input
+            id={typedId}
+            value={typed}
+            onChange={(e) => onType(e.target.value)}
+            onBlur={() => setUnreadable(typed.trim() !== "" && parseColourInput(typed) === null)}
+            inputMode="text"
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={40}
+            placeholder="#1F4E79"
+            aria-invalid={unreadable ? true : undefined}
+            aria-describedby={`${typedId}-help`}
+            className={`${field} max-w-[14rem]`}
+          />
+        </div>
+        <p id={`${typedId}-help`} className={`mt-1 text-sm ${unreadable ? "font-medium text-[#9b2c2c]" : "text-muted-foreground"}`}>
+          {unreadable ? "We could not read that colour. Try one like #1F4E79 or 31, 78, 121." : "Like #1F4E79, or 31, 78, 121 if you have the red, green and blue numbers."}
+        </p>
+      </div>
     </fieldset>
   );
 }

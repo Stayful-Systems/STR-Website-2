@@ -207,3 +207,11 @@ test('the logo colour: a logo\'s dominant colour from pixels, then the same colo
   assert.equal(c?.primary, '#b91c1c');
   assert.equal(previewPages(SAMPLE_SITE, SAMPLE_SETTINGS, SAMPLE_COPY, { brandColour: c?.primary })![0].site.primary, '#b91c1c');
 });
+
+test('the colour picker has a box to type the colour, read by parseColourInput, with a plain line when it cannot be read', () => {
+  const client = code(read('WebsiteSetup.tsx'));
+  assert.match(client, /Or type your colour/);
+  assert.match(client, /parseColourInput\(raw\)/);
+  assert.match(client, /We could not read that colour/);
+  assert.match(client, /placeholder="#1F4E79"/);
+});
