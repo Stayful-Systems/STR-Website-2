@@ -1709,7 +1709,7 @@ test('Batch 69: a succeeded block payment is passed on; a failed one fails the b
   assert.equal(deps.calls.grantTopup, undefined);
   const bad = await handleStripeEvent(ev('payment_intent.payment_failed', { id: 'pi_b', metadata: meta, last_payment_error: { code: 'card_declined' } }), deps);
   assert.equal(bad.handled, true);
-  assert.deepEqual(ad.blockFailed![0][0], { userId: 'u1', blockId: 'b1', blockNo: 2, code: 'card_declined', disputed: false });
+  assert.deepEqual(ad.blockFailed![0][0], { userId: 'u1', blockId: 'b1', blockNo: 2, code: 'card_declined', disputed: false, paymentIntentId: 'pi_b' });
 });
 
 test('Batch 69: payment_intent.payment_failed for any other payment is left alone', async () => {

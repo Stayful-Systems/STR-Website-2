@@ -32,6 +32,8 @@ export interface AccountRow {
   slotsReserved: number;
   declines: number;
   disputes: number;
+  /** Switched on while no card was saved: the card arriving switches it on. */
+  switchOnPending: boolean;
 }
 
 export interface AdLeadRow {
@@ -52,6 +54,8 @@ export interface BlockOpen {
   existing: boolean;
   /** A payment attempt is already running for this block: start no second one. */
   inFlight: boolean;
+  /** The PaymentIntent of the earlier attempt on this block (null for a new block or one never charged). */
+  paymentIntentId: string | null;
 }
 
 export interface OwnerPackAds {
@@ -65,7 +69,14 @@ export interface AdReportStore {
   release(leadId: string, state: 'unavailable' | 'held', reason: string | null): Promise<void>;
   blockOpen(ownerId: string, size: number, pricePence: number, vatPence: number): Promise<BlockOpen>;
   blockPaid(blockId: string, paymentIntentId: string): Promise<{ applied: boolean }>;
-  blockFailed(blockId: string, code: string, disputed?: boolean): Promise<{ applied: boolean; firstFailure: boolean }>;
+  /** `paymentIntentId`: the failed PaymentIntent; one that is not the block's current one is ignored. */
+  blockFailed(blockId: string, code: string, disputed?: boolean, paymentIntentId?: string | null): Promise<{ applied: boolean; firstFailure: boolean }>;
+  /** Saves the PaymentIntent of the attempt in progress on the block (never on a paid block). */
+  setBlockPaymentIntent(blockId: string, paymentIntentId: string): Promise<void>;
+  /** Leads running for longer than this are given back (SQL ad_report_recover_stale); returns how many. */
+  recoverStale(minutes: number): Promise<number>;
+  /** How many leads are running for longer than this (a read only: the dry run). */
+  staleRunCount(minutes: number): Promise<number>;
   account(ownerId: string): Promise<AccountRow | null>;
   /** A block that is not yet paid (pending or failed): at most one per owner. */
   hasUnpaidBlock(ownerId: string): Promise<boolean>;
@@ -75,7 +86,7 @@ export interface AdReportStore {
   heldCount(ownerId: string): Promise<number>;
   insertAdLead(row: { leadId: string; ownerId: string; funnelId: string | null; packCode: string; state: AdLeadState }): Promise<void>;
   setLeadState(leadId: string, state: AdLeadState, reason?: string | null): Promise<void>;
-  upsertAccount(ownerId: string, patch: Partial<{ switchedOn: boolean; state: AdAccountState; failedAt: string | null }>): Promise<void>;
+  upsertAccount(ownerId: string, patch: Partial<{ switchedOn: boolean; switchOnPending: boolean; state: AdAccountState; failedAt: string | null }>): Promise<void>;
   ownerPackAdCodes(ownerId: string): Promise<OwnerPackAds>;
 }
 
@@ -84,12 +95,12 @@ function fail(what: string, code: string | undefined): never {
   throw new Error('db');
 }
 
-const ACCOUNT_COLS = 'owner_id, switched_on, state, failed_at, slots_paid, slots_used, slots_reserved, declines, disputes';
+const ACCOUNT_COLS = 'owner_id, switched_on, state, failed_at, slots_paid, slots_used, slots_reserved, declines, disputes, switch_on_pending';
 const LEAD_COLS = 'lead_id, owner_id, funnel_id, pack_code, state, reason, created_at';
 
 type AccountDb = {
   owner_id: string; switched_on: boolean; state: AdAccountState; failed_at: string | null;
-  slots_paid: number; slots_used: number; slots_reserved: number; declines: number; disputes: number;
+  slots_paid: number; slots_used: number; slots_reserved: number; declines: number; disputes: number; switch_on_pending: boolean | null;
 };
 type LeadDb = {
   lead_id: string; owner_id: string; funnel_id: string | null; pack_code: string; state: AdLeadState; reason: string | null; created_at: string;
@@ -97,7 +108,7 @@ type LeadDb = {
 
 const toAccount = (r: AccountDb): AccountRow => ({
   ownerId: r.owner_id, switchedOn: r.switched_on, state: r.state, failedAt: r.failed_at,
-  slotsPaid: r.slots_paid, slotsUsed: r.slots_used, slotsReserved: r.slots_reserved, declines: r.declines, disputes: r.disputes,
+  slotsPaid: r.slots_paid, slotsUsed: r.slots_used, slotsReserved: r.slots_reserved, declines: r.declines, disputes: r.disputes, switchOnPending: r.switch_on_pending === true,
 });
 const toLead = (r: LeadDb): AdLeadRow => ({
   leadId: r.lead_id, ownerId: r.owner_id, funnelId: r.funnel_id, packCode: r.pack_code, state: r.state, reason: r.reason, createdAt: r.created_at,
@@ -124,19 +135,34 @@ export function liveAdReportStore(): AdReportStore {
     async blockOpen(ownerId, size, pricePence, vatPence) {
       const { data, error } = await db().rpc('ad_report_block_open', { p_owner: ownerId, p_size: size, p_price: pricePence, p_vat: vatPence });
       if (error) fail('block_open', error.code);
-      const d = data as { block_id: string; block_no: number; attempt: number; status: string; existing: boolean; in_flight?: boolean };
-      return { blockId: d.block_id, blockNo: d.block_no, attempt: d.attempt, status: d.status, existing: d.existing === true, inFlight: d.in_flight === true };
+      const d = data as { block_id: string; block_no: number; attempt: number; status: string; existing: boolean; in_flight?: boolean; payment_intent_id?: string | null };
+      return { blockId: d.block_id, blockNo: d.block_no, attempt: d.attempt, status: d.status, existing: d.existing === true, inFlight: d.in_flight === true, paymentIntentId: d.payment_intent_id ?? null };
     },
     async blockPaid(blockId, paymentIntentId) {
       const { data, error } = await db().rpc('ad_report_block_paid', { p_block: blockId, p_pi: paymentIntentId });
       if (error) fail('block_paid', error.code);
       return { applied: (data as { applied?: boolean } | null)?.applied === true };
     },
-    async blockFailed(blockId, code, disputed = false) {
-      const { data, error } = await db().rpc('ad_report_block_failed', { p_block: blockId, p_code: code, p_disputed: disputed });
+    async blockFailed(blockId, code, disputed = false, paymentIntentId = null) {
+      const { data, error } = await db().rpc('ad_report_block_failed', { p_block: blockId, p_code: code, p_disputed: disputed, p_pi: paymentIntentId });
       if (error) fail('block_failed', error.code);
       const d = (data ?? {}) as { applied?: boolean; first_failure?: boolean };
       return { applied: d.applied === true, firstFailure: d.first_failure === true };
+    },
+    async setBlockPaymentIntent(blockId, paymentIntentId) {
+      const { error } = await db().from('ad_report_blocks').update({ payment_intent_id: paymentIntentId }).eq('id', blockId).neq('status', 'paid');
+      if (error) fail('block payment intent', error.code);
+    },
+    async recoverStale(minutes) {
+      const { data, error } = await db().rpc('ad_report_recover_stale', { p_minutes: minutes });
+      if (error) fail('recover stale', error.code);
+      return Number(data) || 0;
+    },
+    async staleRunCount(minutes) {
+      const cutoff = new Date(Date.now() - minutes * 60_000).toISOString();
+      const { count, error } = await db().from('ad_report_leads').select('lead_id', { count: 'exact', head: true }).eq('state', 'running').lt('started_at', cutoff);
+      if (error) fail('stale run count', error.code);
+      return count ?? 0;
     },
     async account(ownerId) {
       const { data, error } = await db().from('ad_report_accounts').select(ACCOUNT_COLS).eq('owner_id', ownerId).maybeSingle();
@@ -181,6 +207,7 @@ export function liveAdReportStore(): AdReportStore {
     async upsertAccount(ownerId, patch) {
       const row: Record<string, unknown> = { owner_id: ownerId, updated_at: new Date().toISOString() };
       if (patch.switchedOn !== undefined) row.switched_on = patch.switchedOn;
+      if (patch.switchOnPending !== undefined) row.switch_on_pending = patch.switchOnPending;
       if (patch.state !== undefined) row.state = patch.state;
       if (patch.failedAt !== undefined) row.failed_at = patch.failedAt;
       const { error } = await db().from('ad_report_accounts').upsert(row, { onConflict: 'owner_id' });

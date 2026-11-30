@@ -16,7 +16,7 @@ import {
 } from './alerts.ts';
 import type { CronDeps } from './cron.ts';
 import { readAdReportSettings } from './settings-server.ts';
-import type { AccountRow } from './store.ts';
+import { liveAdReportStore, type AccountRow } from './store.ts';
 
 /**
  * Batch 69, Phase 6: the live wiring of the billing alerts (alerts.ts) and of
@@ -74,17 +74,17 @@ export const sendAdReportAlert = (ownerId: string, blockNo: number, kind: AlertS
 export const sendDeclinedAlert = (ownerId: string, blockNo: number, opts: { disputed: boolean }, now: Date = new Date()): Promise<AlertResult> =>
   onDeclinedAlert(ownerId, blockNo, opts, now, liveAlertDeps());
 
-const ACCOUNT_COLS = 'owner_id, switched_on, state, failed_at, slots_paid, slots_used, slots_reserved, declines, disputes';
+const ACCOUNT_COLS = 'owner_id, switched_on, state, failed_at, slots_paid, slots_used, slots_reserved, declines, disputes, switch_on_pending';
 const PROFILE_COLS =
   'plan, plan_code, plan_source, reports_run, stripe_customer_id, stripe_default_payment_method_id, stripe_subscription_id, stripe_subscription_status, subscription_paused_from, subscription_paused_until, subscription_cancel_at';
 
 type AccountDb = {
   owner_id: string; switched_on: boolean; state: AccountRow['state']; failed_at: string | null;
-  slots_paid: number; slots_used: number; slots_reserved: number; declines: number; disputes: number;
+  slots_paid: number; slots_used: number; slots_reserved: number; declines: number; disputes: number; switch_on_pending?: boolean | null;
 };
 const toAccount = (r: AccountDb): AccountRow => ({
   ownerId: r.owner_id, switchedOn: r.switched_on, state: r.state, failedAt: r.failed_at,
-  slotsPaid: r.slots_paid, slotsUsed: r.slots_used, slotsReserved: r.slots_reserved, declines: r.declines, disputes: r.disputes,
+  slotsPaid: r.slots_paid, slotsUsed: r.slots_used, slotsReserved: r.slots_reserved, declines: r.declines, disputes: r.disputes, switchOnPending: r.switch_on_pending === true,
 });
 
 function dbFail(what: string, code: string | undefined): never {
@@ -173,6 +173,8 @@ export function liveCronDeps(): CronDeps {
       const { drainHeldReports } = await import('./drain-hook.ts');
       return drainHeldReports(ownerId, { budgetMs });
     },
+    recoverStale: (minutes) => liveAdReportStore().recoverStale(minutes),
+    staleRunCount: (minutes) => liveAdReportStore().staleRunCount(minutes),
     nowMs: () => Date.now(),
   };
 }

@@ -161,12 +161,12 @@ Notes: screen logic in `src/lib/ad-reports/screen.ts` (tested). The /leads/ads l
 
 Notes: price placeholder is `{ad_report_cost}` (tests ban "price" in names). Admin "Set active" only from contact_only/payment_failed, re-reads state first. The ad-reports cron line sits before website-transfers (a test pins that one as the last cron).
 
-### [ ] Phase 9 — Review + merge prep
+### [x] Phase 9 — Review + merge prep
 - A fresh subagent reviews the whole diff against this plan and the brief's §6 list (credit/card charged twice, free/paid leak, landlord data in Stripe/logs/alerts, Dry runs, idempotent schema, ACCESS_COLUMNS unchanged, cap exemption reachable only by billing).
 - Merge origin/main, rerun every check, open a draft PR. **Stop: the merge is Zac's.**
 
 
-Notes:
+Notes: independent review found 5 defects + gaps, all fixed: stale `running` recovery (`ad_report_recover_stale`, run by the cron), a stale pending block checks its earlier PaymentIntent before retrying, `switch_on_pending` so switching on with no card completes after the card is saved, `already` always answers "on its way", the funnel queue reads 25 and runs at most 5 untagged (ad leads cannot starve it), stale failure webhooks are ignored, the credit guard falls back to lead_sources.ad_code. Not done: `ad_report_slots.block_id` (account-level accounting makes it unnecessary).
 
 ## Files
 - **Create:** `src/lib/ad-reports/**`, `src/app/leads/ads/reports/**`, `src/app/api/internal/ad-reports/route.ts`, `src/app/api/f/[token]/contact/route.ts`, `src/app/admin/ad-packs/AdReports.tsx`, `ad-reports-actions.ts`, `src/lib/email/ad-reports.ts`, `supabase/tests/batch-69-ad-reports-smoke.sql`, `docs/build/batch-69-*.md`.

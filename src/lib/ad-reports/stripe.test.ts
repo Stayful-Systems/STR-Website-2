@@ -17,12 +17,13 @@ import {
 import type { AccountRow } from './store.ts';
 
 const acct = (o: Partial<AccountRow> = {}): AccountRow => ({
-  ownerId: 'O1', switchedOn: true, state: 'active', failedAt: null, slotsPaid: 0, slotsUsed: 0, slotsReserved: 0, declines: 0, disputes: 0, ...o,
+  ownerId: 'O1', switchedOn: true, state: 'active', failedAt: null, slotsPaid: 0, slotsUsed: 0, slotsReserved: 0, declines: 0, disputes: 0, switchOnPending: false, ...o,
 });
 
 function fake(o: {
   paid?: boolean; card?: boolean; account?: AccountRow | null; tax?: boolean; intent?: 'succeeded' | 'requires_action' | 'throw';
   unpaid?: boolean; applied?: boolean; firstFailure?: boolean; attempt?: number;
+  earlierPi?: string | null; earlierStatus?: string; retrieveFails?: boolean;
 } = {}) {
   const log: string[] = [];
   const intents: IntentParams[] = [];
@@ -31,9 +32,10 @@ function fake(o: {
   const receipts: unknown[] = [];
   const declined: unknown[] = [];
   const store = {
-    blockOpen: async (_o: string, size: number, price: number, vat: number) => (log.push(`open:${size}:${price}:${vat}`), { blockId: 'B1', blockNo: 3, attempt: o.attempt ?? 1, status: 'pending', existing: false, inFlight: false }),
+    blockOpen: async (_o: string, size: number, price: number, vat: number) => (log.push(`open:${size}:${price}:${vat}`), { blockId: 'B1', blockNo: 3, attempt: o.attempt ?? 1, status: 'pending', existing: o.earlierPi !== undefined, inFlight: false, paymentIntentId: o.earlierPi ?? null }),
     blockPaid: async () => (log.push('paid'), { applied: o.applied ?? true }),
-    blockFailed: async (_b: string, code: string, disputed?: boolean) => (log.push(`failed:${code}:${disputed === true}`), { applied: true, firstFailure: o.firstFailure ?? true }),
+    blockFailed: async (_b: string, code: string, disputed?: boolean, pi?: string | null) => (log.push(`failed:${code}:${disputed === true}${pi ? `:${pi}` : ''}`), { applied: true, firstFailure: o.firstFailure ?? true }),
+    setBlockPaymentIntent: async (_b: string, id: string) => void log.push(`savepi:${id}`),
     account: async () => (o.account === undefined ? acct() : o.account),
     upsertAccount: async (_o: string, patch: unknown) => void upserts.push(patch),
     hasUnpaidBlock: async () => o.unpaid ?? false,
@@ -47,6 +49,11 @@ function fake(o: {
       intents.push(p);
       if (o.intent === 'throw') throw Object.assign(new Error('declined'), { code: 'card_declined' });
       return { id: 'pi_1', status: o.intent ?? 'succeeded', amount: p.amountPence } as IntentLike;
+    },
+    retrieveIntent: async (id) => {
+      log.push(`retrieve:${id}`);
+      if (o.retrieveFails) throw new Error('stripe down');
+      return { id, status: o.earlierStatus ?? 'canceled', amount: 3500 } as IntentLike;
     },
     recordPayment: async (pi) => void payments.push(pi.id),
     sendReceipt: async (_o, p) => void receipts.push(p),
@@ -157,7 +164,7 @@ test('switchOn needs a paid plan and a card; with no slots it charges the first 
   const r = await switchOn('O1', f.deps);
   assert.equal(r.outcome, 'on');
   assert.equal(r.charge?.outcome, 'paid');
-  assert.deepEqual(f.upserts[0], { switchedOn: true, state: 'active' });
+  assert.deepEqual(f.upserts[0], { switchedOn: true, switchOnPending: false, state: 'active' });
   assert.ok(f.log.includes('activity:ad_reports_switched_on:ad_reports_on:O1:2026-11-30'));
   // slots left: no charge
   const g = fake({ account: acct({ state: 'off', switchedOn: false, slotsPaid: 10, slotsUsed: 2 }) });
@@ -169,7 +176,7 @@ test('switchOn needs a paid plan and a card; with no slots it charges the first 
 test('switchOff keeps the slots: off, nothing else', async () => {
   const f = fake();
   assert.deepEqual(await switchOff('O1', f.deps), { outcome: 'off' });
-  assert.deepEqual(f.upserts, [{ switchedOn: false, state: 'off' }]);
+  assert.deepEqual(f.upserts, [{ switchedOn: false, switchOnPending: false, state: 'off' }]);
 });
 
 test('onCardUpdated pays when payment_failed, contact_only or owing; drains on success; skips otherwise', async () => {
@@ -204,10 +211,85 @@ test('a block already in flight starts no PaymentIntent; two concurrent card upd
   f.deps.store.blockOpen = async () => {
     const inFlight = open;
     open = true;
-    return { blockId: 'B1', blockNo: 3, attempt: 1, status: 'pending', existing: inFlight, inFlight };
+    return { blockId: 'B1', blockNo: 3, attempt: 1, status: 'pending', existing: inFlight, inFlight, paymentIntentId: null };
   };
   const [a, b] = await Promise.all([onCardUpdated('O1', f.deps), onCardUpdated('O1', f.deps)]);
   assert.equal(f.intents.length, 1);
   assert.deepEqual([a.outcome, b.outcome].sort(), ['in_flight', 'paid']);
   assert.equal(f.receipts.length, 1);
+});
+
+test('the PaymentIntent id is saved on the block as soon as it exists, and a decline keeps the declined intent', async () => {
+  const f = fake();
+  await chargeNextBlock('O1', f.deps);
+  assert.ok(f.log.indexOf('savepi:pi_1') >= 0 && f.log.indexOf('savepi:pi_1') < f.log.indexOf('paid'));
+  const d = fake({ intent: 'throw' });
+  d.deps.createIntent = async () => {
+    throw Object.assign(new Error('declined'), { code: 'card_declined', payment_intent: { id: 'pi_dec' } });
+  };
+  await chargeNextBlock('O1', d.deps);
+  assert.ok(d.log.includes('savepi:pi_dec'));
+});
+
+test('a stale pending block asks Stripe about the earlier PaymentIntent first: succeeded is paid, no new charge', async () => {
+  const f = fake({ earlierPi: 'pi_old', earlierStatus: 'succeeded' });
+  assert.equal((await chargeNextBlock('O1', f.deps)).outcome, 'paid');
+  assert.equal(f.intents.length, 0);
+  assert.ok(f.log.includes('retrieve:pi_old') && f.log.includes('paid'));
+  assert.equal(f.receipts.length, 1);
+});
+
+test('a stale pending block whose earlier PaymentIntent is still settling starts no new charge', async () => {
+  for (const status of ['processing', 'requires_action', 'requires_confirmation']) {
+    const f = fake({ earlierPi: 'pi_old', earlierStatus: status });
+    assert.equal((await chargeNextBlock('O1', f.deps)).outcome, 'in_flight', status);
+    assert.equal(f.intents.length, 0, status);
+  }
+});
+
+test('a failed or canceled earlier PaymentIntent lets the new attempt go ahead; one Stripe cannot read charges nothing', async () => {
+  for (const status of ['canceled', 'requires_payment_method']) {
+    const f = fake({ earlierPi: 'pi_old', earlierStatus: status });
+    assert.equal((await chargeNextBlock('O1', f.deps)).outcome, 'paid', status);
+    assert.equal(f.intents.length, 1, status);
+  }
+  const down = fake({ earlierPi: 'pi_old', retrieveFails: true });
+  assert.equal((await chargeNextBlock('O1', down.deps)).outcome, 'error');
+  assert.equal(down.intents.length, 0);
+  // A block with no earlier attempt asks Stripe nothing.
+  const fresh = fake();
+  await chargeNextBlock('O1', fresh.deps);
+  assert.equal(fresh.log.some((l) => l.startsWith('retrieve:')), false);
+});
+
+test('a failure webhook passes its PaymentIntent id on, so the store can ignore an earlier attempt', async () => {
+  const f = fake();
+  await applyBlockFailed(f.deps, { ownerId: 'O1', blockId: 'B1', blockNo: 3, code: 'card_declined', paymentIntentId: 'pi_old' });
+  assert.ok(f.log.includes('failed:card_declined:false:pi_old'));
+});
+
+test('switchOn with no card remembers the wish; the card arriving switches on and charges the first block', async () => {
+  const none = fake({ card: false, account: null });
+  assert.deepEqual(await switchOn('O1', none.deps), { outcome: 'needs_card' });
+  assert.deepEqual(none.upserts, [{ switchedOn: false, switchOnPending: true }]);
+  assert.equal(none.intents.length, 0);
+  // an account that is already on keeps its switch
+  const on = fake({ card: false, account: acct({ switchedOn: true }) });
+  await switchOn('O1', on.deps);
+  assert.deepEqual(on.upserts, [{ switchOnPending: true }]);
+
+  // the card is saved: the webhook calls onCardUpdated, which switches on
+  const pending = fake({ account: acct({ switchedOn: false, state: 'off', switchOnPending: true }) });
+  const r = await onCardUpdated('O1', pending.deps);
+  assert.equal(r.outcome, 'paid');
+  assert.deepEqual(pending.upserts[0], { switchedOn: true, switchOnPending: false, state: 'active' });
+  assert.equal(pending.intents.length, 1);
+  assert.ok(pending.log.includes('drain'));
+  assert.ok(pending.log.some((l) => l.startsWith('activity:ad_reports_switched_on')));
+});
+
+test('a pending switch with a plan that has ended is not switched on', async () => {
+  const f = fake({ paid: false, account: acct({ switchedOn: false, state: 'off', switchOnPending: true }) });
+  assert.equal((await onCardUpdated('O1', f.deps)).outcome, 'plan_ended');
+  assert.equal(f.intents.length, 0);
 });

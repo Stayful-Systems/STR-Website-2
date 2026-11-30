@@ -125,14 +125,13 @@ test('held results run no analysis and answer with the queued wording', async ()
   }
 });
 
-test('already: a lead mid-run under our lease runs; a finished one is not run again', async () => {
-  const mid = runFake({ reserve: 'already', state: 'running' });
-  await runAdLead(mid.deps, mid.send);
-  assert.ok(mid.calls.includes('run'));
-  const done = runFake({ reserve: 'already', state: 'done' });
-  await runAdLead(done.deps, done.send);
-  assert.deepEqual(done.calls, ['start']);
-  assert.equal(done.events[0].stage, 'queued');
+test('already: a lead mid-run or finished is never run again, whatever the lease says; the answer is on its way', async () => {
+  for (const state of ['running', 'done', 'held'] as const) {
+    const f = runFake({ reserve: 'already', state });
+    await runAdLead(f.deps, f.send);
+    assert.deepEqual(f.calls, ['start'], `state ${state}`);
+    assert.deepEqual(f.events, [{ stage: 'queued', progress: 100, message: 'QUEUED' }]);
+  }
 });
 
 test('poor quality: consume gets complete false, no slot, the result is not saved, the landlord sees a neutral line', async () => {

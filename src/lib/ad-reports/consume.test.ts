@@ -102,7 +102,7 @@ test('status: no account is off; failed payment carries the countdown; VAT on sh
 
   const acc: AccountRow = {
     ownerId: 'O1', switchedOn: true, state: 'payment_failed', failedAt: '2026-12-01T10:00:00Z',
-    slotsPaid: 10, slotsUsed: 2, slotsReserved: 1, declines: 1, disputes: 0,
+    slotsPaid: 10, slotsUsed: 2, slotsReserved: 1, declines: 1, disputes: 0, switchOnPending: false,
   };
   const s = await adReportStatus('O1', { ...fake({ account: acc }).deps, settings, stripeTax: true, now });
   assert.equal(s.left, 7);

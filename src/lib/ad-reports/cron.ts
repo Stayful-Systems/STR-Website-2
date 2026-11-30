@@ -14,6 +14,9 @@
  *      fired, for a paid member with a card -> chargeNextBlock
  *   e  held leads and a free report -> the drain (oldest first, five at most)
  *
+ * Before any of that, a lead stuck 'running' (the function was killed mid-report) is given back to held with its
+ * reserved slot (ad_report_recover_stale); a dry run only counts them.
+ *
  * A dry run reads and writes nothing: it lists what is due per owner. Logs
  * carry an owner id and a kind at most.
  */
@@ -36,6 +39,8 @@ export const SWITCHED_CATCH_UP_MS = 48 * 3_600_000;
 /** No new owner is started after this long into a run (the route's limit is 60 s). */
 export const CRON_BUDGET_MS = 40_000;
 export const DRAIN_SLICE_MS = 15_000;
+/** A lead 'running' for longer than this was killed by the function's time limit: it goes back to held. */
+export const STALE_RUN_MINUTES = 10;
 
 export interface CronSettings {
   graceHours: number;
@@ -60,6 +65,10 @@ export interface CronDeps {
   chargeNextBlock(ownerId: string): Promise<unknown>;
   heldCount(ownerId: string): Promise<number>;
   drain(ownerId: string, budgetMs: number): Promise<{ ran: number } | null>;
+  /** Leads running for longer than `minutes`: given back to held with their reservation (SQL). Returns how many. */
+  recoverStale(minutes: number): Promise<number>;
+  /** The same, counted only (a dry run writes nothing). */
+  staleRunCount(minutes: number): Promise<number>;
   nowMs(): number;
 }
 
@@ -79,6 +88,8 @@ export interface CronOwnerEntry {
 export interface CronResult {
   dry: boolean;
   accounts: number;
+  /** Leads stuck 'running' past STALE_RUN_MINUTES: recovered (a real run) or only counted (a dry run). */
+  staleRuns: number;
   truncated: boolean;
   owners: CronOwnerEntry[];
 }
@@ -109,8 +120,15 @@ export async function runAdReportsCron(opts: { dry: boolean; now: Date }, deps: 
   const { dry, now } = opts;
   const started = deps.nowMs();
   const settings = await deps.settings();
+  // First of all, so the account rows read below already have their reservations back. A failure here never stops the run.
+  let staleRuns = 0;
+  try {
+    staleRuns = dry ? await deps.staleRunCount(STALE_RUN_MINUTES) : await deps.recoverStale(STALE_RUN_MINUTES);
+  } catch {
+    console.error('[ad-reports] stale run recovery failed');
+  }
   const accounts = await deps.accounts();
-  const result: CronResult = { dry, accounts: accounts.length, truncated: false, owners: [] };
+  const result: CronResult = { dry, accounts: accounts.length, staleRuns, truncated: false, owners: [] };
 
   for (const acct of accounts) {
     if (acct.state === 'off') continue;

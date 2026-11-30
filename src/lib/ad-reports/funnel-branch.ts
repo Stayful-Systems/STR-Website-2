@@ -95,11 +95,9 @@ export async function runAdLead(deps: AdRunDeps, send: (e: AdEvent) => void): Pr
     return;
   }
   if (started === 'already') {
-    // Ours to run only while it is mid-run under the lease the route holds; a finished or waiting lead is not run again.
-    if ((await deps.leadState()) !== 'running') {
-      queued();
-      return;
-    }
+    // Another run (the drain, or an earlier submission) holds this lead, or it is finished: never run it a second time.
+    queued();
+    return;
   }
 
   let result: unknown;

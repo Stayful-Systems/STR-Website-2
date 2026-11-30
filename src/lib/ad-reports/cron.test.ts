@@ -13,7 +13,7 @@ const at = (h: number) => new Date(T0.getTime() + h * HOUR);
 function acct(o: Partial<AccountRow> = {}): AccountRow {
   return {
     ownerId: 'O1', switchedOn: true, state: 'payment_failed', failedAt: T0.toISOString(),
-    slotsPaid: 10, slotsUsed: 4, slotsReserved: 0, declines: 1, disputes: 0, ...o,
+    slotsPaid: 10, slotsUsed: 4, slotsReserved: 0, declines: 1, disputes: 0, switchOnPending: false, ...o,
   };
 }
 
@@ -25,6 +25,7 @@ function world(o: {
   stalePending?: boolean;
   unpaid?: boolean;
   mobile?: string | null;
+  stale?: number;
 } = {}) {
   const row = acct(o.account);
   const alerts = fakeAlertDeps({ mobile: o.mobile });
@@ -59,6 +60,8 @@ function world(o: {
     chargeNextBlock: async () => void calls.push('charge'),
     heldCount: async () => o.held ?? 0,
     drain: async () => (calls.push('drain'), { ran: 1 }),
+    recoverStale: async (minutes) => (calls.push(`recoverStale:${minutes}`), o.stale ?? 0),
+    staleRunCount: async (minutes) => (calls.push(`staleRunCount:${minutes}`), o.stale ?? 0),
     nowMs: () => 0,
   };
   const emailKinds = () => alerts.log.emails.map((e) => e.kind);
@@ -196,7 +199,7 @@ test('held leads and a free report run the drain; no free report or a switched-o
 test('a dry run calls no write or send, and lists what is due per owner', async () => {
   const w = world({ held: 2, stalePending: true });
   const r = await runAdReportsCron({ dry: true, now: at(24) }, w.deps);
-  assert.deepEqual(w.calls, []);
+  assert.deepEqual(w.calls, ['staleRunCount:10']);
   assert.equal(w.alerts.log.emails.length, 0);
   assert.equal(w.alerts.log.sms.length, 0);
   assert.equal(w.alerts.claimed.size, 0);
@@ -215,7 +218,7 @@ test('a dry run calls no write or send, and lists what is due per owner', async 
 test('a dry run of a plan that ended says so and writes nothing', async () => {
   const w = world({ account: { state: 'active', failedAt: null, slotsUsed: 10 }, paid: false });
   const r = await runAdReportsCron({ dry: true, now: T0 }, w.deps);
-  assert.deepEqual(w.calls, []);
+  assert.deepEqual(w.calls, ['staleRunCount:10']);
   assert.equal(r.owners[0]!.wouldPlanEnd, true);
   assert.deepEqual(r.owners[0]!.alertsDue, ['plan_ended_switched']);
 });
@@ -239,5 +242,30 @@ test('an off account is left alone, and one owner failing does not stop the rest
   assert.equal(n, 1);
   assert.ok(r.owners.some((o) => o.ownerId === 'BAD' && o.error === true));
   assert.ok(!r.owners.some((o) => o.ownerId === 'OFF'));
+  assert.deepEqual(w.emailKinds(), ['declined']);
+});
+
+test('a lead stuck running is given back first: the recovery runs before anything else and its count is reported', async () => {
+  const w = world({ stale: 2 });
+  const r = await runAdReportsCron({ dry: false, now: at(0.5) }, w.deps);
+  assert.equal(w.calls[0], 'recoverStale:10');
+  assert.equal(r.staleRuns, 2);
+});
+
+test('a dry run only counts stale runs and writes nothing', async () => {
+  const w = world({ stale: 3 });
+  const r = await runAdReportsCron({ dry: true, now: at(0.5) }, w.deps);
+  assert.deepEqual(w.calls, ['staleRunCount:10']);
+  assert.equal(w.calls.includes('recoverStale:10'), false);
+  assert.equal(r.staleRuns, 3);
+});
+
+test('a failing recovery never stops the cron', async () => {
+  const w = world();
+  w.deps.recoverStale = async () => {
+    throw new Error('db');
+  };
+  const r = await runAdReportsCron({ dry: false, now: at(0.5) }, w.deps);
+  assert.equal(r.staleRuns, 0);
   assert.deepEqual(w.emailKinds(), ['declined']);
 });

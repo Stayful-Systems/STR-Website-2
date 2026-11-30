@@ -60,10 +60,11 @@ function coreDeps(o: { card: boolean; intents: IntentParams[] }): StripeCoreDeps
       blockOpen: async () => {
         opened += 1;
         // The second caller finds the first one's block already being paid.
-        return { blockId: 'B1', blockNo: 1, attempt: 1, status: 'pending', existing: opened > 1, inFlight: opened > 1 };
+        return { blockId: 'B1', blockNo: 1, attempt: 1, status: 'pending', existing: opened > 1, inFlight: opened > 1, paymentIntentId: null };
       },
       blockPaid: async () => ({ applied: true }),
       blockFailed: async () => ({ applied: true, firstFailure: true }),
+      setBlockPaymentIntent: async () => {},
       account: async () => null,
       upsertAccount: async () => {},
       hasUnpaidBlock: async () => false,
@@ -72,6 +73,7 @@ function coreDeps(o: { card: boolean; intents: IntentParams[] }): StripeCoreDeps
     stripeTax: false,
     profile: async () => ({ email: 'a@b.c', stripeCustomerId: 'cus_1', defaultPaymentMethodId: o.card ? 'pm_1' : null, paid: true }),
     createIntent: async (p) => (o.intents.push(p), { id: 'pi_1', status: 'succeeded', amount: p.amountPence }),
+    retrieveIntent: async (id) => ({ id, status: 'canceled', amount: 0 }),
     recordPayment: async () => {},
     sendReceipt: async () => {},
     onDeclined: async () => {},

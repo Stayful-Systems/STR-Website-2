@@ -138,6 +138,39 @@ begin
     if i = 3 and r->>'result' <> 'held_cap' then raise exception 'third reserve should be held_cap, got %', r; end if;
   end loop;
 
+  -- Stale run recovery: ls[1] and ls[2] are running (cap 2, both reserved). One stuck for 11 minutes goes back to held.
+  select slots_reserved into n from public.ad_report_accounts where owner_id = u2;
+  if n <> 2 then raise exception 'two reservations expected before recovery, got %', n; end if;
+  update public.ad_report_leads set started_at = now() - interval '11 minutes' where lead_id = ls[1];
+  if public.ad_report_recover_stale(10) <> 1 then raise exception 'one stale run should be recovered'; end if;
+  if (select state from public.ad_report_leads where lead_id = ls[1]) <> 'held'
+     or (select started_at from public.ad_report_leads where lead_id = ls[1]) is not null
+     or (select reason from public.ad_report_leads where lead_id = ls[1]) <> 'stale_run' then
+    raise exception 'a recovered lead must be held, started_at null, reason stale_run';
+  end if;
+  select slots_reserved into n from public.ad_report_accounts where owner_id = u2;
+  if n <> 1 then raise exception 'recovery must give one reservation back, got %', n; end if;
+  if public.ad_report_recover_stale(10) <> 0 then raise exception 'recovery is idempotent'; end if;
+  if (select state from public.ad_report_leads where lead_id = ls[2]) <> 'running' then raise exception 'a fresh run must be left alone'; end if;
+  -- The reset lead no longer counts toward the day's cap (1 running now, cap 2): it can be reserved again.
+  r := public.ad_report_reserve(ls[1]);
+  if r->>'result' <> 'reserved' then raise exception 'a recovered lead should reserve again under the cap, got %', r; end if;
+
+  -- A failure for an earlier PaymentIntent is ignored; the block's current one applies.
+  b := public.ad_report_block_open(u2, 10, 350, 0);
+  if b->>'payment_intent_id' is not null then raise exception 'no PaymentIntent saved yet'; end if;
+  update public.ad_report_blocks set payment_intent_id = 'pi_new' where id = (b->>'block_id')::uuid;
+  r := public.ad_report_block_failed((b->>'block_id')::uuid, 'card_declined', false, 'pi_old');
+  if (r->>'applied')::boolean then raise exception 'a failure for an earlier PaymentIntent must be ignored'; end if;
+  if (select status from public.ad_report_blocks where id = (b->>'block_id')::uuid) <> 'pending' then raise exception 'the block must stay pending'; end if;
+  r := public.ad_report_block_failed((b->>'block_id')::uuid, 'card_declined', false, 'pi_new');
+  if not (r->>'applied')::boolean then raise exception 'a failure for the current PaymentIntent applies'; end if;
+  b := public.ad_report_block_open(u2, 10, 350, 0);
+  if b->>'payment_intent_id' <> 'pi_new' then raise exception 'a retry must see the earlier PaymentIntent id, got %', b; end if;
+
+  -- switch_on_pending defaults to false.
+  if (select switch_on_pending from public.ad_report_accounts where owner_id = u2) then raise exception 'switch_on_pending defaults to false'; end if;
+
   -- Settings seeded.
   select count(*) into n from public.billing_settings where key in
     ('ad_report_price_pence', 'ad_report_block_size', 'ad_report_recharge_at', 'ad_report_daily_cap', 'ad_report_grace_hours');

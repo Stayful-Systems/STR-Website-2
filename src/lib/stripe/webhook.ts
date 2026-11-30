@@ -175,7 +175,7 @@ export interface AdReportWebhookDeps {
   /** A block's payment succeeded: block paid, Total paid, one receipt (all once only). */
   blockPaid(p: { userId: string; blockId: string; pi: Stripe.PaymentIntent; size: number }): Promise<unknown>;
   /** A block's payment failed or was disputed: the block failed, and the decline alerts on the first failure (a dispute also emails the admins). */
-  blockFailed(p: { userId: string; blockId: string; blockNo: number; code: string; disputed: boolean }): Promise<unknown>;
+  blockFailed(p: { userId: string; blockId: string; blockNo: number; code: string; disputed: boolean; paymentIntentId?: string }): Promise<unknown>;
   /** A card was saved: pay any outstanding block. */
   cardUpdated(userId: string): Promise<unknown>;
   /** The member's ad reports are on payment_failed or contact_only. */
@@ -815,7 +815,7 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
       const facts = adBlockFacts(pi);
       if (!facts) return { handled: false, note: 'not an ad report block' };
       if (!deps.adReports) return { handled: false, note: 'ad reports not configured' };
-      await deps.adReports.blockFailed({ userId: facts.userId, blockId: facts.blockId, blockNo: facts.blockNo, code: pi.last_payment_error?.code ?? pi.last_payment_error?.decline_code ?? 'card_declined', disputed: false });
+      await deps.adReports.blockFailed({ userId: facts.userId, blockId: facts.blockId, blockNo: facts.blockNo, code: pi.last_payment_error?.code ?? pi.last_payment_error?.decline_code ?? 'card_declined', disputed: false, paymentIntentId: pi.id });
       return { handled: true, note: 'ad report block failed' };
     }
 

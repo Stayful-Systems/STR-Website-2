@@ -65,6 +65,7 @@ export function liveStripeCoreDeps(): StripeCoreDeps {
         },
         { idempotencyKey: p.idempotencyKey },
       ),
+    retrieveIntent: (id) => getStripe().paymentIntents.retrieve(id),
     recordPayment: async (pi, ownerId) => {
       await recordPayment(paymentFromIntent(pi, ownerId));
     },
@@ -113,7 +114,7 @@ export function liveAdReportWebhookDeps(): AdReportWebhookDeps {
       return typeof pm === 'string' ? pm : (pm?.id ?? null);
     },
     blockPaid: (p) => applyBlockPaid(liveStripeCoreDeps(), { ownerId: p.userId, blockId: p.blockId, pi: p.pi, size: p.size }),
-    blockFailed: (p) => applyBlockFailed(liveStripeCoreDeps(), { ownerId: p.userId, blockId: p.blockId, blockNo: p.blockNo, code: p.code, disputed: p.disputed }),
+    blockFailed: (p) => applyBlockFailed(liveStripeCoreDeps(), { ownerId: p.userId, blockId: p.blockId, blockNo: p.blockNo, code: p.code, disputed: p.disputed, paymentIntentId: p.paymentIntentId }),
     cardUpdated: (userId) => cardUpdated(userId, liveStripeCoreDeps()),
     accountNeedsCard: async (userId) => {
       const a = await liveAdReportStore().account(userId);

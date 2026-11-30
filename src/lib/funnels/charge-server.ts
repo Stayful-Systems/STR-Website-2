@@ -53,10 +53,22 @@ export function analysisBilling(q: LeadQuote): { markupOverride?: number; fixedP
   return q.mode === 'tiers' ? { fixedPrice: true, reserveBasePence: q.holdBasePence } : { markupOverride: q.markupOverride };
 }
 
+/**
+ * True for an ad report lead. When the ad_report_leads read fails, fail SAFE: a lead that arrived with a pack code
+ * (a lead_sources.ad_code) is treated as an ad lead (no credit charge); one with none, or when that read fails too,
+ * is not, so an untagged lead is charged as before.
+ */
 async function isAdReportLead(leadId: string): Promise<boolean> {
+  const db = createAdminClient();
   try {
-    const { data, error } = await createAdminClient().from('ad_report_leads').select('lead_id').eq('lead_id', leadId).maybeSingle();
-    return !error && Boolean(data);
+    const { data, error } = await db.from('ad_report_leads').select('lead_id').eq('lead_id', leadId).maybeSingle();
+    if (!error) return Boolean(data);
+  } catch {
+    /* fall through to the pack-code check */
+  }
+  try {
+    const { data, error } = await db.from('lead_sources').select('ad_code').eq('lead_id', leadId).maybeSingle();
+    return !error && Boolean((data as { ad_code?: string | null } | null)?.ad_code);
   } catch {
     return false;
   }
@@ -77,7 +89,9 @@ export interface LeadCharge {
 export async function chargeFunnelLead(o: { funnel: Pick<Funnel, 'id' | 'userId' | 'name'>; leadId: string; quote: LeadQuote; actionId: string | null }): Promise<LeadCharge | null> {
   if (o.quote.mode !== 'tiers' || !hasServiceRole()) return null;
   // Batch 69: a lead from a member's own ad is paid by their card blocks, never charged here (belt and braces:
-  // the route does not send one, and the SQL refuses a double charge). A read error carries on as before.
+  // the route does not send one). funnel_lead_charge does NOT check ad leads itself; the other way round,
+  // ad_report_consume refuses a lead already in funnel_lead_charges. If the ad_report_leads read fails, a lead with a
+  // pack-code lead_sources row is not charged (fail safe); one without carries on as before.
   if (await isAdReportLead(o.leadId)) return null;
   try {
     const { data, error } = await createAdminClient().rpc('funnel_lead_charge', {

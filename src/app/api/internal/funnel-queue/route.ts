@@ -46,6 +46,8 @@ export const maxDuration = 60;
 
 /** Kept small: each lead is a full analysis, and the cron has 60 seconds. */
 const MAX_PER_RUN = 5;
+/** The oldest queued leads read, so held ad leads (left at 'queued' for days) cannot starve the untagged ones behind them. */
+const READ_WINDOW = MAX_PER_RUN * 5;
 /** Older than this and the prospect has moved on; do not spend on it. */
 const MAX_AGE_DAYS = 14;
 /** No new lead is started after this long into the run (D13). */
@@ -75,23 +77,17 @@ export async function GET(request: Request) {
   const started = Date.now();
   const cutoff = new Date(started - MAX_AGE_DAYS * 86_400_000).toISOString();
 
-  // Batch 69: ad report leads (a member's own ads, paid by card blocks) are never run here; left out of the read so
-  // they cannot crowd the five a run takes. A read error leaves the in-loop check below as the guard.
-  const adIds = await admin.from('ad_report_leads').select('lead_id').gte('created_at', cutoff).limit(1000);
-  const skipIds = adIds.error ? [] : ((adIds.data ?? []) as { lead_id: string }[]).map((r) => r.lead_id);
-
   const queuedLeads = (columns: string) => {
-    const q = admin
+    return admin
       .from('leads')
       .select(columns)
-      .eq('status', 'queued');
-    return (skipIds.length ? q.not('id', 'in', `(${skipIds.join(',')})`) : q)
+      .eq('status', 'queued')
       // An archived lead is one the customer chose to drop: running its report
       // now would charge them for it.
       .is('archived_at', null)
       .gte('created_at', cutoff)
       .order('created_at', { ascending: true })
-      .limit(MAX_PER_RUN);
+      .limit(READ_WINDOW);
   };
 
   // With the stored input when the column exists (Batch 21a); without it, as
@@ -103,8 +99,19 @@ export async function GET(request: Request) {
     return Response.json({ error: read.error.message }, { status: 500 });
   }
 
-  const queued = (read.data ?? []) as unknown as QueuedLead[];
+  const window = (read.data ?? []) as unknown as QueuedLead[];
   const outcomes: Array<{ leadId: string; outcome: string }> = [];
+
+  // Batch 69: a lead from a member's own ad is run by the ad report drain (card blocks), never here. Looked up for this
+  // small batch only. A read error runs nothing this time (the leads stay queued): never risk charging credit for an ad lead.
+  const adRows = window.length
+    ? await admin.from('ad_report_leads').select('lead_id').in('lead_id', window.map((l) => l.id))
+    : { data: [], error: null };
+  const adCheckFailed = Boolean(adRows.error);
+  const adLeadIds = new Set(((adRows.data ?? []) as { lead_id: string }[]).map((r) => r.lead_id));
+
+  // Ad leads drop out of the window; at most MAX_PER_RUN of the rest are processed.
+  const queued = adCheckFailed ? window.slice(0, MAX_PER_RUN) : window.filter((l) => !adLeadIds.has(l.id)).slice(0, MAX_PER_RUN);
 
   for (const lead of queued) {
     if (Date.now() - started > START_BUDGET_MS) {
@@ -112,8 +119,11 @@ export async function GET(request: Request) {
       continue;
     }
     // Batch 69: a lead from a member's own ad is run by the ad report drain (card blocks), never here.
-    const adRow = await admin.from('ad_report_leads').select('lead_id').eq('lead_id', lead.id).maybeSingle();
-    if (adRow.data) {
+    if (adCheckFailed) {
+      outcomes.push({ leadId: lead.id, outcome: 'ad_check_failed' });
+      continue;
+    }
+    if (adLeadIds.has(lead.id)) {
       outcomes.push({ leadId: lead.id, outcome: 'ad_report_lead' });
       continue;
     }

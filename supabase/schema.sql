@@ -10992,6 +10992,8 @@ create table if not exists public.ad_report_accounts (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Switch on with no card: the switch is remembered here until the card arrives (onCardUpdated then switches on).
+alter table public.ad_report_accounts add column if not exists switch_on_pending boolean not null default false;
 alter table public.ad_report_accounts drop constraint if exists ad_report_accounts_state_check;
 alter table public.ad_report_accounts add constraint ad_report_accounts_state_check
   check (state in ('active', 'payment_failed', 'contact_only', 'plan_ended', 'off'));
@@ -11130,6 +11132,39 @@ $$;
 revoke all on function public.ad_report_reserve(uuid) from public, anon, authenticated;
 grant execute on function public.ad_report_reserve(uuid) to service_role;
 
+-- ad_report_recover_stale(minutes): a report killed by the function's time limit leaves its lead 'running' and its
+-- slot reserved for ever. Every lead running for longer than p_minutes goes back to 'held' (started_at cleared, so it
+-- no longer counts toward the day's cap; reason 'stale_run') and its reservation is given back, the account row
+-- locked first as everywhere else. Returns how many were recovered. Safe to repeat.
+create or replace function public.ad_report_recover_stale(p_minutes integer default 10)
+returns integer language plpgsql security definer set search_path = public as $$
+declare
+  r record;
+  v_n integer := 0;
+  v_cut timestamptz := now() - make_interval(mins => greatest(coalesce(p_minutes, 10), 1));
+begin
+  for r in
+    select lead_id, owner_id from public.ad_report_leads
+     where state = 'running' and started_at < v_cut
+     order by started_at
+  loop
+    perform 1 from public.ad_report_accounts where owner_id = r.owner_id for update;
+    update public.ad_report_leads
+       set state = 'held', started_at = null, finished_at = null, reason = 'stale_run'
+     where lead_id = r.lead_id and state = 'running' and started_at < v_cut;
+    if found then
+      update public.ad_report_accounts
+         set slots_reserved = greatest(slots_reserved - 1, 0), updated_at = now()
+       where owner_id = r.owner_id;
+      v_n := v_n + 1;
+    end if;
+  end loop;
+  return v_n;
+end;
+$$;
+revoke all on function public.ad_report_recover_stale(integer) from public, anon, authenticated;
+grant execute on function public.ad_report_recover_stale(integer) to service_role;
+
 -- ad_report_consume(lead): the report finished; the slot is spent.
 --   not_ad | charged_by_funnel | already | no_slot | consumed
 -- recharge_due is true whenever the slots left are at or under the recharge
@@ -11221,6 +11256,7 @@ create or replace function public.ad_report_block_open(p_owner uuid, p_size inte
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   v_row public.ad_report_blocks;
+  v_prev_pi text;
 begin
   perform 1 from public.ad_report_accounts where owner_id = p_owner for update;
   select * into v_row from public.ad_report_blocks where owner_id = p_owner and status in ('pending', 'failed') for update;
@@ -11228,12 +11264,17 @@ begin
     if v_row.status = 'pending' and v_row.attempt_started_at is not null
        and v_row.attempt_started_at > now() - interval '15 minutes' then
       return jsonb_build_object('block_id', v_row.id, 'block_no', v_row.block_no, 'attempt', v_row.attempts,
-                                'status', v_row.status, 'existing', true, 'in_flight', true);
+                                'status', v_row.status, 'existing', true, 'in_flight', true,
+                                'payment_intent_id', v_row.payment_intent_id);
     end if;
+    -- The earlier attempt's PaymentIntent id (kept on the row) goes back to the caller: it must be checked with Stripe
+    -- before a new attempt is made, so a slow success is never charged twice.
+    v_prev_pi := v_row.payment_intent_id;
     update public.ad_report_blocks set attempts = attempts + 1, status = 'pending', attempt_started_at = now()
      where id = v_row.id returning * into v_row;
     return jsonb_build_object('block_id', v_row.id, 'block_no', v_row.block_no, 'attempt', v_row.attempts,
-                              'status', v_row.status, 'existing', true, 'in_flight', false);
+                              'status', v_row.status, 'existing', true, 'in_flight', false,
+                              'payment_intent_id', v_prev_pi);
   end if;
   insert into public.ad_report_blocks (owner_id, block_no, size, price_pence, vat_pence, amount_pence, status, attempts, attempt_started_at)
   values (p_owner,
@@ -11241,7 +11282,8 @@ begin
           p_size, p_price, coalesce(p_vat, 0), p_size * p_price + coalesce(p_vat, 0), 'pending', 1, now())
   returning * into v_row;
   return jsonb_build_object('block_id', v_row.id, 'block_no', v_row.block_no, 'attempt', v_row.attempts,
-                            'status', v_row.status, 'existing', false, 'in_flight', false);
+                            'status', v_row.status, 'existing', false, 'in_flight', false,
+                            'payment_intent_id', null);
 end;
 $$;
 revoke all on function public.ad_report_block_open(uuid, integer, integer, integer) from public, anon, authenticated;
@@ -11274,7 +11316,11 @@ grant execute on function public.ad_report_block_paid(uuid, text) to service_rol
 
 -- ad_report_block_failed(block, code, disputed): a declined payment (pending
 -- to failed) or a dispute (status disputed; slots already granted stay).
-create or replace function public.ad_report_block_failed(p_block uuid, p_code text, p_disputed boolean default false)
+-- p_pi (optional): the PaymentIntent the failure is for. A failure for a PaymentIntent that is not the block's
+-- current one (an earlier declined attempt, delivered late after a card update) is ignored. Unknown on either
+-- side: applied, as before. The old three-argument form is dropped so the call is never ambiguous.
+drop function if exists public.ad_report_block_failed(uuid, text, boolean);
+create or replace function public.ad_report_block_failed(p_block uuid, p_code text, p_disputed boolean default false, p_pi text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   v_owner uuid;
@@ -11287,6 +11333,9 @@ begin
   if v_owner is null then return jsonb_build_object('applied', false, 'first_failure', false); end if;
   perform 1 from public.ad_report_accounts where owner_id = v_owner for update;
   select * into v_row from public.ad_report_blocks where id = p_block for update;
+  if not p_disputed and p_pi is not null and v_row.payment_intent_id is not null and v_row.payment_intent_id <> p_pi then
+    return jsonb_build_object('applied', false, 'first_failure', false);
+  end if;
 
   if p_disputed then
     if v_row.status <> 'disputed' then
@@ -11311,8 +11360,8 @@ begin
   return jsonb_build_object('applied', v_applied, 'first_failure', v_first);
 end;
 $$;
-revoke all on function public.ad_report_block_failed(uuid, text, boolean) from public, anon, authenticated;
-grant execute on function public.ad_report_block_failed(uuid, text, boolean) to service_role;
+revoke all on function public.ad_report_block_failed(uuid, text, boolean, text) from public, anon, authenticated;
+grant execute on function public.ad_report_block_failed(uuid, text, boolean, text) to service_role;
 
 -- Batch 69: a prepaid block payment is a member payment of its own kind.
 do $$

@@ -53,11 +53,19 @@ test('Batch 69: chargeFunnelLead returns before the charge RPC for an ad report 
   assert.match(fn.slice(guard - 10, guard + 60), /return null/);
   const helper = charge.slice(charge.indexOf('async function isAdReportLead'), charge.indexOf('export interface LeadCharge'));
   assert.match(helper, /from\('ad_report_leads'\)/);
-  assert.match(helper, /return !error && Boolean\(data\)/, 'a read error is not an ad lead');
+  assert.match(helper, /if \(!error\) return Boolean\(data\)/);
+  assert.match(helper, /from\('lead_sources'\)/, 'a read error falls back to the pack code');
+  assert.match(helper, /Boolean\(\(data as \{ ad_code\?: string \| null \} \| null\)\?\.ad_code\)/);
   assert.match(helper, /catch \{\s*return false;/);
 });
 
 test('Batch 69: the drain leaves ad report leads alone', () => {
   assert.match(drain, /from\('ad_report_leads'\)/);
   assert.match(drain, /outcome: 'ad_report_lead'/);
+});
+
+test('Batch 69: the drain reads a wider window and drops ad leads before taking five, so held ad leads cannot starve it', () => {
+  assert.match(drain, /READ_WINDOW = MAX_PER_RUN \* 5/);
+  assert.match(drain, /\.limit\(READ_WINDOW\)/);
+  assert.match(drain, /filter\(\(l\) => !adLeadIds\.has\(l\.id\)\)\.slice\(0, MAX_PER_RUN\)/);
 });
