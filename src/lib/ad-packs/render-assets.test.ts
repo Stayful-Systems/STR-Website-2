@@ -9,7 +9,17 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..', 'ad-render');
 
 const BINARY = new Set(['.ttf', '.otf', '.woff', '.woff2', '.mp3', '.wav', '.mp4', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.pyc']);
-const ALLOWED_FONTS = new Set(['Anton-Regular.ttf', 'Archivo-Medium.ttf', 'Archivo-SemiBold.ttf', 'OFL.txt']);
+// Ad engine v2 (stills): Inter Display and Instrument Serif italic join them, under the same SIL OFL file.
+const ALLOWED_FONTS = new Set([
+  'Anton-Regular.ttf',
+  'Archivo-Medium.ttf',
+  'Archivo-SemiBold.ttf',
+  'InterDisplay-Medium.ttf',
+  'InterDisplay-SemiBold.ttf',
+  'InterDisplay-Bold.ttf',
+  'InstrumentSerif-Italic.ttf',
+  'OFL.txt',
+]);
 const MAX_BYTES = 2 * 1024 * 1024;
 
 function walk(dir: string): string[] {
@@ -28,13 +38,24 @@ const rel = (p: string) => path.relative(ROOT, p).split(path.sep).join('/');
 // thousands comma) so a timing such as 12.939 or a longer number does not trip them.
 const FORBIDDEN_TEXT: { name: string; re: RegExp }[] = [
   { name: 'the business name', re: new RegExp(['stay', 'ful'].join(''), 'i') },
-  { name: 'its example figures', re: /(?<![\d.,])(2,?399|1,?349|3,?097|7,?681|939)(?![\d]|\.\d)/ },
+  { name: 'its example figures', re: /(?<![\d.,])(2,?399|1,?349|3,?097|7,?681|939|3,?743|4,?371|2,?322|1,?010)(?![\d]|\.\d)/ },
   { name: 'its fee line', re: /15\s*%\s*\+\s*vat/i },
   { name: 'its asset names', re: /(lincoln|york)\d|vosync|ad5_/i },
+  // Ad engine v2: the kit's tagline, its asset folders and its own figures and reviews must never reach a customer's renderer.
+  { name: 'its tagline', re: /short-let management for uk landlords/i },
+  { name: 'its asset folders', re: /assets\/(logo\.png|photos|screens|reports|calculator)|reviews\.md|facts-landlord-management/i },
+  { name: 'its company facts', re: /\b70 properties\b|\b15 cities\b/i },
 ];
 
 test('ad-render exists and has files', () => {
   assert.ok(walk(ROOT).length > 5);
+});
+
+test('the v2 stills engine is there, and every check above covers it (it lives under ad-render/)', () => {
+  const v2 = walk(path.join(ROOT, 'v2')).map(rel);
+  for (const f of ['v2/stills.py', 'v2/kit.py', 'v2/layouts.py', 'v2/palette.py', 'v2/brief.py']) assert.ok(v2.includes(f), `${f} is missing`);
+  // no picture, logo or report crop is bundled with it: every picture is drawn from the brief
+  assert.ok(v2.every((f) => f.endsWith('.py')), 'ad-render/v2 holds Python only');
 });
 
 test('no file name carries another business name, figure or asset name', () => {
