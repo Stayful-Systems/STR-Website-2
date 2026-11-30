@@ -5396,7 +5396,7 @@ create index if not exists member_payments_pi_idx on public.member_payments (pay
 do $$
 begin
   alter table public.member_payments drop constraint if exists member_payments_kind_check;
-  alter table public.member_payments add constraint member_payments_kind_check check (kind in ('starter_pack', 'topup', 'auto_topup', 'subscription'));
+  alter table public.member_payments add constraint member_payments_kind_check check (kind in ('starter_pack', 'topup', 'auto_topup', 'subscription', 'ad_report_block'));  -- Batch 69 widened in place so a re-run never narrows it
 end $$;
 alter table public.member_payments enable row level security;  -- no policies: service role only
 revoke all on public.member_payments from anon, authenticated;
@@ -11369,5 +11369,128 @@ begin
   alter table public.member_payments drop constraint if exists member_payments_kind_check;
   alter table public.member_payments add constraint member_payments_kind_check check (kind in ('starter_pack', 'topup', 'auto_topup', 'subscription', 'ad_report_block'));
 end $$;
+
+-- Batch 70: Reports tab (read-only list functions)
+-- Two read-only functions behind the Reports tab. No table, column or data change; safe to run twice.
+-- Called only through the service role, always with the owner passed in by the server.
+create or replace function public.reports_page(
+  p_owner uuid, p_q text, p_sort text, p_offset int, p_limit int
+) returns table (
+  lead_id uuid, created_at timestamptz, title text, postcode text,
+  funnel_id uuid, website_id uuid, available boolean, poor_data boolean,
+  funnel_pence numeric, website_pence numeric, website_status text,
+  website_refunded boolean, website_billing_mode text, calc_billable boolean,
+  source text, sort_pence numeric, total bigint
+) language plpgsql stable as $$
+begin
+  return query
+  with base as (
+    select
+      l.id as lead_id,
+      l.created_at as created_at,
+      coalesce(nullif(l.address, ''), l.result #>> '{property,address}', l.postcode) as title,
+      l.postcode as postcode,
+      l.funnel_id as funnel_id,
+      wr.website_id as website_id,
+      (l.result #> '{property}' is not null and l.result #> '{property}' <> 'null'::jsonb
+        and l.result #> '{financials}' is not null and l.result #> '{financials}' <> 'null'::jsonb) as available,
+      (l.result is not null and l.result <> 'null'::jsonb) as has_result,
+      (l.result #>> '{dataQuality,level}') as quality_level,
+      (l.result #>> '{dataQuality,comparablesFound}') as comps_found,
+      flc.base_pence as funnel_pence,
+      wrc.pence as website_pence,
+      wrc.status as website_status,
+      (wrc.refunded_at is not null) as website_refunded,
+      wr.billing_mode as website_billing_mode,
+      lad.billable as calc_billable,
+      ws.mode as website_mode,
+      (wr.lead_id is not null) as has_wr
+    from public.leads l
+    left join public.website_reports wr on wr.lead_id = l.id
+    left join public.websites ws on ws.id = wr.website_id
+    left join public.funnel_lead_charges flc on flc.lead_id = l.id
+    left join public.website_report_charges wrc on wrc.lead_id = l.id
+    left join public.leaddb_ad_deliveries lad on lad.lead_id = l.id
+    where l.user_id = p_owner
+      and l.archived_at is null
+      and (
+        (l.result is not null and l.result <> 'null'::jsonb)
+        or wr.state in ('held_cap', 'held_credit', 'held_self', 'failed', 'expired', 'done')
+        or l.status = 'held'
+      )
+  ), shaped as (
+    select
+      b.lead_id, b.created_at, b.title, b.postcode, b.funnel_id, b.website_id, b.available,
+      (b.has_result and (
+        not b.available
+        or b.quality_level = 'low'
+        or (b.comps_found is not null and b.comps_found ~ '^[0-9]+$' and b.comps_found::int <= 0)
+      )) as poor_data,
+      b.funnel_pence, b.website_pence, b.website_status, b.website_refunded,
+      b.website_billing_mode, b.calc_billable,
+      (case
+        when b.funnel_id is not null then 'funnel'
+        when b.website_mode = 'calculator' then 'calculator'
+        when b.has_wr then 'website'
+        else 'other'
+      end)::text as source,
+      (case
+        when coalesce(b.funnel_pence, 0) > 0 then b.funnel_pence
+        when b.website_pence is not null and not b.website_refunded and b.website_status = 'charged' then b.website_pence
+        else 0
+      end)::numeric as sort_pence
+    from base b
+    where coalesce(p_q, '') = ''
+      or b.title ilike '%' || p_q || '%' escape '\'
+      or b.postcode ilike '%' || p_q || '%' escape '\'
+  )
+  select s.lead_id, s.created_at, s.title, s.postcode, s.funnel_id, s.website_id, s.available, s.poor_data,
+    s.funnel_pence, s.website_pence, s.website_status, s.website_refunded, s.website_billing_mode,
+    s.calc_billable, s.source, s.sort_pence, count(*) over () as total
+  from shaped s
+  order by
+    case when p_sort = 'oldest' then s.created_at end asc,
+    case when p_sort = 'address' then lower(s.title) end asc nulls last,
+    case when p_sort = 'cost' then s.sort_pence end desc,
+    case when p_sort is distinct from 'oldest' then s.created_at end desc,
+    s.lead_id
+  offset greatest(p_offset, 0)
+  limit greatest(p_limit, 0);
+end;
+$$;
+
+create or replace function public.reports_resolve(
+  p_owner uuid, p_ids uuid[], p_months text[], p_q text, p_limit int
+) returns table (lead_id uuid, created_at timestamptz, title text)
+language plpgsql stable as $$
+begin
+  return query
+  select l.id, l.created_at,
+    coalesce(nullif(l.address, ''), l.result #>> '{property,address}', l.postcode)
+  from public.leads l
+  where l.user_id = p_owner
+    and l.archived_at is null
+    and l.result #> '{property}' is not null and l.result #> '{property}' <> 'null'::jsonb
+    and l.result #> '{financials}' is not null and l.result #> '{financials}' <> 'null'::jsonb
+    and (
+      l.id = any(coalesce(p_ids, '{}'::uuid[]))
+      or (
+        to_char(l.created_at at time zone 'Europe/London', 'YYYY-MM') = any(coalesce(p_months, '{}'::text[]))
+        and (
+          coalesce(p_q, '') = ''
+          or coalesce(nullif(l.address, ''), l.result #>> '{property,address}', l.postcode) ilike '%' || p_q || '%' escape '\'
+          or l.postcode ilike '%' || p_q || '%' escape '\'
+        )
+      )
+    )
+  order by l.created_at asc, l.id
+  limit greatest(p_limit, 0) + 1;
+end;
+$$;
+
+revoke all on function public.reports_page(uuid, text, text, int, int) from public, anon, authenticated;
+grant execute on function public.reports_page(uuid, text, text, int, int) to service_role;
+revoke all on function public.reports_resolve(uuid, uuid[], text[], text, int) from public, anon, authenticated;
+grant execute on function public.reports_resolve(uuid, uuid[], text[], text, int) to service_role;
 
 notify pgrst, 'reload schema';

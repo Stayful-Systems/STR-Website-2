@@ -1468,6 +1468,16 @@ export const SEED: readonly SeedEntry[] = [
     answer: 'If your website stays switched off for {website_delete_after_days} days, we delete its settings, pages, saved versions, change requests and screenshots, and the logo and photo files. We keep your leads under the usual lead retention, with their sources and reports, your charges and domain records. Leads already sent to your lead database or CRM stay there. Ask the team at {team_email} for a copy of your website’s data first, and you can switch the site back on any time before it is deleted.',
   },
   {
+    slug: 'leads_reports_tab',
+    from: 'Batch 70, the Reports tab in Leads',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Where can I find and download all my reports?',
+    variants: ['How do I download my reports as a zip?', 'Can I download a whole month of reports?', 'Why does a report say Report unavailable?', 'Does downloading a report charge me again?'],
+    answer: 'Reports in Leads lists every report your funnel, website and ads have made, by address, with the date, the ad it came from and what it cost. You can search, sort, tick reports or a whole month and download them as one zip. There is a limit on how many go in one zip, so split big downloads by month. Downloading never re-runs or charges anything, and reports with poor data show Report unavailable with no PDF. Reports are kept as long as the lead is, under the usual lead retention.',
+  },
+  {
     slug: 'website_switch_back_on',
     from: 'Batch 36, customer websites (switch back on; plan gate and domain charge conditions)',
     category: 'how_it_works',
