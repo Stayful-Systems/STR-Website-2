@@ -33,7 +33,7 @@ Paid members who own a funnel can switch on "ad reports". A landlord who arrives
 
 Notes:
 
-### [ ] Phase 1 — Schema (`-- Batch 69` block at the end of supabase/schema.sql) + SQL smoke test
+### [x] Phase 1 — Schema (`-- Batch 69` block at the end of supabase/schema.sql) + SQL smoke test
 - Tables, all with RLS on and service role only:
   - `ad_report_accounts` (owner_id pk, switched_on, state `active|payment_failed|contact_only|plan_ended|off`, failed_at, slots_paid, slots_used, slots_reserved, declines, disputes, updated_at)
   - `ad_report_blocks` (id, owner_id, block_no, size, price_pence, vat_pence, amount_pence, status `pending|paid|failed|disputed`, attempts, payment_intent_id, failure_code, created_at, paid_at). Unique `(owner_id, block_no)`, plus a partial unique index on owner where status in ('pending','failed'). **No FK to leads.** These rows are kept for 6 years.
@@ -56,7 +56,7 @@ Notes:
 - Check: CI pattern locally: `psql -f supabase/tests/shim.sql -f supabase/schema.sql -f supabase/schema.sql -f supabase/tests/batch-69-ad-reports-smoke.sql` (schema twice), and `npm test` (a TS test reads schema.sql: the seeds equal the defaults; no new table in `ACCESS_COLUMNS`).
 
 
-Notes:
+Notes: added helper `ad_report_setting(key, default)` (service role). `ad_report_block_failed(p_disputed)` also moves an active account to payment_failed. SQL functions: ad_report_reserve/consume/release/block_open/block_paid/block_failed, results as in the plan (consume also returns `no_slot`, `not_ad`, `charged_by_funnel`). Postgres 16 is installed locally for smoke runs.
 
 ### [ ] Phase 2 — Core library `src/lib/ad-reports/` (pure + server) — depends on 1
 - `settings.ts` (reads the 5 rows; defaults pinned to the seeds), `rules.ts` (pure: price and VAT from `STRIPE_TAX`; state machine; alert schedule: decline, grace−12h, grace−2h, switch; countdown text), `store.ts` (Supabase calls to the RPCs).
