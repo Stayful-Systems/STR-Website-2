@@ -141,7 +141,7 @@ Files: new `src/lib/reports-store/query.test.ts` (pure tests of the row → view
   - a cost shown equals the charged figure from the facts (tier £, website £, Free, Older pricing, Refunded).
 - Notes:
 
-## [ ] Phase 7 — Knowledge and CLAUDE.md (depends on 5)
+## [x] Phase 7 — Knowledge and CLAUDE.md (depends on 5)
 Files: `src/lib/knowledge/seed.ts` (draft `leads_reports_tab`: where reports are, search/sort/tick months, download a zip, unavailable reports, nothing charged by downloading; no figure typed, and the cap is said as "a limited number at a time, split by month"), `src/lib/knowledge/service-facts.ts` (a "Reports tab" line in the leads section), `CLAUDE.md` (a "Batch 70" section, appended, keeping all the others).
 - Check: `npm test` passes (the seed tests check placeholders and that no figure is typed).
 - Notes:
