@@ -57,7 +57,7 @@ Files (new): `src/lib/reports-store/params.ts`, `labels.ts`, `filename.ts`, `par
 - Check: `node --test src/lib/reports-store/*.test.ts` passes. It covers: unsafe characters (`/\:*?"<>|`, control characters, `..`) never survive; duplicates are numbered; every cost branch; month grouping; bad sort and page values fall back to the defaults.
 - Notes:
 
-## [ ] Phase 2 — Schema and list query (depends on 1)
+## [x] Phase 2 — Schema and list query (depends on 1)
 Files: `supabase/schema.sql` (append a `-- Batch 70` block), new `src/lib/reports-store/query-server.ts`, new `src/lib/reports-store/schema.test.ts`.
 - SQL: `create or replace function public.reports_page(p_owner uuid, p_q text, p_sort text, p_offset int, p_limit int)`. It returns lead id, created_at, title, postcode, funnel_id, website_id, available, cost facts (funnel pence, website pence/status/refunded, billing_mode, calc billable) and `total` (window count).
   - `language plpgsql stable`, filtered by `l.user_id = p_owner and l.archived_at is null`.
@@ -72,9 +72,9 @@ Files: `supabase/schema.sql` (append a `-- Batch 70` block), new `src/lib/report
   - pins that it does not mention `ACCESS_COLUMNS`, `credit_debit` or `insert`/`update`.
   
   `npm run typecheck` must also pass.
-- Notes:
+- Notes: leads has no website_id, so website/source come from website_reports joined to websites. The schema block ends with `notify pgrst, 'reload schema';` (transfer-schema.test pins that the file ends with it). Tested on a local Postgres 16: it runs twice cleanly, owner scope holds, queued leads are excluded, and cost sort, search and months work. query-server exports listReports, resolveZipLeads and loadReportForPdf.
 
-## [ ] Phase 3 — Zip builder (depends on 1)
+## [x] Phase 3 — Zip builder (depends on 1)
 Files: `src/lib/ad-packs/download.ts` (tiny export only), new `src/lib/reports-store/zip.ts`, new `src/lib/reports-store/zip.test.ts`.
 - `download.ts`: add `export async function* zipEntries(entries: AsyncIterable<{ name: string; bytes: Uint8Array }>, now?)`. It holds the existing body, and the entry count comes from what was written. `zipChunks` becomes a wrapper that reads each source and throws `zip_unreadable` as before. No behaviour change.
 - `zip.ts`: `reportZipEntries(leads, { render, deadlineMs, now })` is an async generator.
@@ -90,7 +90,7 @@ Files: `src/lib/ad-packs/download.ts` (tiny export only), new `src/lib/reports-s
   - a zip with one failing render opens, which the test checks by parsing the end record and central directory: entry count, CRCs, `not-included.txt` present and listing it;
   - the deadline skips the rest;
   - nothing is half-written.
-- Notes:
+- Notes: download.ts gains zipEntries (byte-identical test added). zip.ts exports reportZipEntries, makePdfRenderer and ZIP_DEADLINE_MS (240 s), and imports PdfBrand from src/lib/pdf/theme.ts.
 
 ## [ ] Phase 4 — Routes and activity kinds (depends on 2, 3)
 Files: new `src/app/leads/reports/zip/route.ts`, new `src/app/leads/reports/pdf/[id]/route.ts`, `src/lib/activity/kinds.ts` (three kinds), new `src/app/leads/reports/routes.test.ts`.
