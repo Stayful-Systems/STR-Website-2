@@ -18,6 +18,8 @@
  *                               (default 2; a counted run leaves the window when it is that many days old)
  *   ad_pack_ld_monthly_cap_pence  Batch 55: the lead database route's own backstop on house spend in a UK month
  *                               (the Academy cap above sums only academy runs)
+ *   ad_pack_ld_story_angles     30 Nov 2026: each of a lead database pack's three ads tells its OWN angle (pack-plan.ts),
+ *                               default true. False puts new packs back on the fixed 5b / 3a / 17 set (the off switch)
  *
  * (ad_packs_enabled, the master switch, is read by eligibility-server.ts.)
  *
@@ -43,6 +45,8 @@ export interface AdPackSettings {
   ldRoundsPerWindow: number;
   /** Batch 55: the lead database route's own monthly house-spend backstop, in pence. */
   ldMonthlyCapPence: number;
+  /** 30 Nov 2026: a lead database pack's three ads each tell their own catalogue angle (false: the fixed 5b / 3a / 17 set). */
+  ldStoryAngles: boolean;
   /** Batch 68: owner ids of house accounts (the operator's own test customers): the source word is only a warning for them. */
   houseOwnerIds: string[];
 }
@@ -65,6 +69,7 @@ export const AD_PACK_KEYS = {
   ldRoundDays: 'ad_pack_ld_round_days',
   ldRoundsPerWindow: 'ad_pack_ld_rounds_per_window',
   ldMonthlyCapPence: 'ad_pack_ld_monthly_cap_pence',
+  ldStoryAngles: 'ad_pack_ld_story_angles',
   houseOwnerIds: 'ad_packs_house_owner_ids',
 } as const satisfies Record<keyof AdPackSettings, string>;
 
@@ -80,6 +85,7 @@ export const DEFAULT_AD_PACK_SETTINGS: AdPackSettings = {
   ldRoundDays: 30,
   ldRoundsPerWindow: 2,
   ldMonthlyCapPence: 25000,
+  ldStoryAngles: true,
   houseOwnerIds: [],
 };
 
@@ -99,6 +105,13 @@ function wholeIn(raw: unknown, min: number, max: number, fallback: number): numb
   const n = Number(raw);
   if (!Number.isInteger(n) || n < min || n > max) return fallback;
   return n;
+}
+
+/** A jsonb boolean (or 'true' / 'false'); anything else is the default. */
+function flag(raw: unknown, fallback: boolean): boolean {
+  if (raw === true || raw === 'true') return true;
+  if (raw === false || raw === 'false') return false;
+  return fallback;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -139,6 +152,7 @@ export function parseAdPackSettings(rows: readonly SettingRow[] | null | undefin
     ldRoundDays: wholeIn(kv.get(k.ldRoundDays), 1, AD_PACK_LIMITS.ldRoundDays, d.ldRoundDays),
     ldRoundsPerWindow: wholeIn(kv.get(k.ldRoundsPerWindow), 1, AD_PACK_LIMITS.ldRoundsPerWindow, d.ldRoundsPerWindow),
     ldMonthlyCapPence: wholeIn(kv.get(k.ldMonthlyCapPence), 0, AD_PACK_LIMITS.ldMonthlyCapPence, d.ldMonthlyCapPence),
+    ldStoryAngles: flag(kv.get(k.ldStoryAngles), d.ldStoryAngles),
     houseOwnerIds: parseOwnerIds(kv.get(k.houseOwnerIds)),
   };
 }

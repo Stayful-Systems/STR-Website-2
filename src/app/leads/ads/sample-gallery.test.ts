@@ -1,28 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { START_INTRO, START_INTRO_LD, LD_START_ADS, LD_ADS_WHERE, START_NOTE_LD, AD_TITLES } from './view.ts';
+import { START_INTRO, START_INTRO_LD, LD_START_ADS, LD_ADS_WHERE, LD_NEW_EACH_TIME, START_NOTE_LD, AD_TITLES } from './view.ts';
 
 const PUBLIC = new URL('../../../../public', import.meta.url).pathname;
 const src = readFileSync(new URL('./SampleGallery.tsx', import.meta.url), 'utf8');
 
 test('every file the sample gallery points at exists in public/ad-samples', () => {
-  const files = [...src.matchAll(/\$\{BASE\}\/([\w.-]+)/g)].map((m) => m[1]).filter((f) => f !== '3a-');
-  assert.ok(files.length >= 4);
-  for (const f of files) assert.ok(existsSync(`${PUBLIC}/ad-samples/${f.replace('${i}', '1')}`), f);
-  for (const i of [1, 2, 3, 4]) assert.ok(existsSync(`${PUBLIC}/ad-samples/3a-${i}.png`), `3a-${i}.png`);
-  assert.ok(src.includes('${BASE}/3a-${i}.png'));
+  const files = [...src.matchAll(/\$\{BASE\}\/([\w.-]+)/g)].map((m) => m[1]).filter((f) => f !== 'carousel-');
+  assert.ok(files.length >= 3);
+  for (const f of files) assert.ok(existsSync(`${PUBLIC}/ad-samples/${f}`), f);
+  for (const i of [1, 2, 3, 4, 5]) assert.ok(existsSync(`${PUBLIC}/ad-samples/carousel-${i}.png`), `carousel-${i}.png`);
+  assert.ok(src.includes('${BASE}/carousel-${i}.png'));
 });
 
 test('the lead database start lines name the three ads, where they run, and the button note', () => {
   assert.equal(LD_START_ADS.length, 3);
   assert.deepEqual(LD_START_ADS.map((a) => a.number), [1, 2, 3]);
-  assert.match(LD_START_ADS[0].line, /30-second video.*tenant is leaving.*phone.*example report/);
-  assert.match(LD_START_ADS[1].line, /swipe-through of 4 pictures/);
-  assert.match(LD_START_ADS[2].line, /30-second video/);
+  // 30 Nov 2026: a video, a swipe-through and a picture ad, each on its own story (chosen when the ads are made).
+  assert.match(LD_START_ADS[0].line, /30-second video.*phone.*example report/);
+  assert.match(LD_START_ADS[1].line, /swipe-through of 5 pictures/);
+  assert.match(LD_START_ADS[2].line, /One picture in three sizes/);
+  assert.match(LD_NEW_EACH_TIME, /three new stories/);
   assert.match(LD_ADS_WHERE, /Facebook and Instagram feed, Stories and Reels/);
   assert.equal(START_NOTE_LD, 'About a minute. You’ll see every ad before you download anything.');
-  assert.match(START_INTRO_LD, /two videos/);
+  assert.match(START_INTRO_LD, /a video, a swipe-through and a picture ad/);
 });
 
 test('the Academy wording is unchanged', () => {

@@ -42,7 +42,16 @@ export type StillsFigures = {
   breakdown: { title: string; rows: StillsRow[] };
   /** The 12-month shape (0..1, no numbers drawn), or null. */
   bars: number[] | null;
+  /**
+   * 30 Nov 2026 (the `quietest` telling, angles 8 and 12): the take-home of the example's QUIETEST month, worked out with the
+   * same shares as the breakdown. Lead database only (it needs the report's 12 months); null otherwise, or when it would
+   * be nothing.
+   */
+  quiet?: { amount: number; unit: string; caption: string } | null;
 };
+
+/** The `empty` telling's white card: nothing coming in while it sits empty (the £0 is drawn, and allowed by the gate). */
+export const EMPTY_CARD: StillsCard = { title: 'Left empty', amount: 0, unit: 'a month', sub: 'nothing coming in' };
 
 /** What the Academy pins at generation (generate-core videoBrandOf): one bedroom group of the area, a month, rounded. */
 export type StillsAreaParts = { bedrooms: number; sampleCount: number; gross: number | null; net: number | null; takeHome: number | null };
@@ -95,6 +104,9 @@ export function figuresFromExample(result: AnalysisResult, opts: { feePct: numbe
   const monthly = Array.isArray(result?.shortLet?.monthlyRevenue) ? result.shortLet.monthlyRevenue.filter(finite) : [];
   const peak = monthly.length === 12 ? Math.max(...monthly) : 0;
   const bedrooms = beds(result?.property?.bedrooms);
+  // The quietest month, with the same shares taken off as the breakdown (the customer's own fee only when set).
+  const low = monthly.length === 12 ? Math.min(...monthly) : 0;
+  const lowNet = low > 0 ? Math.round(low) - Math.round(low * REPORT_PLATFORM_SHARE) - Math.round(low * REPORT_CLEANING_SHARE) - (fee !== null ? Math.round((low * fee) / 100) : 0) : 0;
   return {
     source: 'example',
     bedrooms,
@@ -114,6 +126,7 @@ export function figuresFromExample(result: AnalysisResult, opts: { feePct: numbe
       ],
     },
     bars: peak > 0 ? monthly.map((m) => Math.round((Math.max(0, m) / peak) * 100) / 100) : null,
+    quiet: lowNet > 0 && lowNet < total ? { amount: lowNet, unit: 'in the quietest month', caption: takeHome ? 'take-home after every fee' : 'after platform fees and cleaning' } : null,
   };
 }
 
@@ -146,8 +159,21 @@ export function figuresFromArea(p: StillsAreaParts | null | undefined): StillsFi
 }
 
 /** Every £ amount the stills may draw (the gate checks that nothing else is drawn). */
-export function figureAmounts(f: StillsFigures): Set<number> {
+export function figureAmounts(f: StillsFigures, opts: { empty?: boolean } = {}): Set<number> {
   const s = new Set<number>([f.right.amount, f.big.amount, ...f.breakdown.rows.map((r) => r.amount)]);
   if (f.left) s.add(f.left.amount);
+  if (f.quiet) s.add(f.quiet.amount);
+  if (opts.empty) s.add(EMPTY_CARD.amount);
   return s;
+}
+
+/**
+ * The telling an ad can really show with these figures (30 Nov 2026): the quietest month needs `quiet`, the year needs the
+ * 12-month shape, the comparison needs the tenant's rent; otherwise one big take-home number.
+ */
+export function usableTelling<T extends 'compare' | 'empty' | 'ledger' | 'quietest' | 'year' | 'big'>(telling: T, f: StillsFigures): T | 'big' {
+  if (telling === 'quietest' && !f.quiet) return 'big';
+  if (telling === 'year' && !f.bars) return 'big';
+  if (telling === 'compare' && !f.left) return 'big';
+  return telling;
 }

@@ -44,9 +44,12 @@ import {
 } from './render-core.ts';
 import type { RenderRow, RenderSettings, StillsReady } from './render-store.ts';
 import { fitsCap } from './settings.ts';
-import { buildStillsBrief, parseStillsManifest, stillsBriefProblems, stillsPath, stillsPlan, STILLS_BRIEF_PATH, STILLS_LOGO_BASE, STILLS_MANIFEST_PATH, STILLS_OUT_DIR, STILLS_RENDERER_FILES, type StillsFile } from './stills-brief.ts';
-import { stillsCopy } from './stills-copy.ts';
-import { feePctOfSentence, figureAmounts, figuresFromArea, figuresFromExample, type StillsAreaParts, type StillsFigures } from './stills-figures.ts';
+import { buildStillsBrief, parseStillsManifest, stillsBriefProblems, stillsPath, stillsPlan, storyStillsPlan, STILLS_BRIEF_PATH, STILLS_LOGO_BASE, STILLS_MANIFEST_PATH, STILLS_OUT_DIR, STILLS_RENDERER_FILES, type StillsFile, type StillsOutput } from './stills-brief.ts';
+import { stillsCopy, storyStillsCopy, type StillsCopy } from './stills-copy.ts';
+import { feePctOfSentence, figureAmounts, figuresFromArea, figuresFromExample, usableTelling, type StillsAreaParts, type StillsFigures } from './stills-figures.ts';
+import { ANGLE_CARDS } from './angle-cards.ts';
+import { PHOTO_LAYOUTS_BY_TELLING, type PhotoLayout } from './pack-plan.ts';
+import { firstFramesOf, pictureChecks } from './video-v2-step.ts';
 import { stillsGate } from './stills-gate.ts';
 import { StoreError, type AdFileRef, type PackAdRow, type PackRow } from './store-types.ts';
 
@@ -98,7 +101,28 @@ async function makeStills(deps: RenderDeps, row: RenderRow, pack: PackRow, setti
   if (!brand || !brand.company.trim()) throw new RenderFail('bad_brief');
   const figures = await stillsFiguresFor(deps, pack, row.version, brand);
   if (!figures) throw new RenderFail('no_figures');
-  const copy = stillsCopy({ route: pack.route, company: brand.company, coverage: pack.route === 'leaddb' ? coverageOfPack(pack) : null, figures, photoAngle: '17', carouselAngle: '3a' });
+  const coverage = pack.route === 'leaddb' ? coverageOfPack(pack) : null;
+  // 30 Nov 2026: on a pack whose ads tell their own angles, the photo ad (17) and the carousel (3a) each get their own
+  // angle's words, telling, look and layouts (pack-plan.ts); older packs and the Academy keep the one fixed story.
+  const s17 = ads.find((a) => a.angle === '17')?.texts.story;
+  const s3a = ads.find((a) => a.angle === '3a')?.texts.story;
+  let copy: StillsCopy;
+  let plan: StillsOutput[];
+  let empty = false;
+  if (s17 && s3a) {
+    const photoTelling = usableTelling(s17.telling, figures);
+    const carTelling = usableTelling(s3a.telling, figures);
+    let layouts: PhotoLayout[] = photoTelling === s17.telling && s17.layouts.length === 2 ? [...s17.layouts] : [...PHOTO_LAYOUTS_BY_TELLING[photoTelling]];
+    if (!figures.bars) layouts = layouts.map((l) => (l === 'photo_year' ? 'photo_breakdown' : l));
+    const photo = storyStillsCopy({ route: pack.route, company: brand.company, coverage, figures, card: ANGLE_CARDS[s17.angle], telling: photoTelling, secondLayout: layouts[1] });
+    const car = storyStillsCopy({ route: pack.route, company: brand.company, coverage, figures, card: ANGLE_CARDS[s3a.angle], telling: carTelling, secondLayout: layouts[1] });
+    copy = { photo_compare: photo.photo_compare, photo_breakdown: photo.photo_breakdown, carousel: car.carousel, report_items: car.report_items };
+    plan = storyStillsPlan({ photo: { layouts, look: s17.look, telling: photoTelling }, carousel: { look: s3a.look, telling: carTelling } });
+    empty = photoTelling === 'empty' || carTelling === 'empty';
+  } else {
+    copy = stillsCopy({ route: pack.route, company: brand.company, coverage, figures, photoAngle: '17', carouselAngle: '3a' });
+    plan = stillsPlan();
+  }
 
   let logo: string | null = null;
   const assets: { path: string; content: Uint8Array }[] = [];
@@ -109,8 +133,7 @@ async function makeStills(deps: RenderDeps, row: RenderRow, pack: PackRow, setti
       logo = a.path;
     }
   }
-  const plan = stillsPlan();
-  const brief = buildStillsBrief({ company: brand.company, colour: normaliseColour(brand.colour), logo, figures, copy, outputs: plan });
+  const brief = buildStillsBrief({ company: brand.company, colour: normaliseColour(brand.colour), logo, figures, copy, outputs: plan, empty });
   if (stillsBriefProblems(brief).length > 0) throw new RenderFail('bad_brief');
 
   // The cap, before the sandbox (its worst case: the whole time limit).
@@ -170,7 +193,7 @@ async function makeStills(deps: RenderDeps, row: RenderRow, pack: PackRow, setti
 
   // e: the gate on what was drawn. A picture that could not be read back counts as missing.
   const drawn = manifest.filter((f) => pngs.has(f.file));
-  const problems = stillsGate({ files: drawn, plan, company: brief.brand.company, label: figures.label, amounts: figureAmounts(figures), feePct: feePctOfSentence(brand.feeSentence) }).map((p) => ({ where: `pictures ${p.where}`, detail: p.detail }));
+  const problems = stillsGate({ files: drawn, plan, company: brief.brand.company, label: figures.label, amounts: figureAmounts(figures, { empty }), feePct: feePctOfSentence(brand.feeSentence) }).map((p) => ({ where: `pictures ${p.where}`, detail: p.detail }));
   const byAngle = new Map<string, AdFileRef[]>();
   const images: AdFileRef[] = [];
   if (problems.length === 0) {
@@ -213,7 +236,15 @@ async function attach(deps: RenderDeps, pack: PackRow, version: number, made: Ma
   try {
     const fresh = await deps.packs.getPack(pack.ownerId);
     if (fresh && fresh.id === pack.id && fresh.version === version) {
-      await deps.packs.updatePack(pack.ownerId, pack.id, { checks: mergeStillsChecks(fresh.checks, made.problems) }, { from: ['preview', 'approved', 'checks_failed'] });
+      let checks = mergeStillsChecks(fresh.checks, made.problems);
+      // 30 Nov 2026: on a pack whose ads tell their own angles, the photo ad and the carousel are the stills, so the three-way
+      // picture measure runs again now they are drawn (it ran with the video too, on whatever pictures were there then).
+      const ads = (await deps.packs.listAds(pack.ownerId, pack.id)).filter((a) => a.version === version);
+      if (made.ready.attached && fresh.status === 'preview' && ads.some((a) => a.texts.story)) {
+        const frames = await firstFramesOf(deps, ads);
+        if (frames) checks = await pictureChecks(deps, pack, version, ads, checks, frames);
+      }
+      await deps.packs.updatePack(pack.ownerId, pack.id, checks.ok || fresh.status !== 'preview' ? { checks } : { checks, status: 'checks_failed' }, { from: ['preview', 'approved', 'checks_failed'] });
     }
   } catch {
     log('stills_checks_failed', { packId: pack.id, code: 'store_failed' });

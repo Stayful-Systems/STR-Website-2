@@ -20,6 +20,12 @@
  *                     set, with the same two limits as ld_picture. Run in the render step beside ld_picture. No previous set,
  *                     or a previous ad without a stored measure: it passes. See freshVsLastFailures.
  *
+ *   ld_angles   (30 Nov 2026, three different angles) a pack whose ads carry the ad kit's attributes (pack-plan.ts) is run
+ *               through the kit's difference rules (difference.ts): a hard stop between two ads of the pack (same angle,
+ *               persona and format; same voice; same look, layout and opening shot) fails; against the customer's last set
+ *               every finding is a warning (ldAngleWarnings), never a failure. Packs made before carry no attributes and
+ *               pass.
+ *
  * SAME AREA (55c A5): chooseLook picks the base (cream or white) and the frame-one wording (a or b) so the pack never
  * starts like the latest pack of ANOTHER customer with the same main area. It is free: no new voice, no new report,
  * and it never uses up the customer's round. Phase 3: "the same main area" is keyed by coverage.ts lookKey: every
@@ -33,8 +39,9 @@ import { checkLineAgainstFacts, type AdFacts } from './facts.ts';
 import { CTA_LINE, LOOK_BASES, nextFrame, type Look, type HookVariant } from './ld-angles.ts';
 import { firstSentence, AD_LIMITS } from './limits.ts';
 import { namesCoverage, type Coverage } from './coverage.ts';
+import { evaluate, packDifferences, type AdAttributes } from './difference.ts';
 
-export const LD_CHECK_IDS = ['ld_format', 'ld_message', 'ld_picture', 'ld_facts', 'ld_offer', 'ld_fresh_vs_last'] as const;
+export const LD_CHECK_IDS = ['ld_format', 'ld_message', 'ld_picture', 'ld_facts', 'ld_offer', 'ld_fresh_vs_last', 'ld_angles'] as const;
 export type LdCheckId = (typeof LD_CHECK_IDS)[number];
 export const LD_CHECK_LABELS: Record<LdCheckId, string> = {
   ld_format: 'Three different kinds of ad',
@@ -43,6 +50,7 @@ export const LD_CHECK_LABELS: Record<LdCheckId, string> = {
   ld_facts: 'Every line is true for you',
   ld_offer: 'The free report comes first',
   ld_fresh_vs_last: 'Each ad looks new next to your last set',
+  ld_angles: 'Three different angles, each new to you',
 };
 
 /**
@@ -75,6 +83,8 @@ export type LdGateAd = {
   /** The voiceover lines, for a video. */
   script?: string[] | null;
   picture?: PictureStats | null;
+  /** 30 Nov 2026: the ad kit's attributes (pack-plan.ts), on a pack whose ads each tell their own angle. */
+  attributes?: AdAttributes | null;
 };
 
 export type LdGateInput = {
@@ -86,6 +96,8 @@ export type LdGateInput = {
   coverage?: Coverage;
   /** Run the picture check (only when every ad has its picture stats). */
   pictures?: boolean;
+  /** 30 Nov 2026: the attributes of the customer's last set (for ld_angles warnings). */
+  previous?: readonly { slot: Angle; attributes: AdAttributes }[];
 };
 
 export type LdFailure = { check: LdCheckId; rule: string; where: string; detail: string };
@@ -266,8 +278,29 @@ export function ldGateChecks(input: LdGateInput): LdFailure[] {
     }
   }
 
+  // Angles (30 Nov 2026): the ad kit's hard stops between two ads of the pack.
+  const withAttrs = ads.filter((a) => a.attributes);
+  if (withAttrs.length === ads.length && ads.length > 0) {
+    const r = packDifferences(withAttrs.map((a) => ({ id: `ad ${a.angle}`, attrs: a.attributes as AdAttributes })));
+    for (const st of r.stops) fail('ld_angles', st.code, st.ad, `${st.message} Each ad must tell its own angle in its own way.`);
+  }
+
   // Picture.
   if (input.pictures === true) out.push(...ldPictureFailures(ads));
+  return out;
+}
+
+/** ld_angles against the customer's last set: warnings only (a customer who chose one voice keeps it). */
+export function ldAngleWarnings(input: Pick<LdGateInput, 'ads' | 'previous'>): { check: 'ld_angles'; where: string; detail: string }[] {
+  const prev = input.previous ?? [];
+  if (prev.length === 0) return [];
+  const last = prev.map((p) => ({ id: `your last ad ${p.slot}`, attrs: p.attributes }));
+  const out: { check: 'ld_angles'; where: string; detail: string }[] = [];
+  for (const a of input.ads ?? []) {
+    if (!a.attributes) continue;
+    const r = evaluate(a.attributes, last);
+    for (const d of [...r.stops, ...r.warnings]) out.push({ check: 'ld_angles', where: `ad ${a.angle}`, detail: d.message });
+  }
   return out;
 }
 

@@ -13,6 +13,19 @@ customer's own colour instead of a fixed green:
 
 Text on a colour is white or near-black, whichever has the higher WCAG contrast: the same rule as
 src/lib/ad-packs/checks.ts pickTextColour (TEXT_ON_DARK #ffffff, TEXT_ON_LIGHT #111111).
+
+LOOKS (30 Nov 2026, three different angles; the ad kit's engine themes dark, sage and paper, each built on the customer's
+colour instead of a fixed green). The cards and sheets keep their own white faces and the keys above; only what is drawn
+straight on the PAGE changes, through the page keys:
+
+    page         the background                     paper: warm white   sage: a pale tint of the brand   dark: the brand, near black
+    on_page      headlines and read lines on it     near-black on paper and sage, white on dark
+    on_page2     labels on it (4.5:1)
+    page_accent  the serif-italic accent word (3:1)
+    page_strong  a big number straight on the page
+    btn, on_btn  the button and its type
+
+"paper" gives exactly the keys a brief without a look always had, so an older brief draws as before.
 """
 import colorsys
 import re
@@ -78,9 +91,12 @@ def _bright(rgb):
     return (int(r * 255), int(g * 255), int(b * 255))
 
 
-def palette(hex_colour):
+LOOKS = ("paper", "sage", "dark")
+
+
+def palette(hex_colour, look="paper"):
     brand = parse_hex(hex_colour)
-    if brand is None:
+    if brand is None or look not in LOOKS:
         raise ValueError("colour")
     deep = _towards(brand, BLACK, WHITE, 4.5)
     accent = _towards(brand, BLACK, PAPER, 3.0)
@@ -88,7 +104,28 @@ def palette(hex_colour):
     on_deep2 = _towards(mix(WHITE, brand, 0.22), WHITE, deep, 4.5)
     tint = mix(brand, WHITE, 0.84)
     tint2 = mix(brand, WHITE, 0.93)
+    if look == "sage":
+        page = mix(brand, WHITE, 0.8)
+        on_page, on_page2 = INK, _towards((70, 76, 70), BLACK, page, 4.5)
+        page_accent = _towards(brand, BLACK, page, 3.0)
+        page_strong = _towards(deep, BLACK, page, 4.5)
+        btn = page_strong
+    elif look == "dark":
+        page = mix(deep, BLACK, 0.55)
+        on_page, on_page2 = WHITE, _towards((214, 220, 214), WHITE, page, 4.5)
+        page_accent = _towards(light, WHITE, page, 3.0)
+        page_strong = _towards(light, WHITE, page, 4.5)
+        btn = page_strong
+    else:
+        page, on_page, on_page2, page_accent, page_strong, btn = PAPER, INK, INK2, accent, deep, deep
     return {
+        "page": page,
+        "on_page": on_page,
+        "on_page2": on_page2,
+        "page_accent": page_accent,
+        "page_strong": page_strong,
+        "btn": btn,
+        "on_btn": pick_text(btn) if look != "paper" else WHITE,
         "paper": PAPER,
         "ink": INK,
         "ink2": INK2,

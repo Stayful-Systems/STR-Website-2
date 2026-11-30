@@ -1249,7 +1249,7 @@ export const SEED: readonly SeedEntry[] = [
   },
   {
     slug: 'adpack_ld_creative',
-    from: 'Batch 55 step 5 (Phase 2), lead database ad route (the three ads are built from an example report in the customer’s brand: a phone video of the calculator and the report, a carousel of report pages and a magnifier video; each ad is for one kind of landlord; frame one and the first line say who it is for and the free report; every money figure on the report pages is blurred except the one labelled example; the address reads Example property; a voiceover on both videos; checked before the customer sees them; a second customer in the same area gets a different look; when the example report cannot be made the simpler look is used)',
+    from: 'Batch 55 step 5 (Phase 2), updated for three different angles (30 Nov 2026), lead database ad route (the three ads are a video, a swipe-through and a picture ad, each on its own angle; they are built from an example report in the customer’s brand; each ad is for one kind of landlord; frame one and the first line say who it is for and the free report; every money figure on the report pages is blurred except the one labelled example; the address reads Example property; a voiceover on both videos; checked before the customer sees them; a second customer in the same area gets a different look; when the example report cannot be made the simpler look is used)',
     category: 'how_it_works',
     channels: ['view', 'chat'],
     showWhen: null,
@@ -1263,7 +1263,25 @@ export const SEED: readonly SeedEntry[] = [
       'Why did I get the plain version of my ads?',
       'Who is each of my ads for?',
     ],
-    answer: 'Each ad is for one kind of landlord: a tenant leaving, a move abroad, or the new renting rules. They are made from an example report in your brand for an example property in your main area, never a real landlord’s home: a phone video, a carousel, picture ads and a magnifier video. In the videos the report pages are blurred. The carousel and pictures show that example’s own figures, labelled as an example. Both videos have a voiceover. We check the ads before you see them. If the example report cannot be made, you get a simpler look.',
+    answer: 'Three different ads: a video with a voiceover, a swipe-through of five pictures and a picture ad, each for a different kind of landlord, such as a tenant who has just left, a house sitting empty or a move abroad. They are made from an example report in your brand for an example property in your main area, never a real landlord’s home. In the video the report pages are blurred; the other two show that example’s figures, labelled as an example. We check the ads before you see them. If the example report cannot be made, you get a simpler look.',
+  },
+  // ── Three different angles (30 Nov 2026; draft for Zac to approve; no figure typed) ──
+  {
+    slug: 'adpack_different_angles',
+    from: 'Customer ad packs, three different angles (30 Nov 2026), lead database ad route (each of the three ads tells its own angle from the ad kit, for its own kind of landlord, in its own format, look, layout and opening; a new set tells three angles the customer did not have in their last two sets and avoids the ones other customers nearby are running; the one example is shown a different way on each ad; checked with the ad kit’s difference rules before the customer sees them)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Why are my three ads so different from each other?',
+    variants: [
+      'Why does each of my ads talk to a different landlord?',
+      'Why did my new ads tell different stories from my last ones?',
+      'Can I get the same ads again?',
+      'Why is one of my ads dark and another light?',
+      'Why does each ad show the example figure differently?',
+      'How do you stop my ads looking like everyone else’s?',
+    ],
+    answer: 'Ads that look alike tire the same people quickly, so your three ads are made different: a different kind of landlord, a different reason to get in touch, a different kind of ad (a video, a swipe-through and a picture ad), a different look and a different first picture. The example property is shown a different way on each, always labelled. Each new set tells stories you have not had in your last two sets, and avoids the ones other customers near you are running. We check every set before you see it.',
   },
   // ── Ad engine v2, step 1: the still ads (draft for Zac to approve; no figure typed) ──
   {

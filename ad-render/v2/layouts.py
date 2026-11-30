@@ -1,9 +1,17 @@
-"""v2 stills: the three proven devices, laid out for each size.
+"""v2 stills: the proven devices, laid out for each size.
 
     photo_compare     the two-card comparison ("Rent from a tenant" white card vs "Short-term let" brand card),
                       the label under it, a benefits line with "you stay the owner", the button (1:1, 4:5, 9:16)
     photo_breakdown   one big number over the report's breakdown table, redrawn natively (1:1, 4:5, 9:16)
     carousel_1..5     five 1:1 cards written card by card: hook, comparison, breakdown, what the report shows, offer
+
+30 Nov 2026 (three different angles: each ad tells its own angle, and the one example is told a different way per ad):
+    photo_big         one big take-home number on a deep block (the 'big' telling, or the quietest month's)
+    photo_ledger      the breakdown sheet on its own, every cost line down to the take-home (the 'ledger' telling)
+    photo_year        the 12-month shape of the bookings on a card, with the take-home under it (the 'year' telling)
+    photo_compare     also draws the 'empty' telling: "Left empty, £0" against the take-home
+and the carousel's new pictures: empty, quiet, big, year. Each output may carry a `look` (palette.py), a `telling` and
+a `copy` (which photo copy it uses). Text drawn straight on the page uses the page keys, so every look reads.
 
 Content is built as a column of blocks and centred inside the size's safe zone (9:16: y 270 to 1250, the
 kit's Reels-safe band; 1:1 and 4:5 keep a margin). When it does not fit, the gaps close first, then the
@@ -11,7 +19,7 @@ type steps down (never under the kit's minimums), then optional blocks drop in a
 ever cut off: a block that cannot fit is a render failure, not a cropped ad.
 """
 from kit import (Sprite, report_cover, cards_pair, breakdown_sheet, drop_shadow, header, money, paper_bg, pill, plain_block, report_sheet,
-                 roads, rules_sheet, scaled, tenancy_sheet, away_card, text_block, vstack)
+                 roads, rules_sheet, scaled, tenancy_sheet, away_card, text_block, vstack, big_block, year_card)
 
 SAFE = {"1x1": (44, 1046), "4x5": (56, 1300), "9x16": (270, 1250)}
 SIZES = {"1x1": (1080, 1080), "4x5": (1080, 1350), "9x16": (1080, 1920)}
@@ -46,26 +54,32 @@ def _sz(base, k, floor):
 
 
 # ------------------------------------------------------------------ photo ad 1: the comparison
-def photo_compare(b, pal, logo, size):
+def _copy(b, out, default):
+    return b["copy"][(out or {}).get("copy", default)]
+
+
+def photo_compare(b, pal, logo, size, out=None):
     W, H = SIZES[size]
     cw = W - MARGIN * 2
-    c = b["copy"]["photo_compare"]
-    f = b["figures"]
+    c = _copy(b, out, "photo_compare")
+    f = dict(b["figures"])
+    if (out or {}).get("telling") == "empty" and f.get("empty"):
+        f["left"] = f["empty"]
     hs0 = {"1x1": 84, "4x5": 92, "9x16": 88}[size]
     card_h0 = {"1x1": 360, "4x5": 400, "9x16": 380}[size]
 
     def make(k):
         hs = _sz(hs0, k, 70)
         blocks = [(header(pal, b["brand"]["company"], logo), 0, None)]
-        blocks.append((text_block([c["hook"]], hs, cw, pal["ink"], pal["accent"], "headline"), 34, None))
+        blocks.append((text_block([c["hook"]], hs, cw, pal["on_page"], pal["page_accent"], "headline"), 34, None))
         if c["sub"]:
-            blocks.append((text_block(c["sub"], _sz(44, k, 42), cw - 40, pal["ink"], pal["accent"], "read", style="M", gap=1.2), 10, 2))
+            blocks.append((text_block(c["sub"], _sz(44, k, 42), cw - 40, pal["on_page"], pal["page_accent"], "read", style="M", gap=1.2), 10, 2))
         blocks.append((cards_pair(pal, f["left"], f["right"], cw, _sz(card_h0, k, 350)), 30, None))
-        blocks.append((plain_block(b["label"], "M", 34, cw, pal["ink2"], "label"), 4, None))
-        if c["benefits"]:
+        blocks.append((plain_block(b["label"], "M", 34, cw, pal["on_page2"], "label"), 4, None))
+        if c.get("benefits"):
             blocks.append((benefits_line(pal, c["benefits"], cw), 22, None))
         blocks.append((pill(pal, c["cta"], _sz(42, k, 42), cw), 26, None))
-        blocks.append((plain_block(c["cta_sub"], "M", 34, cw, pal["ink2"], "label"), 4, 1))
+        blocks.append((plain_block(c["cta_sub"], "M", 34, cw, pal["on_page2"], "label"), 4, 1))
         return blocks
 
     return _fit(W, H, size, make, pal)
@@ -79,9 +93,9 @@ def benefits_line(pal, items, maxw):
     while font("S", size).getlength(text) > maxw and size > 34:
         size -= 1
     if font("S", size).getlength(text) > maxw:
-        return text_block(items, 34, maxw, pal["accent"], pal["accent"], "label", gap=1.25)
+        return text_block(items, 34, maxw, pal["page_accent"], pal["page_accent"], "label", gap=1.25)
     sp = Sprite(maxw, int(size * 1.6))
-    sp.text((maxw / 2, sp.h / 2), text, "S", size, pal["accent"], "label", anchor="mm")
+    sp.text((maxw / 2, sp.h / 2), text, "S", size, pal["page_accent"], "label", anchor="mm")
     return sp
 
 
@@ -92,23 +106,23 @@ def big_number(pal, big, k):
     num = money(big["amount"])
     w = int(max(font("B", size).getlength(num), font("S", 42).getlength(big["unit"] + ", " + big["caption"]))) + 40
     sp = Sprite(w, int(size * 1.05) + 70)
-    sp.text((w / 2, int(size * 0.55)), num, "B", size, pal["deep"], "headline", anchor="mm")
-    sp.text((w / 2, int(size * 1.05) + 26), big["unit"] + ", " + big["caption"], "S", 42, pal["ink"], "read", anchor="mm")
+    sp.text((w / 2, int(size * 0.55)), num, "B", size, pal["page_strong"], "headline", anchor="mm")
+    sp.text((w / 2, int(size * 1.05) + 26), big["unit"] + ", " + big["caption"], "S", 42, pal["on_page"], "read", anchor="mm")
     return sp
 
 
-def photo_breakdown(b, pal, logo, size):
+def photo_breakdown(b, pal, logo, size, out=None):
     W, H = SIZES[size]
     cw = W - MARGIN * 2
-    c = b["copy"]["photo_breakdown"]
+    c = _copy(b, out, "photo_breakdown")
     f = b["figures"]
     hs0 = {"1x1": 76, "4x5": 84, "9x16": 84}[size]
 
     def make(k):
         blocks = [(header(pal, b["brand"]["company"], logo), 0, None)]
-        blocks.append((text_block([c["hook"]], _sz(hs0, k, 70), cw, pal["ink"], pal["accent"], "headline"), 30, None))
+        blocks.append((text_block([c["hook"]], _sz(hs0, k, 70), cw, pal["on_page"], pal["page_accent"], "headline"), 30, None))
         if c["sub"]:
-            blocks.append((text_block(c["sub"], 42, cw - 40, pal["ink"], pal["accent"], "read", style="M"), 8, 2))
+            blocks.append((text_block(c["sub"], 42, cw - 40, pal["on_page"], pal["page_accent"], "read", style="M"), 8, 2))
         blocks.append((big_number(pal, f["big"], k), 18, None))
         rows = f["breakdown"]["rows"]
         if size == "1x1":
@@ -116,10 +130,89 @@ def photo_breakdown(b, pal, logo, size):
             rows = [r for r in rows if r["kind"] != "gross"]
         sheet = breakdown_sheet(pal, f["breakdown"]["title"], rows, b["stamp"], w=cw - 40, row_px=_sz(38, k, 34))
         blocks.append((rotated(drop_shadow(sheet, 16, 8, 45), -1.0), 4, None))
-        blocks.append((plain_block(b["label"], "M", 34, cw, pal["ink2"], "label"), 0, None))
+        blocks.append((plain_block(b["label"], "M", 34, cw, pal["on_page2"], "label"), 0, None))
         blocks.append((pill(pal, c["cta"], 42, cw), 22, 2))
-        blocks.append((plain_block(c["cta_sub"], "M", 34, cw, pal["ink2"], "label"), 4, 1))
+        blocks.append((plain_block(c["cta_sub"], "M", 34, cw, pal["on_page2"], "label"), 4, 1))
         return blocks
+
+    return _fit(W, H, size, make, pal)
+
+
+# ------------------------------------------------------------------ 30 Nov 2026: one big number, the ledger, the year
+def _tail(blocks, b, pal, c, cw, k, label=True):
+    if label:
+        blocks.append((plain_block(b["label"], "M", 34, cw, pal["on_page2"], "label"), 4, None))
+    if c.get("benefits"):
+        blocks.append((benefits_line(pal, c["benefits"], cw), 18, 3))
+    blocks.append((pill(pal, c["cta"], _sz(42, k, 42), cw), 24, None))
+    blocks.append((plain_block(c["cta_sub"], "M", 34, cw, pal["on_page2"], "label"), 4, 1))
+    return blocks
+
+
+def photo_big(b, pal, logo, size, out=None):
+    """One big take-home number on a deep block: the 'big' telling, or the quietest month's take-home."""
+    W, H = SIZES[size]
+    cw = W - MARGIN * 2
+    c = _copy(b, out, "photo_compare")
+    f = b["figures"]
+    big = f["quiet"] if (out or {}).get("telling") == "quietest" and f.get("quiet") else f["big"]
+    hs0 = {"1x1": 84, "4x5": 92, "9x16": 88}[size]
+
+    def make(k):
+        blocks = [(header(pal, b["brand"]["company"], logo), 0, None)]
+        blocks.append((text_block([c["hook"]], _sz(hs0, k, 70), cw, pal["on_page"], pal["page_accent"], "headline"), 34, None))
+        if c["sub"]:
+            blocks.append((text_block(c["sub"], _sz(44, k, 42), cw - 40, pal["on_page"], pal["page_accent"], "read", style="M", gap=1.2), 10, 2))
+        blocks.append((big_block(pal, big, w=cw - 60, k=k), 28, None))
+        return _tail(blocks, b, pal, c, cw, k)
+
+    return _fit(W, H, size, make, pal)
+
+
+def photo_ledger(b, pal, logo, size, out=None):
+    """The breakdown sheet on its own, large: every cost line down to the circled take-home (a record card)."""
+    W, H = SIZES[size]
+    cw = W - MARGIN * 2
+    c = _copy(b, out, "photo_compare")
+    f = b["figures"]
+    hs0 = {"1x1": 80, "4x5": 88, "9x16": 88}[size]
+
+    def make(k):
+        blocks = [(header(pal, b["brand"]["company"], logo), 0, None)]
+        blocks.append((text_block([c["hook"]], _sz(hs0, k, 70), cw, pal["on_page"], pal["page_accent"], "headline"), 30, None))
+        if c["sub"]:
+            blocks.append((text_block(c["sub"], _sz(42, k, 42), cw - 40, pal["on_page"], pal["page_accent"], "read", style="M"), 8, 2))
+        sheet = breakdown_sheet(pal, f["breakdown"]["title"], f["breakdown"]["rows"], b["stamp"], w=cw - 20, row_px=_sz(42, k, 36))
+        blocks.append((drop_shadow(sheet, 16, 8, 45), 22, None))
+        return _tail(blocks, b, pal, c, cw, k)
+
+    return _fit(W, H, size, make, pal)
+
+
+def year_line(pal, big, maxw):
+    """'£2,350 a month, take-home after every fee' in one line under the year card."""
+    return text_block(["*%s* %s, %s" % (money(big["amount"]), big["unit"], big["caption"])], 42, maxw, pal["on_page"], pal["page_accent"], "read", style="S")
+
+
+def photo_year(b, pal, logo, size, out=None):
+    """The example's 12 months as bars on a card (no numbers on them), and the take-home in one line under it."""
+    W, H = SIZES[size]
+    cw = W - MARGIN * 2
+    c = _copy(b, out, "photo_compare")
+    f = b["figures"]
+    quiet = (out or {}).get("telling") == "quietest" and f.get("quiet")
+    big = f["quiet"] if quiet else f["big"]
+    hs0 = {"1x1": 80, "4x5": 88, "9x16": 88}[size]
+
+    def make(k):
+        blocks = [(header(pal, b["brand"]["company"], logo), 0, None)]
+        blocks.append((text_block([c["hook"]], _sz(hs0, k, 70), cw, pal["on_page"], pal["page_accent"], "headline"), 30, None))
+        if c["sub"]:
+            blocks.append((text_block(c["sub"], _sz(42, k, 42), cw - 40, pal["on_page"], pal["page_accent"], "read", style="M"), 8, 2))
+        card = year_card(pal, f["bars"], stamp=b["stamp"], mark_low=bool(quiet), w=cw - 40, h={"1x1": 360, "4x5": 440, "9x16": 320}[size])
+        blocks.append((drop_shadow(card, 16, 8, 45), 24, None))
+        blocks.append((year_line(pal, big, cw), 18, None))
+        return _tail(blocks, b, pal, c, cw, k)
 
     return _fit(W, H, size, make, pal)
 
@@ -131,7 +224,7 @@ def rotated(sp, deg):
 
 
 # ------------------------------------------------------------------ the carousel (1:1, written card by card)
-def carousel(b, pal, logo, n):
+def carousel(b, pal, logo, n, out=None):
     W = H = 1080
     card = b["copy"]["carousel"][n - 1]
     f = b["figures"]
@@ -142,13 +235,13 @@ def carousel(b, pal, logo, n):
     top = 40 + hd.h + 34
     lines = card["lines"]
     if n == 1:
-        t1 = text_block(lines[:1], 76, W - 120, pal["ink"], pal["accent"], "headline")
+        t1 = text_block(lines[:1], 76, W - 120, pal["on_page"], pal["page_accent"], "headline")
         parts = [(t1, 0)]
         if len(lines) > 1:
-            parts.append((text_block(lines[1:], 44, W - 160, pal["ink"], pal["accent"], "read", style="M"), 6))
+            parts.append((text_block(lines[1:], 44, W - 160, pal["on_page"], pal["page_accent"], "read", style="M"), 6))
         txt = vstack(parts, 0)
     else:
-        txt = text_block(lines, 48, W - 140, pal["ink"], pal["accent"], "read", gap=1.22)
+        txt = text_block(lines, 48, W - 140, pal["on_page"], pal["page_accent"], "read", gap=1.22)
     frame.place(txt, (W - txt.w) // 2, top)
     area_top, area_bottom = top + txt.h + 26, 1046
     obj, under = _object(b, pal, card["object"], f)
@@ -167,7 +260,7 @@ def carousel(b, pal, logo, n):
 
 def _object(b, pal, kind, f):
     """The picture of a carousel card, and the line under it (the example label on figure cards)."""
-    label = plain_block(b["label"], "M", 34, 960, pal["ink2"], "label")
+    label = plain_block(b["label"], "M", 34, 960, pal["on_page2"], "label")
     if kind in ("tenancy", "rules"):
         sheet = tenancy_sheet(pal) if kind == "tenancy" else rules_sheet(pal)
         left = f["left"]["title"] if f["left"] else "Bookings"
@@ -179,6 +272,16 @@ def _object(b, pal, kind, f):
         return out, None
     if kind == "away":
         return drop_shadow(away_card(pal), 18, 10, 50), None
+    if kind == "empty":
+        return cards_pair(pal, f.get("empty") or f["left"], f["right"], 900, 400), label
+    if kind == "quiet" and f.get("quiet"):
+        return big_block(pal, f["quiet"], w=820), label
+    if kind in ("big", "quiet"):
+        return big_block(pal, f["big"], w=820), label
+    if kind == "year" and f.get("bars"):
+        return drop_shadow(year_card(pal, f["bars"], stamp=b["stamp"], w=880), 18, 10, 50), label
+    if kind == "year":
+        return big_block(pal, f["big"], w=820), label
     if kind == "compare":
         return cards_pair(pal, f["left"], f["right"], 900, 400), label
     if kind == "breakdown":
@@ -190,7 +293,7 @@ def _object(b, pal, kind, f):
     c = b["copy"]["photo_compare"]
     cover = drop_shadow(report_cover(pal, b["brand"]["company"], b["stamp"]), 18, 10, 50)
     btn = pill(pal, c["cta"], 44, 470)
-    free = plain_block(c["cta_sub"], "M", 36, 440, pal["ink2"], "label")
+    free = plain_block(c["cta_sub"], "M", 36, 440, pal["on_page2"], "label")
     right = vstack([(btn, 0), (free, 18)], 0)
     out = Sprite(cover.w + 40 + right.w, max(cover.h, right.h) + 30)
     out.place(cover, 0, 0, rot=-3)
@@ -198,9 +301,10 @@ def _object(b, pal, kind, f):
     return out, None
 
 
-def render(b, pal, logo, layout, size):
-    if layout == "photo_compare":
-        return photo_compare(b, pal, logo, size)
-    if layout == "photo_breakdown":
-        return photo_breakdown(b, pal, logo, size)
-    return carousel(b, pal, logo, int(layout.split("_")[1]))
+PHOTO = {"photo_compare": photo_compare, "photo_breakdown": photo_breakdown, "photo_big": photo_big, "photo_ledger": photo_ledger, "photo_year": photo_year}
+
+
+def render(b, pal, logo, layout, size, out=None):
+    if layout in PHOTO:
+        return PHOTO[layout](b, pal, logo, size, out)
+    return carousel(b, pal, logo, int(layout.split("_")[1]), out)

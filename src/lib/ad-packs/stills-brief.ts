@@ -14,7 +14,9 @@
  */
 import type { Angle } from './codes.ts';
 import type { StillsCopy } from './stills-copy.ts';
-import type { StillsFigures } from './stills-figures.ts';
+import { EMPTY_CARD, type StillsFigures } from './stills-figures.ts';
+import type { Telling } from './angle-cards.ts';
+import type { StillsLook } from './pack-plan.ts';
 import { EXAMPLE_STAMP } from './ld-angles.ts';
 
 export const STILLS_BRIEF_PATH = 'stills-brief.json';
@@ -37,7 +39,7 @@ export const STILLS_RENDERER_FILES = [
   'fonts/OFL.txt',
 ] as const;
 
-export type StillsLayout = 'photo_compare' | 'photo_breakdown' | 'carousel_1' | 'carousel_2' | 'carousel_3' | 'carousel_4' | 'carousel_5';
+export type StillsLayout = 'photo_compare' | 'photo_breakdown' | 'photo_big' | 'photo_ledger' | 'photo_year' | 'carousel_1' | 'carousel_2' | 'carousel_3' | 'carousel_4' | 'carousel_5';
 export type StillsSize = '1x1' | '4x5' | '9x16';
 export const STILLS_SIZE_PX: Record<StillsSize, { width: number; height: number }> = {
   '1x1': { width: 1080, height: 1080 },
@@ -45,7 +47,13 @@ export const STILLS_SIZE_PX: Record<StillsSize, { width: number; height: number 
   '9x16': { width: 1080, height: 1920 },
 };
 
-export type StillsOutput = { layout: StillsLayout; size: StillsSize; file: string; angle: Angle };
+/**
+ * One picture to draw. 30 Nov 2026 (three different angles): `look` (palette.py theme), `telling` (which example figures the
+ * layout draws: the empty card, the quietest month) and `copy` (which of the two photo copies it uses) are per picture, so
+ * the photo ad and the carousel of one brief each have their own. Absent: the paper look, the plain figures, the layout's
+ * own copy (a brief made before is drawn exactly as before).
+ */
+export type StillsOutput = { layout: StillsLayout; size: StillsSize; file: string; angle: Angle; look?: StillsLook; telling?: Telling; copy?: 'photo_compare' | 'photo_breakdown' };
 
 /** The pictures a pack's stills render makes, and the ad each belongs to. */
 export function stillsPlan(): StillsOutput[] {
@@ -53,6 +61,21 @@ export function stillsPlan(): StillsOutput[] {
   for (const size of ['1x1', '4x5', '9x16'] as const) out.push({ layout: 'photo_compare', size, file: `17-card1-${size}.png`, angle: '17' });
   for (const size of ['1x1', '4x5', '9x16'] as const) out.push({ layout: 'photo_breakdown', size, file: `17-card2-${size}.png`, angle: '17' });
   for (let n = 1; n <= 5; n++) out.push({ layout: `carousel_${n}` as StillsLayout, size: '1x1', file: `3a-card${n}-1x1.png`, angle: '3a' });
+  return out;
+}
+
+/**
+ * 30 Nov 2026: the pictures of a pack whose ads each tell their own angle. The photo ad (17's place) gets its two layouts
+ * (pack-plan.ts, from its telling) at 1:1, 4:5 and 9:16 in its look; the carousel (3a's place) its five cards in its look.
+ * The file names are the same as stillsPlan's, so the screen and the downloads read them the same way.
+ */
+export function storyStillsPlan(p: { photo: { layouts: readonly StillsLayout[]; look: StillsLook; telling: Telling }; carousel: { look: StillsLook; telling: Telling } }): StillsOutput[] {
+  const out: StillsOutput[] = [];
+  p.photo.layouts.slice(0, 2).forEach((layout, k) => {
+    for (const size of ['1x1', '4x5', '9x16'] as const)
+      out.push({ layout, size, file: `17-card${k + 1}-${size}.png`, angle: '17', look: p.photo.look, telling: p.photo.telling, copy: k === 0 ? 'photo_compare' : 'photo_breakdown' });
+  });
+  for (let n = 1; n <= 5; n++) out.push({ layout: `carousel_${n}` as StillsLayout, size: '1x1', file: `3a-card${n}-1x1.png`, angle: '3a', look: p.carousel.look, telling: p.carousel.telling });
   return out;
 }
 
@@ -72,23 +95,27 @@ export type StillsBrief = {
     big: StillsFigures['big'];
     breakdown: StillsFigures['breakdown'];
     bars: number[] | null;
+    /** 30 Nov 2026, optional: the quietest month's take-home, and the `empty` telling's white card. */
+    quiet?: NonNullable<StillsFigures['quiet']>;
+    empty?: StillsFigures['right'];
   };
   copy: StillsCopy;
-  outputs: { layout: StillsLayout; size: StillsSize; file: string }[];
+  outputs: { layout: StillsLayout; size: StillsSize; file: string; look?: StillsLook; telling?: Telling; copy?: 'photo_compare' | 'photo_breakdown' }[];
   out_dir: string;
 };
 
-export function buildStillsBrief(i: { company: string; colour: string; logo: string | null; figures: StillsFigures; copy: StillsCopy; outputs?: StillsOutput[] }): StillsBrief {
+export function buildStillsBrief(i: { company: string; colour: string; logo: string | null; figures: StillsFigures; copy: StillsCopy; outputs?: StillsOutput[]; empty?: boolean }): StillsBrief {
   const f = i.figures;
+  const extra = { ...(f.quiet ? { quiet: f.quiet } : {}), ...(i.empty ? { empty: EMPTY_CARD } : {}) };
   return {
     version: 3,
     brand: { company: String(i.company ?? '').replace(/\s+/g, ' ').replace(/\*/g, '').trim(), colour: i.colour, logo: i.logo },
     label: f.label,
     // The area figure (Academy) is an average of reports, not one report: its tag says only "Example".
     stamp: f.source === 'area' ? 'Example' : EXAMPLE_STAMP,
-    figures: { left: f.left, right: f.right, big: f.big, breakdown: f.breakdown, bars: f.bars },
+    figures: { left: f.left, right: f.right, big: f.big, breakdown: f.breakdown, bars: f.bars, ...extra },
     copy: i.copy,
-    outputs: (i.outputs ?? stillsPlan()).map((o) => ({ layout: o.layout, size: o.size, file: o.file })),
+    outputs: (i.outputs ?? stillsPlan()).map((o) => ({ layout: o.layout, size: o.size, file: o.file, ...(o.look ? { look: o.look } : {}), ...(o.telling ? { telling: o.telling } : {}), ...(o.copy ? { copy: o.copy } : {}) })),
     out_dir: STILLS_OUT_DIR,
   };
 }
@@ -110,6 +137,9 @@ export function stillsBriefProblems(b: StillsBrief): string[] {
   const rows = b.figures.breakdown.rows;
   if (rows.length < 2 || rows.length > 6 || rows.some((r, k) => !whole(r.amount, 0) || !okLine(r.label, 36) || (r.kind === 'total') !== (k === rows.length - 1))) p.push('rows');
   if (b.figures.bars !== null && (b.figures.bars.length !== 12 || b.figures.bars.some((v) => !(v >= 0 && v <= 1)))) p.push('bars');
+  if (b.figures.quiet && (!whole(b.figures.quiet.amount) || !okLine(b.figures.quiet.unit, 30) || !okLine(b.figures.quiet.caption, 60))) p.push('quiet');
+  if (b.figures.empty && (b.figures.empty.amount !== 0 || !okLine(b.figures.empty.title, 40) || !okLine(b.figures.empty.sub, 60))) p.push('empty');
+  if (b.outputs.some((o) => (o.telling === 'quietest' && !b.figures.quiet) || (o.telling === 'empty' && !b.figures.empty) || (o.layout === 'photo_year' && b.figures.bars === null))) p.push('outputs');
   const c = b.copy;
   if (!okLine(c.photo_compare.hook, 60) || !okLine(c.photo_breakdown.hook, 60) || !okLine(c.photo_compare.cta, 40) || !okLine(c.photo_compare.cta_sub, 80)) p.push('copy');
   if (c.carousel.length !== 5 || c.carousel.some((x) => x.lines.length < 1 || x.lines.length > 3 || x.lines.some((l) => !okLine(l)))) p.push('carousel');

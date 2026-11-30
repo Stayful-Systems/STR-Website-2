@@ -7,7 +7,7 @@
  * into this view: the link rows it takes in carry a lead-free shape
  * (owner id, pack ad id, match).
  */
-import { ANGLE_LABELS } from './links.ts';
+import { adLabelOf } from './links.ts';
 import { isAngle, type Angle } from './codes.ts';
 import type { PackRow, PackStatus } from './store-types.ts';
 import { RENDER_STATES, type RenderState } from './render-store.ts';
@@ -161,7 +161,7 @@ export function buildAdminView(input: {
       .map((a): AdminAdRow => ({
         id: a.id,
         code: a.code,
-        label: ANGLE_LABELS[a.angle as Angle],
+        label: adLabelOf(a),
         version: a.version,
         current: a.version === p.version,
         leads: perAd.get(a.id) ?? 0,

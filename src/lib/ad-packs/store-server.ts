@@ -7,7 +7,7 @@ import { AD_COLUMNS, adInsertRow, PACK_COLUMN_OF, PACK_COLUMNS, parseFiles, pars
 import { signedDownloadUrlWith } from './download.ts';
 import type { Look } from './ld-angles.ts';
 import { parsePictureStats, type PictureStats } from './ld-gate.ts';
-import { isAngle, type Angle } from './codes.ts';
+import { isAngle, parseCode, type Angle } from './codes.ts';
 import { isAdFormat } from './concepts.ts';
 import { isVoiceKey } from './voices.ts';
 import {
@@ -274,6 +274,26 @@ export function createLiveStore(): AdPackStore {
       for (const p of (packs ?? []) as { id: string; version: number }[]) {
         const { data: ads } = await admin().from('ad_pack_ads').select('voice_key').eq('pack_id', p.id).eq('version', p.version).in('angle', ['5b', '17']);
         for (const a of (ads ?? []) as { voice_key: string | null }[]) if (typeof a.voice_key === 'string' && a.voice_key !== '') out.push(a.voice_key);
+      }
+      return out;
+    },
+
+    async otherAnglesInArea(ownerId, areaKey) {
+      // Three different angles (30 Nov 2026): the angle in each code of each other owner's current lead database version here, nothing else.
+      if (!UUID.test(ownerId) || typeof areaKey !== 'string' || areaKey === '') return [];
+      const base = admin().from('ad_packs').select('id, version').eq('route', 'leaddb').neq('owner_id', ownerId);
+      const { data: packs, error } = await (areaKey === UK_LOOK_KEY ? base.eq('coverage', 'uk') : base.eq('area_key', areaKey).or('coverage.is.null,coverage.eq.areas')).limit(50);
+      if (error) {
+        console.error('[ad-packs] area angles read failed:', error.code ?? 'error');
+        return [];
+      }
+      const out: string[] = [];
+      for (const p of (packs ?? []) as { id: string; version: number }[]) {
+        const { data: ads } = await admin().from('ad_pack_ads').select('code').eq('pack_id', p.id).eq('version', p.version);
+        for (const a of (ads ?? []) as { code: string }[]) {
+          const angle = parseCode(a.code)?.angle;
+          if (angle) out.push(angle);
+        }
       }
       return out;
     },

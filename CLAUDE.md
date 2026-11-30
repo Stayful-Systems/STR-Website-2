@@ -331,3 +331,46 @@ example report (lead database) or at generation (Academy). Code `src/lib/ad-pack
 - **Never** anything from the kit's assets, reviews, tagline or figures (`render-assets.test.ts` covers `ad-render/v2/`).
   Fonts: Inter Display and Instrument Serif italic, SIL OFL, in `ad-render/fonts/`. Python tests: `test_v2_stills.py`.
 - **Knowledge.** Draft `adpack_pictures`, updated `adpack_what` and `adpack_ld_creative`, a "Picture ads" line in `service-facts.ts`.
+
+# Customer ad packs: three different angles (lead database route, Zac 30 Nov 2026)
+
+Zac's verdict on the v2 packs: all three ads told the same angle (one message, one example, one look). His ad kit's rule
+(stayful-ads CLAUDE.md, 26 Nov): "New ads must be genuinely different (angle, persona, format, look, layout, opening shot,
+voice), not a reskin." Each lead database pack ad now tells its OWN angle. PR 1 of 4 (plan: Claude writes the words per angle;
+the bar race and ledger videos; the Academy route moves over). Code `src/lib/ad-packs/{angle-cards,pack-plan,difference}.ts`.
+
+- **Places and angles.** `ad_pack_ads.angle` stays the PLACE: '5b' the video (phone recording), '3a' the written carousel,
+  '17' the photo ad (both drawn by `ad-render/v2`). The angle the ad tells is in its code (`SI-<op>-<angle>-<n>`, `codes.ts`
+  accepts 1 to 18, 3a, 3b, 5b) and in `texts.story` (`StoryPlan`: angle, format, telling, look, layouts, the kit's 11
+  attributes). No new column. Labels come from the code (`links.ts angleLabel`/`adLabelOf`), so attribution, the admin list
+  and the lead page name the right angle. Older packs (no `texts.story`) are untouched everywhere.
+- **Catalogue.** `angle-cards.ts`: the 14 customer-safe angles from the kit's ANGLES.md (3a, 9, 5, 16, 17, 8, 7, 3b, 1, 2, 6, 12,
+  13, 15; never 4, 14, 18, 10, 11; 3 only as a benefit line). Each card: persona, message, hook type, telling, preferred
+  formats, the copy in ld-angles.ts's slots (`storyLdDef`), the stills words. No kit proof, figure or testimony is ported
+  (`angle-cards.test.ts` runs every card through the facts list and the ld gate, and checks no line is in two cards).
+- **Plan.** `pack-plan.ts planPack`, seeded `ownerId:version`, picks the cheapest trio over all 364: an angle from the last two
+  sets +100, each other customer in the area running it +10 (`store.otherAnglesInArea`), shared persona +1000, message +30,
+  telling +15. One video, one carousel, one photo ad; the stills' looks (`dark`/`sage`, swapped every round) differ from the
+  video's paper base; the photo ad's two layouts come from its telling (`PHOTO_LAYOUTS_BY_TELLING`). 8 and 12 need the
+  quietest month (lead database only).
+- **One example, told three ways.** `stills-figures.ts`: `quiet` (the example's quietest month, same shares), `EMPTY_CARD`
+  (£0 while empty), `usableTelling` (falls back to `big` when the figures cannot show it). The stills gate allows £0 only
+  on a pack with the empty telling (`figureAmounts(f, { empty })`).
+- **Renderer.** `ad-render/v2`: `palette(hex, look)` adds page keys for paper/sage/dark (paper = exactly the old keys);
+  layouts `photo_big`, `photo_ledger`, `photo_year`; carousel objects `empty`, `quiet`, `big`, `year`; outputs may carry
+  `look`, `telling`, `copy`; figures may carry `quiet`, `empty` (brief still version 3, older briefs draw as before).
+  Python tests: `test_v2_story_looks.py`. Preview locally: `scripts/preview-angle-stills.ts`.
+- **Checks.** `difference.ts` ports the kit's rules (stops: same angle+persona+format, same voice, same look+layout+opening
+  shot; warnings under 5 of 11 / 2 concept / 2 visual). Gate row `ld_angles`: a stop inside the pack fails; against the last
+  set only warnings. The three-way picture measure now measures 17's first PICTURE on these packs and runs again after the
+  stills attach (`video-v2-step.ts firstFramesOf`/`pictureChecks`).
+- **Worker.** No loupe video for these packs (17 is a photo ad; approval needs only the phone video). The report-page
+  carousel is drawn BEFORE the stills are queued (it used to race them).
+- **Switch.** `billing_settings.ad_pack_ld_story_angles` (default true, schema block "Customer ad packs: three different
+  angles"): false puts new packs back on the fixed set. The test harness defaults it OFF (`harness({ storyAngles: true })`
+  for the new path) so the old-path tests keep covering packs made before. Schema also widens `ad_pack_ads.format` with
+  `photo` and `carousel`.
+- **Screen.** `/leads/ads`: start lines describe a video, a swipe-through and a picture ad (`LD_START_ADS`, `LD_NEW_EACH_TIME`);
+  samples `public/ad-samples/carousel-1..5.png` and `photo.png` (drawn by ad-render/v2 for the made-up company). Each story
+  ad is headed by its angle's label with its card's "for who" line.
+- **Knowledge.** Draft `adpack_different_angles`, updated `adpack_ld_creative`, a "Three different angles" line in `service-facts.ts`.

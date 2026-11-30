@@ -4,6 +4,7 @@ import { useState } from "react";
 import { card, INK, SOFT } from "./ui";
 import {
   LD_ADS_WHERE,
+  LD_NEW_EACH_TIME,
   LD_START_ADS,
   SAMPLE_LABEL,
   SAMPLES_HELP,
@@ -17,15 +18,18 @@ import {
  * carousel swipes (CSS scroll-snap, no library). Every one is labelled "Example".
  */
 const BASE = "/ad-samples";
-export const SAMPLE_VIDEOS = [
-  { n: 1, src: `${BASE}/5b.mp4`, poster: `${BASE}/5b.jpg` },
-  { n: 3, src: `${BASE}/17.mp4`, poster: `${BASE}/17.jpg` },
-] as const;
-export const SAMPLE_CARDS = [1, 2, 3, 4].map((i) => `${BASE}/3a-${i}.png`);
+export const SAMPLE_VIDEOS = [{ n: 1, src: `${BASE}/5b.mp4`, poster: `${BASE}/5b.jpg` }] as const;
+/**
+ * 30 Nov 2026 (three different angles): ad 2 is the written five-card carousel and ad 3 the photo ad, both drawn by the
+ * v2 stills engine (ad-render/v2) for the made-up company, each on its own angle and look.
+ */
+export const SAMPLE_CARDS = [1, 2, 3, 4, 5].map((i) => `${BASE}/carousel-${i}.png`);
+export const SAMPLE_PHOTO = `${BASE}/photo.png`;
 /** Every file the gallery points at (a test checks each exists). */
 export const SAMPLE_FILES: readonly string[] = [
   ...SAMPLE_VIDEOS.flatMap((v) => [v.src, v.poster]),
   ...SAMPLE_CARDS,
+  SAMPLE_PHOTO,
 ];
 
 function Phone({ children }: { children: React.ReactNode }) {
@@ -115,6 +119,21 @@ function SampleCarousel({ title }: { title: string }) {
   );
 }
 
+function SamplePhoto({ title }: { title: string }) {
+  return (
+    <div className="relative mx-auto w-full max-w-[300px]">
+      <ExampleBadge />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={SAMPLE_PHOTO}
+        alt={`${SAMPLE_LABEL}: ${title}`}
+        className="block w-full rounded-2xl border border-border"
+        loading="lazy"
+      />
+    </div>
+  );
+}
+
 export function SampleGallery() {
   return (
     <section className={`${card} space-y-6`} aria-labelledby="samples-title">
@@ -140,13 +159,16 @@ export function SampleGallery() {
                 poster={video.poster}
                 title={ad.title}
               />
-            ) : (
+            ) : ad.number === 2 ? (
               <SampleCarousel title={ad.title} />
+            ) : (
+              <SamplePhoto title={ad.title} />
             )}
           </article>
         );
       })}
       <p className={`text-base ${SOFT}`}>{LD_ADS_WHERE}</p>
+      <p className={`text-base ${SOFT}`}>{LD_NEW_EACH_TIME}</p>
     </section>
   );
 }

@@ -210,12 +210,13 @@ def plain_block(text, style, size, maxw, colour, role, gap=1.32, align="center")
 # ------------------------------------------------------------------ paper, shadow
 def paper_bg(W, H, pal, seed=5):
     """The kit's warm paper: a faint grain and the brand-colour rule along the top."""
-    im = Image.new("RGB", (W, H), pal["paper"])
+    page = pal.get("page", pal["paper"])
+    im = Image.new("RGB", (W, H), page)
     rnd = random.Random(seed)
     n = Image.new("L", (W // 3, H // 3))
     n.putdata([128 + int(rnd.gauss(0, 9)) for _ in range(n.width * n.height)])
     n = n.resize((W, H), Image.BICUBIC).filter(ImageFilter.GaussianBlur(1.2))
-    grain = tuple(max(0, c - 13) for c in pal["paper"])
+    grain = tuple(max(0, c - 13) for c in page)
     im = Image.composite(Image.new("RGB", (W, H), grain), im, n.point(lambda v: max(0, v - 128) * 2))
     ImageDraw.Draw(im).rectangle((0, 0, W, 14), fill=pal["brand"])
     return im.convert("RGBA")
@@ -255,7 +256,7 @@ def header(pal, company, logo):
         f = font("S", 42)
         w = int(f.getlength(company)) + 20
         t = Sprite(w, 64)
-        t.text((w / 2, 32), company, "S", 42, pal["deep"], "label", anchor="mm")
+        t.text((w / 2, 32), company, "S", 42, pal.get("page_strong", pal["deep"]), "label", anchor="mm")
         return t
     lg = logo.copy()
     lg.thumbnail((300, 64), Image.LANCZOS)
@@ -265,7 +266,7 @@ def header(pal, company, logo):
     h = max(lg.height, 50)
     t = Sprite(w, h)
     t.im.alpha_composite(lg, (0, (h - lg.height) // 2))
-    t.text((lg.width + 22, h / 2), company, "S", 34, pal["ink2"], "label", anchor="lm")
+    t.text((lg.width + 22, h / 2), company, "S", 34, pal.get("on_page2", pal["ink2"]), "label", anchor="lm")
     return t
 
 
@@ -451,11 +452,12 @@ def roads(pal, left_label, right_label):
     trunk = [(w / 2, 10 + i * 6) for i in range(21)]
     left = bez((w / 2, 130), (w / 2, 210), (w * 0.24, 210), (w * 0.24, 310))
     right = bez((w / 2, 130), (w / 2, 210), (w * 0.76, 210), (w * 0.76, 310))
-    for pts, c in ((trunk, pal["ink"]), (left, pal["ink2"]), (right, pal["accent"])):
+    ink, ink2, accent = pal.get("on_page", pal["ink"]), pal.get("on_page2", pal["ink2"]), pal.get("page_accent", pal["accent"])
+    for pts, c in ((trunk, ink), (left, ink2), (right, accent)):
         d.line(pts, fill=c, width=10, joint="curve")
         for q in (pts[0], pts[-1]):
             d.ellipse((q[0] - 5, q[1] - 5, q[0] + 5, q[1] + 5), fill=c)
-    for x, lbl, c in ((w * 0.24, left_label, pal["ink2"]), (w * 0.76, right_label, pal["accent"])):
+    for x, lbl, c in ((w * 0.24, left_label, ink2), (w * 0.76, right_label, accent)):
         for i, l in enumerate(wrap(lbl, "S", 34, 170)):
             sp.text((x, 360 + i * 44), l, "S", 34, c, "label", anchor="mm")
     return sp
@@ -517,7 +519,55 @@ def pill(pal, text, size=40, maxw=940):
     w = int(max(font("S", size).getlength(r) for r in rows)) + 100
     h = lh * len(rows) + int(size * 1.1)
     sp = Sprite(w, h)
-    sp.draw().rounded_rectangle((0, 0, w - 1, h - 1), radius=min(h // 2, 56), fill=pal["deep"])
+    sp.draw().rounded_rectangle((0, 0, w - 1, h - 1), radius=min(h // 2, 56), fill=pal.get("btn", pal["deep"]))
     for i, r in enumerate(rows):
-        sp.text((w / 2, int(size * 0.55) + lh * i + lh / 2), r, "S", size, pal["on_deep"], "read" if size >= 42 else "label", anchor="mm")
+        sp.text((w / 2, int(size * 0.55) + lh * i + lh / 2), r, "S", size, pal.get("on_btn", pal["on_deep"]), "read" if size >= 42 else "label", anchor="mm")
     return drop_shadow(sp, 14, 8, 50)
+
+
+# ------------------------------------------------------------------ 30 Nov 2026: the tellings' own pieces
+def big_block(pal, big, w=900, k=1.0):
+    """One big take-home number on a deep brand-colour block (the kit's bold-blocks device): the amount, then its
+    unit and caption. Used by photo_big (the big telling, or the quietest month) and the carousel's 'big'/'quiet'."""
+    size = max(110, int(170 * k))
+    num = money(big["amount"])
+    while font("B", size).getlength(num) > w - 80 and size > 110:
+        size -= 4
+    cap = big["unit"] + ", " + big["caption"]
+    rows = wrap(cap, "S", 40, w - 100)
+    h = int(size * 1.15) + 60 + len(rows) * 54 + 40
+    sp = Sprite(w, h)
+    sp.draw().rounded_rectangle((0, 0, w - 1, h - 1), radius=34, fill=pal["deep"])
+    sp.text((w / 2, 40 + size * 0.55), num, "B", size, pal["light"], "headline", anchor="mm")
+    for i, r in enumerate(rows):
+        sp.text((w / 2, 40 + size * 1.15 + 30 + i * 54), r, "S", 40, pal["on_deep"], "label", anchor="mm")
+    return drop_shadow(sp, 16, 8, 45)
+
+
+MONTHS = ("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
+
+
+def year_card(pal, bars, title="Bookings, month by month", stamp=None, mark_low=False, w=900, h=520):
+    """The example's 12-month shape on a white card: twelve bars (no numbers), the month initials under them, the
+    busiest month in the brand colour (or, with mark_low, the quietest one). The 'year' telling's own picture."""
+    vals = [max(0.06, min(1.0, float(v))) for v in bars][:12]
+    sp = Sprite(w, h)
+    d = sp.draw()
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=26, fill=(255, 255, 253), outline=pal["rule"], width=2)
+    sp.text((40, 66), title, "S", 40, pal["ink"], "label", anchor="ls")
+    if stamp:
+        f = font("S", 32)
+        tw = int(f.getlength(stamp)) + 36
+        d.rounded_rectangle((w - 40 - tw, 30, w - 40, 82), radius=26, fill=pal["tint"])
+        sp.text((w - 40 - tw / 2, 56), stamp, "S", 32, pal["deep"], "small", anchor="mm")
+    d.line((40, 98, w - 40, 98), fill=pal["rule"], width=2)
+    gap = 14
+    bw = (w - 80 - gap * 11) / 12
+    by, bh = 130, h - 230
+    pick = vals.index(min(vals)) if mark_low else vals.index(max(vals))
+    for i, v in enumerate(vals):
+        x = 40 + i * (bw + gap)
+        fill = pal["brand"] if i == pick else pal["tint"]
+        d.rounded_rectangle((x, by + bh * (1 - v), x + bw, by + bh), radius=10, fill=fill)
+        sp.text((x + bw / 2, by + bh + 40), MONTHS[i], "M", 32, pal["ink2"], "small", anchor="mm")
+    return sp

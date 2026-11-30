@@ -53,12 +53,15 @@ import { countsAsRound, decideLeadDbRound, overBackstop, roundLimitMessage, roun
 import { angleDef, feeSentence, renderCards, renderScript, renderTexts, type Card } from './angles.ts';
 import { NET_INCLUDES_MANAGEMENT_FEE } from './area.ts';
 import { runChecks, type CheckInput, type ChecksOutput } from './checks.ts';
-import { ANGLES, operatorCode as allocateOperatorCode, packCode, type Angle } from './codes.ts';
+import { ANGLES, operatorCode as allocateOperatorCode, packCode, parseCode, type Angle } from './codes.ts';
 import { cleanLines } from './captions.ts';
 import { conceptFor } from './concepts.ts';
 import { buildFigure, type Figure, type FigureAgg } from './figures.ts';
 import { factsFor } from './facts.ts';
-import { DEFAULT_LOOK, ldFallbackCards, nextFrame, renderLdTexts, type Look } from './ld-angles.ts';
+import { DEFAULT_LOOK, ldFallbackCards, nextFrame, renderLdTexts, STORY_FORMAT, storyLdDef, type Look } from './ld-angles.ts';
+import { ANGLE_CARDS, storyConceptId } from './angle-cards.ts';
+import { planPack, type PackPlan, type StoryPlan } from './pack-plan.ts';
+import type { AdAttributes } from './difference.ts';
 import { changesBoth, chooseLook } from './ld-gate.ts';
 import type { FailureAlertInfo } from './failure-alert.ts';
 import { coverageColumns, coverageOfPack, lookKey, makeCoverage, type Coverage } from './coverage.ts';
@@ -592,20 +595,25 @@ function cardText(c: Card): string {
   return [c.headline, ...c.body, c.cta, c.big ?? ''].filter(Boolean).join('\n');
 }
 
-function planAds(a: { input: GenerateInput; source: AreaSource; figure: Figure | null; operator: string; version: number; look?: Look }): PlannedAd[] {
+function planAds(a: { input: GenerateInput; source: AreaSource; figure: Figure | null; operator: string; version: number; look?: Look; story?: Record<Angle, StoryPlan> | null }): PlannedAd[] {
   const brand = { company: a.input.brand.company.trim(), area: a.source.areaLabel, bedrooms: a.source.bedrooms, feePct: a.input.brand.feePct ?? null };
   const domain = a.input.domain.trim().toLowerCase();
   const ld = a.input.route === 'leaddb';
   return ANGLES.map((angle): PlannedAd => {
-    const code = packCode(a.operator, angle, a.version);
+    // 30 Nov 2026: on the lead database route each place tells its own catalogue angle (pack-plan.ts), and the code carries it.
+    const story = ld && a.story ? a.story[angle] : null;
+    const codeAngle = story ? story.angle : angle;
+    const code = packCode(a.operator, codeAngle, a.version);
     let texts: AdTexts;
     let cards: Card[] = [];
     if (ld) {
       // Batch 55 step 5 (Phase 2): the lead database copy (ld-angles.ts). The cards are the type-only fallback (3a, 17)
-      // until the example report's pages replace them; 5b and 17 are videos with a voiceover.
-      const r = renderLdTexts({ angle, brand: { company: brand.company, area: brand.area, feePct: brand.feePct, coverage: coverageFor(a.input, a.source.areaLabel) }, figure: a.figure, look: a.look ?? DEFAULT_LOOK });
+      // until the example report's pages (or the stills) replace them; 5b is the video with a voiceover.
+      const def = story ? storyLdDef(ANGLE_CARDS[story.angle], angle) : undefined;
+      const r = renderLdTexts({ angle, brand: { company: brand.company, area: brand.area, feePct: brand.feePct, coverage: coverageFor(a.input, a.source.areaLabel) }, figure: a.figure, look: a.look ?? DEFAULT_LOOK, ...(def ? { def } : {}) });
       texts = { primary: r.primary, headlines: r.headlines, descriptions: r.descriptions, ld: { screenLines: r.screenLines, look: a.look ?? DEFAULT_LOOK, ...(r.script ? { scriptLines: r.script } : {}) } };
       if (r.script) texts.script = r.script.join('\n\n');
+      if (story) texts.story = story;
       if (angle !== '5b') {
         cards = ldFallbackCards(r);
         texts.cardsText = cards.map(cardText);
@@ -614,7 +622,7 @@ function planAds(a: { input: GenerateInput; source: AreaSource; figure: Figure |
         angle,
         n: a.version,
         code,
-        adName: adName(code, angle),
+        adName: adName(code, codeAngle),
         link: adLink(a.input.sitePath !== undefined ? { domain, sitePath: a.input.sitePath, code, operatorCode: a.operator } : { domain, code, operatorCode: a.operator }),
         texts,
         leadForm: [...angleDef(angle).leadFormQuestions],
@@ -659,7 +667,15 @@ export function retryLooks(first: Look | undefined, previous?: Look | null): Loo
   return all.filter((l) => !(l.base === f.base && l.hook === f.hook) && (!previous || changesBoth(previous, l))).map((l) => ({ ...l, frame: nextFrame(previous) }));
 }
 
-function checkInputOf(a: { input: GenerateInput; source: AreaSource; figure: Figure | null; operator: string; planned: PlannedAd[]; files: Map<Angle, { name: string; width: number; height: number }[]> }): CheckInput {
+function checkInputOf(a: {
+  input: GenerateInput;
+  source: AreaSource;
+  figure: Figure | null;
+  operator: string;
+  planned: PlannedAd[];
+  files: Map<Angle, { name: string; width: number; height: number }[]>;
+  previous?: { slot: Angle; attributes: AdAttributes }[];
+}): CheckInput {
   return {
     brand: {
       company: a.input.brand.company.trim(),
@@ -672,6 +688,7 @@ function checkInputOf(a: { input: GenerateInput; source: AreaSource; figure: Fig
     },
     ads: a.planned.map((p) => ({
       angle: p.angle,
+      ...(p.texts.story ? { codeAngle: p.texts.story.angle } : {}),
       code: p.code,
       adName: p.adName,
       link: p.link,
@@ -689,7 +706,7 @@ function checkInputOf(a: { input: GenerateInput; source: AreaSource; figure: Fig
   };
 }
 
-function ldGateInputOf(a: { input: GenerateInput; source: AreaSource; figure: Figure | null; planned: PlannedAd[] }): NonNullable<CheckInput['ld']> {
+function ldGateInputOf(a: { input: GenerateInput; source: AreaSource; figure: Figure | null; planned: PlannedAd[]; previous?: { slot: Angle; attributes: AdAttributes }[] }): NonNullable<CheckInput['ld']> {
   const company = a.input.brand.company.trim();
   const areas = [a.source.areaLabel, ...(a.input.brand.areas ?? [])];
   const bedrooms = typeof a.input.bedrooms === 'number' ? a.input.bedrooms : a.source.bedrooms;
@@ -697,7 +714,8 @@ function ldGateInputOf(a: { input: GenerateInput; source: AreaSource; figure: Fi
   return {
     ads: a.planned.map((p) => ({
       angle: p.angle,
-      format: conceptFor(p.angle).format,
+      format: p.texts.story ? STORY_FORMAT[p.angle] : conceptFor(p.angle).format,
+      ...(p.texts.story ? { attributes: p.texts.story.attributes } : {}),
       texts: { primary: p.texts.primary, headlines: p.texts.headlines, descriptions: p.texts.descriptions },
       screenLines: p.texts.ld?.screenLines ?? [],
       script: p.texts.ld?.scriptLines ?? null,
@@ -705,6 +723,7 @@ function ldGateInputOf(a: { input: GenerateInput; source: AreaSource; figure: Fi
     facts: factsFor({ company, areas, feePct: a.input.brand.feePct ?? null, figure: a.figure, bedrooms, coverage }),
     areaLabel: a.source.areaLabel,
     coverage,
+    ...(a.previous && a.previous.length > 0 ? { previous: a.previous } : {}),
   };
 }
 
@@ -1033,6 +1052,9 @@ export function createAdPackEngine(deps: GenerateDeps) {
       let ldVoices: Record<string, VoiceKey> | null = null;
       /** Batch 68 (Phase 3): the customer's own previous look (base and hook line), so a new set changes both. */
       let previousLook: Look | null = null;
+      /** 30 Nov 2026: the customer's last set as planned (texts.story), and the angles of their last two sets. */
+      let previousStories: { slot: Angle; story: StoryPlan }[] = [];
+      let recentAngles: string[] = [];
       const voiceMode: VoiceMode = input.voiceMode ?? pack?.voiceMode ?? 'mix';
       const voiceChoices: VoiceKey[] = (input.voiceChoices ?? pack?.voiceChoices ?? []).filter(isVoiceKey);
       if (route === 'leaddb') {
@@ -1042,6 +1064,10 @@ export function createAdPackEngine(deps: GenerateDeps) {
           const prev = lastAds.filter((a) => a.angle === '5b' || a.angle === '17');
           lastPack = prev.map((a) => a.voiceKey ?? pack.voiceKey).filter(isVoiceKey);
           previousLook = lastAds.find((a) => a.angle === '5b')?.texts.ld?.look ?? null;
+          previousStories = lastAds.flatMap((a) => (a.texts.story ? [{ slot: a.angle, story: a.texts.story }] : []));
+          // The angles of the last two sets, from their codes (an older pack's '5b' is the tenant angle, 5).
+          const twoSets = (await store.listAds(ownerId, pack.id)).filter((a) => a.version >= pack.version - 1);
+          recentAngles = twoSets.map((a) => parseCode(a.code)?.angle ?? a.angle).map((x) => (x === '5b' ? '5' : x));
         }
         let areaRecent: VoiceKey[] = [];
         if (!('error' in source) && store.otherVoicesInArea) {
@@ -1103,13 +1129,30 @@ export function createAdPackEngine(deps: GenerateDeps) {
       const look: Look | undefined =
         route === 'leaddb' ? chooseLook(store.otherLooksInArea ? await store.otherLooksInArea(ownerId, lookKey(coverageFor(input, source.areaLabel), source.areaKey)) : [], previousLook).look : undefined;
 
+      // 30 Nov 2026: three different angles. Each of the lead database pack's three places tells its own catalogue angle, rotated
+      // away from the customer's last two sets and from the area, in its own format, look and layout (pack-plan.ts). Free.
+      let packPlan: PackPlan | null = null;
+      if (route === 'leaddb' && settings.ldStoryAngles) {
+        let areaAngles: string[] = [];
+        if (store.otherAnglesInArea) {
+          try {
+            areaAngles = await store.otherAnglesInArea(ownerId, lookKey(coverageFor(input, source.areaLabel), source.areaKey));
+          } catch {
+            areaAngles = [];
+          }
+        }
+        packPlan = planPack({ seed: `${ownerId}:${version}`, route, recent: recentAngles, area: areaAngles, previous: previousStories, videoBase: look?.base ?? 'cream', videoFrame: look?.frame ?? 'a', videoVoice: ldVoices?.phone ?? null });
+      }
+      const story = packPlan?.bySlot ?? null;
+      const previousAttrs = previousStories.map((p) => ({ slot: p.slot, attributes: p.story.attributes }));
+
       // A dry run: the whole plan, nothing written, nothing rendered, nothing uploaded.
       if (dry) {
         const operator = pack?.operatorCode ?? allocateOperatorCode(ownerId, await store.takenOperatorCodes());
-        const planned = planAds({ input, source, figure, operator, version, look });
+        const planned = planAds({ input, source, figure, operator, version, look, story });
         const files = new Map<Angle, { name: string; width: number; height: number }[]>();
         for (const p of planned) files.set(p.angle, plannedImageNames(p.angle, p.cards.length));
-        const checks = runChecks({ ...checkInputOf({ input, source, figure, operator, planned, files }), ...(settings.houseOwnerIds.includes(ownerId.toLowerCase()) ? { houseAccount: true } : {}) });
+        const checks = runChecks({ ...checkInputOf({ input, source, figure, operator, planned, files, previous: previousAttrs }), ...(settings.houseOwnerIds.includes(ownerId.toLowerCase()) ? { houseAccount: true } : {}) });
         const prefix = `${ownerId}/${pack?.id ?? '<pack>'}/v${version}`;
         return {
           ok: true,
@@ -1154,7 +1197,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
       const operator = taken.operatorCode;
       const houseAccount = settings.houseOwnerIds.includes(ownerId.toLowerCase());
       const attempt = async (lk: Look | undefined) => {
-        const planned = planAds({ input, source, figure, operator, version, look: lk });
+        const planned = planAds({ input, source, figure, operator, version, look: lk, story });
         const imagesByAngle = new Map<Angle, AdFileRef[]>();
         const checkFiles = new Map<Angle, { name: string; width: number; height: number }[]>();
         let imageCount = 0;
@@ -1188,7 +1231,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
           checkFiles.set(p.angle, refs.map((r) => ({ name: r.name, width: r.width, height: r.height })));
           imageCount += refs.length;
         }
-        const checks = runChecks({ ...checkInputOf({ input, source, figure, operator, planned, files: checkFiles }), ...(houseAccount ? { houseAccount: true } : {}) });
+        const checks = runChecks({ ...checkInputOf({ input, source, figure, operator, planned, files: checkFiles, previous: previousAttrs }), ...(houseAccount ? { houseAccount: true } : {}) });
         return { planned, imagesByAngle, imageCount, checks };
       };
       // Batch 68: a lead database pack that fails its checks is retried up to twice with another look (free: images only, no
@@ -1219,9 +1262,10 @@ export function createAdPackEngine(deps: GenerateDeps) {
         // The 5b slot is 'queued' once the pack is good enough to render ('preview'), else 'coming' (no video is made for a failed pack).
         files: { images: imagesByAngle.get(p.angle) ?? [], video: p.video === 'coming' ? (status === 'preview' ? { status: 'queued' } : { status: 'coming' }) : null } satisfies AdFiles,
         // Batch 55 step 5 (55c A6): the lead database route records each ad's concept and format; Academy rows carry neither.
-        ...(route === 'leaddb' ? conceptFor(p.angle) : {}),
-        // Batch 68 (Phase 2a): the voice of each of the two videos, on the lead database route only.
-        ...(ldVoices && (p.angle === '5b' || p.angle === '17') ? { voiceKey: ldVoices[p.angle === '5b' ? 'phone' : 'loupe'] } : {}),
+        // 30 Nov 2026: an ad on its own catalogue angle records that angle's concept and its place's format.
+        ...(route === 'leaddb' ? (p.texts.story ? { conceptId: storyConceptId(p.texts.story.angle), format: STORY_FORMAT[p.angle] } : conceptFor(p.angle)) : {}),
+        // Batch 68 (Phase 2a): the voice of each video, on the lead database route only (since 30 Nov 2026, only the 5b place is a video).
+        ...(ldVoices && (p.angle === '5b' || (p.angle === '17' && !p.texts.story)) ? { voiceKey: ldVoices[p.angle === '5b' ? 'phone' : 'loupe'] } : {}),
       }));
       await store.clearAdsOfVersion(ownerId, taken.id, version);
       const stored = await store.insertAds(ownerId, newAds);
@@ -1398,6 +1442,8 @@ export function createAdPackEngine(deps: GenerateDeps) {
     for (const angle of ['5b', '17'] as const) {
       const ad = ads.find((a) => a.angle === angle && a.version === pack.version);
       if (!ad) continue;
+      // 30 Nov 2026: on a pack whose ads tell their own angles, 17 is the photo ad (no video, so no voice to change).
+      if (angle === '17' && ad.texts.story) continue;
       const render = deps.renders.getKind ? await deps.renders.getKind(pack.id, pack.version, angle === '5b' ? 'phone' : 'loupe') : null;
       const key = adVoiceOf(ad, pack);
       // A video whose render row is not there yet (the example report is still being made) cannot be re-voiced.

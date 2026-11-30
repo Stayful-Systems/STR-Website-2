@@ -4,6 +4,7 @@
  * code, unique ad code, every read and write filtered by the owner id. Nothing
  * in the app imports it.
  */
+import { parseCode } from './codes.ts';
 import { UK_LOOK_KEY } from './coverage.ts';
 import type { Look } from './ld-angles.ts';
 import type { AdFormat } from './concepts.ts';
@@ -291,6 +292,20 @@ export class MemoryAdPackStore implements AdPackStore {
     return out;
   }
 
+  /** Three different angles: the angle codes of other owners' latest lead database ads in the area. */
+  async otherAnglesInArea(ownerId: string, areaKey: string) {
+    const out: string[] = [];
+    for (const p of this.packs.values()) {
+      if (p.ownerId === ownerId || p.route !== 'leaddb') continue;
+      if (areaKey === UK_LOOK_KEY ? p.coverage !== 'uk' : p.areaKey !== areaKey || p.coverage === 'uk') continue;
+      for (const a of this.ads.values()) {
+        const angle = a.packId === p.id && a.version === p.version ? parseCode(a.code)?.angle : undefined;
+        if (angle) out.push(angle);
+      }
+    }
+    return out;
+  }
+
   /** Batch 55 step 5: the looks of other owners' latest lead database packs in the area (the 5b ad of their current version). */
   async otherLooksInArea(ownerId: string, areaKey: string) {
     const out: Look[] = [];
@@ -384,10 +399,24 @@ export interface Harness {
   now: Date;
 }
 
-export function harness(opts: { pricing?: Pricing; now?: Date; /** Batch 55 step 5: wire the example report queue. */ exampleReports?: boolean; /** Ad engine v2: wire the stills queue (the Academy queues at generation). */ stills?: boolean } = {}): Harness {
+export function harness(
+  opts: {
+    pricing?: Pricing;
+    now?: Date;
+    /** Batch 55 step 5: wire the example report queue. */ exampleReports?: boolean;
+    /** Ad engine v2: wire the stills queue (the Academy queues at generation). */ stills?: boolean;
+    /**
+     * 30 Nov 2026: lead database packs whose ads each tell their own angle (settings ldStoryAngles). Live defaults it ON; the
+     * harness defaults it OFF so the tests of the fixed 5b / 3a / 17 set (every pack made before, and the off switch) keep
+     * testing that path. The tests of the new path pass true.
+     */
+    storyAngles?: boolean;
+  } = {},
+): Harness {
   const h = {} as Harness;
   h.now = opts.now ?? new Date('2026-11-20T10:00:00Z');
   h.store = new MemoryAdPackStore();
+  h.store.settings.ldStoryAngles = opts.storyAngles === true;
   h.store.clock = () => h.now;
   h.renders = new MemoryRenderStore(h.store);
   h.renders.clock = () => h.now;

@@ -17,12 +17,14 @@ test('Phase 2: 5b is the phone recording, 3a the report carousel, 17 the loupe; 
   assert.deepEqual(FALLBACK_FORMAT, { '5b': 'notice_video', '3a': 'type_cards', '17': 'type_cards' });
   for (const a of ANGLES) assert.match(conceptFor(a).conceptId, CONCEPT_ID_RE);
   assert.equal(isAdFormat('loupe'), true);
-  assert.equal(isAdFormat('carousel'), false);
+  assert.equal(isAdFormat('carousel'), true);
+  assert.equal(isAdFormat('reel'), false);
 });
 
 test('the format list is the schema’s check, word for word', () => {
   const sql = readFileSync(new URL('../../../supabase/schema.sql', import.meta.url), 'utf8');
-  const m = /ad_pack_ads_format_check\s+check \(format is null or format in \(([^)]*)\)\)/.exec(sql);
+  // The LAST definition is the one in force (each block drops and re-adds it).
+  const m = [...sql.matchAll(/ad_pack_ads_format_check\s+check \(format is null or format in \(([^)]*)\)\)/g)].pop();
   assert.ok(m, 'the format check is in schema.sql');
   assert.deepEqual(m[1].split(',').map((s) => s.trim().replace(/'/g, '')), [...AD_FORMATS]);
 });
