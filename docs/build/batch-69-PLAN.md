@@ -104,7 +104,7 @@ Notes:
 
 Notes: `stampAdLead({leadId, funnel, body})` (funnel-server.ts) saves lead_sources then stamps; `runAdLead` (funnel-branch.ts) is the ad path; owner email via `notifyOwnerOfLead`. A reused lead that already has a report is not stamped. `linkLeadToPackAd` skips non-website leads, so funnel leads get no ad_pack_lead_links row yet (the charge does not depend on it; ad-packs is out of scope).
 
-### [ ] Phase 5 — Contact-only form — depends on 4
+### [x] Phase 5 — Contact-only form — depends on 4
 - `src/lib/ad-reports/contact-only.ts` (`adRouteMode(funnel, code)` returns `full | contact_only`. It is contact-only when the code is valid and the state is `contact_only`, or when the state is `off` / `plan_ended` with no slots left past grace).
 - The funnel page renders a short form (name, phone, postcode) with neutral wording.
 - `src/app/api/f/[token]/contact/route.ts`: Turnstile, then save a lead with `ad_report_leads.state='contact_only'`. No report, no charge.
@@ -112,7 +112,7 @@ Notes: `stampAdLead({leadId, funnel, body})` (funnel-server.ts) saves lead_sourc
 - Test: `contact-only.test.ts`. Check: `npm test -- src/lib/ad-reports` and `npm run typecheck`.
 
 
-Notes:
+Notes: `funnelAdMode(funnel, rawCode)` looks the owner up by funnel id and fails open to full. Wording constants in contact-only.ts (TITLE, BODY, THANKS; drafts for Zac). The contact route stamps `ad_report_leads` only when the server-side mode is contact_only (so no address-less lead is ever held for the drain). Validators: `isUkPhone` (websites/checks.ts), `normalisePostcode` (market/goals.ts).
 
 ### [ ] Phase 6 — Alerts + cron — depends on 3
 - `src/lib/notify/cap.ts`: add the message class `'billing'` with `BILLING_KINDS = ['ad_report_billing']`, and export `capExempt(kind)` true only for those. Test: no existing `SendKind` is exempt, and the exemption is reachable only from `src/lib/ad-reports/alerts.ts` (grep test).
