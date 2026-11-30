@@ -159,9 +159,10 @@ export async function uploadPhotoAction(formData: FormData): Promise<UploadState
 /** Batch 55: the brand card's logo (lead database route only), PNG or JPEG (the browser makes it fit first), saved as the owner's own logo. */
 export async function uploadBrandLogoAction(formData: FormData): Promise<LogoState> {
   const file = formData.get('logo');
-  if (!(file instanceof File)) {
+  if (!(file instanceof Blob)) {
     console.error('[ads] brand logo refused: no_file');
-    return { ok: false, error: MESSAGES.logo_failed };
+    // Through the op, so an admin sees the reason on screen too (it refuses an empty logo as "empty").
+    return brandLogoOp(liveDeps(), { bytes: null });
   }
   if (file.size > BRAND_LOGO_MAX_BYTES) {
     console.error('[ads] brand logo refused: too_big');

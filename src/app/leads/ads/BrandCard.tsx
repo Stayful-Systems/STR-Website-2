@@ -82,7 +82,7 @@ export function BrandCard({ formId, initial, onChange }: { formId: string; initi
         setLogoNote({ ok: true, text: BRAND_LOGO_SAVED });
       } else {
         update({ uploading: false });
-        setLogoNote({ ok: false, text: out.error });
+        setLogoNote({ ok: false, text: out.ref ? `${out.error} (ref: ${out.ref})` : out.error });
       }
     } catch {
       update({ uploading: false });

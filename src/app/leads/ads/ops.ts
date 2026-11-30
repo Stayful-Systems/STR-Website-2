@@ -55,7 +55,8 @@ export type DownloadState = { ok: true; url: string } | { ok: false; error: stri
 /** The answer to a poll: the lightweight video / approve / voice fields, or nothing (signed out, not the owner's pack). */
 export type PollState = ({ ok: true } & PollView) | { ok: false };
 /** The brand card's logo upload: the saved logo's address (shown back to the owner only), or one plain sentence. */
-export type LogoState = { ok: true; url: string } | { ok: false; error: string };
+/** `ref` is a short reason code, sent only to an admin (never shown to a customer), so a refusal can be traced on screen. */
+export type LogoState = { ok: true; url: string } | { ok: false; error: string; ref?: string };
 
 export { BRAND_LOGO_MAX_BYTES };
 
@@ -405,7 +406,7 @@ export async function brandLogoOp(deps: AdsDeps, input: { bytes: Uint8Array | nu
   // Codes only in the log (never the file, its name or a link), so a refusal can be traced.
   const refuse = (code: string, error: string): LogoState => {
     console.error(`[ads] brand logo refused: ${code}`);
-    return { ok: false, error };
+    return s.admin ? { ok: false, error, ref: code } : { ok: false, error };
   };
   if (!bytes || bytes.length === 0) return refuse('empty', MESSAGES.logo_failed);
   if (bytes.length > BRAND_LOGO_MAX_BYTES) return refuse('too_big', MESSAGES.logo_too_big);
