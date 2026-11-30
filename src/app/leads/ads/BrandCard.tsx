@@ -14,7 +14,7 @@ import {
   BRAND_LOGO_ADD,
   BRAND_LOGO_ADDING,
   BRAND_LOGO_CHANGE,
-  BRAND_LOGO_FAILED,
+  BRAND_LOGO_UNREACHED,
   BRAND_LOGO_HELP,
   BRAND_LOGO_LABEL,
   BRAND_LOGO_NONE,
@@ -86,7 +86,7 @@ export function BrandCard({ formId, initial, onChange }: { formId: string; initi
       }
     } catch {
       update({ uploading: false });
-      setLogoNote({ ok: false, text: BRAND_LOGO_FAILED });
+      setLogoNote({ ok: false, text: BRAND_LOGO_UNREACHED });
     }
   }
 

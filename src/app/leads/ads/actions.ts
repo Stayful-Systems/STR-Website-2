@@ -69,10 +69,11 @@ function liveDeps(): AdsDeps {
     },
     uploadBrandLogo: async (ownerId, bytes) => {
       const r = await calculatorActor();
-      if (!r.ok || r.actor.userId !== ownerId) return { ok: false };
+      if (!r.ok) return { ok: false, code: r.reason };
+      if (r.actor.userId !== ownerId) return { ok: false, code: 'other_owner' };
       const out = await storeCalculatorLogo(r.actor, bytes);
       if (out.ok) revalidatePath('/leads/setup/website', 'layout');
-      return out.ok ? { ok: true, url: out.url } : { ok: false };
+      return out.ok ? { ok: true, url: out.url } : { ok: false, code: out.stage };
     },
   };
 }
@@ -158,8 +159,14 @@ export async function uploadPhotoAction(formData: FormData): Promise<UploadState
 /** Batch 55: the brand card's logo (lead database route only), PNG or JPEG (the browser makes it fit first), saved as the owner's own logo. */
 export async function uploadBrandLogoAction(formData: FormData): Promise<LogoState> {
   const file = formData.get('logo');
-  if (!(file instanceof File)) return { ok: false, error: MESSAGES.logo_failed };
-  if (file.size > BRAND_LOGO_MAX_BYTES) return { ok: false, error: MESSAGES.logo_too_big };
+  if (!(file instanceof File)) {
+    console.error('[ads] brand logo refused: no_file');
+    return { ok: false, error: MESSAGES.logo_failed };
+  }
+  if (file.size > BRAND_LOGO_MAX_BYTES) {
+    console.error('[ads] brand logo refused: too_big');
+    return { ok: false, error: MESSAGES.logo_too_big };
+  }
   const out = await brandLogoOp(liveDeps(), { bytes: new Uint8Array(await file.arrayBuffer()) });
   if (out.ok) revalidatePath(ADS_PATH);
   return out;

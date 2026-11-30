@@ -223,6 +223,8 @@ export const BRAND_LOGO_MAX_BYTES = 900_000;
 export const BRAND_LOGO_HELP = "Upload your logo. Any size is fine; we'll fit it.";
 export const BRAND_LOGO_TOO_BIG = 'That logo file is too big for us to use. Please choose a smaller one.';
 export const BRAND_LOGO_FAILED = 'That logo could not be saved. Please try a PNG, JPEG, WebP or SVG file.';
+/** The upload never reached us (often a page left open since an update): a reload fixes it. */
+export const BRAND_LOGO_UNREACHED = 'We could not send that logo. Please reload the page and try again.';
 export const BRAND_SAVE_FAILED = 'We could not save your brand just now. Please try again.';
 
 /** Batch 55 (lead database route): the brand card's own field messages, never "get in touch" and never a link. */
