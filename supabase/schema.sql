@@ -10919,3 +10919,5 @@ begin
 exception when others then
   raise notice 'The brand-assets bucket was not created (%): create it by hand, public, 2 MB, PNG and JPEG.', sqlerrm;
 end $$;
+
+notify pgrst, 'reload schema';
