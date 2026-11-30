@@ -58,7 +58,7 @@ Notes:
 
 Notes: added helper `ad_report_setting(key, default)` (service role). `ad_report_block_failed(p_disputed)` also moves an active account to payment_failed. SQL functions: ad_report_reserve/consume/release/block_open/block_paid/block_failed, results as in the plan (consume also returns `no_slot`, `not_ad`, `charged_by_funnel`). Postgres 16 is installed locally for smoke runs.
 
-### [ ] Phase 2 — Core library `src/lib/ad-reports/` (pure + server) — depends on 1
+### [x] Phase 2 — Core library `src/lib/ad-reports/` (pure + server) — depends on 1
 - `settings.ts` (reads the 5 rows; defaults pinned to the seeds), `rules.ts` (pure: price and VAT from `STRIPE_TAX`; state machine; alert schedule: decline, grace−12h, grace−2h, switch; countdown text), `store.ts` (Supabase calls to the RPCs).
 - `consume-server.ts` exports:
   - `isAdLead(leadId)`
@@ -70,7 +70,7 @@ Notes: added helper `ad_report_setting(key, default)` (service role). `ad_report
 - Check: `npm test -- src/lib/ad-reports` then `npm run typecheck`.
 
 
-Notes:
+Notes: logic is in `consume.ts` (deps injected; testable), `consume-server.ts` is the live wrapper (server-only, not importable under node --test). `charge-hook.ts` exports a no-op `chargeNextBlock(ownerId)` for Phase 3 to fill. `attribution.ts adCodeForOwner`, `store.ts liveAdReportStore`, `rules.ts` (blockPrice, alertsDue, switchAt, countdownText, leftLine, priceLine), `adReportStatus` behind `getAdReportStatus`. Release/fail never demote a `done` lead.
 
 ### [ ] Phase 3 — Stripe: save card, block charge, webhook — depends on 2
 - `src/lib/ad-reports/stripe-server.ts`:
