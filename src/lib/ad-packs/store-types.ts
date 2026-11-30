@@ -27,6 +27,7 @@ import type { AdRoute } from './eligibility.ts';
 import type { Look } from './ld-angles.ts';
 import type { PictureStats } from './ld-gate.ts';
 import type { CoverageMode } from './coverage.ts';
+import type { StillsAreaParts } from './stills-figures.ts';
 
 export const PACK_STATUSES = ['draft', 'generating', 'checks_failed', 'preview', 'approved', 'failed'] as const;
 export type PackStatus = (typeof PACK_STATUSES)[number];
@@ -109,6 +110,11 @@ export type VideoBrand = {
   feeSentence: string | null;
   /** The figure the script quotes (generate-core's figureEntry), or null. */
   figure: Record<string, unknown> | null;
+  /**
+   * Ad engine v2: the area figure's parts the still ads draw on the Academy route (and the lead database fallback): one
+   * bedroom group, a month, rounded (figures.ts). Absent on rows written before it.
+   */
+  stillsFigure?: StillsAreaParts | null;
 };
 
 /**

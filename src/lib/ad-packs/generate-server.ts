@@ -70,6 +70,11 @@ function realDeps(): GenerateDeps {
       const renders = createLiveRenderStore();
       return { enqueue: (i) => enqueueRender(renders, { ...i, kind: 'example_report' }) };
     })(),
+    // Ad engine v2 (step 1): the Academy queues its still ads here (the lead database's follow the example report).
+    stills: (() => {
+      const renders = createLiveRenderStore();
+      return { enqueue: (i) => enqueueRender(renders, { ...i, kind: 'stills' }) };
+    })(),
     deleteFiles: (paths) => deleteFiles(paths),
     sandboxCpuSecondPence: readSandboxCpuSecondPence,
     log: (event, fields) => console.error(`[ad-packs] ${event}`, fields.packId ?? '-', fields.code ?? '-'),

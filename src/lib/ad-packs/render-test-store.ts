@@ -114,6 +114,7 @@ export class MemoryRenderStore implements RenderStore {
     r.costPence = patch.costPence;
     r.sandboxId = patch.sandboxId ?? r.sandboxId;
     if (patch.files.status === 'example') r.example = clone(patch.files);
+    else if (patch.files.status === 'stills') r.stills = clone(patch.files);
     else r.files = clone(patch.files);
     r.finishedAt = patch.finishedAt;
     r.leaseUntil = null;

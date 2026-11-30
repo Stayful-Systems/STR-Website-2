@@ -315,6 +315,12 @@ export type GenerateDeps = {
    */
   exampleReports?: ExampleReportQueue;
   /**
+   * Ad engine v2 (step 1): the queue of still-ad renders (render-store kind 'stills'). The Academy route queues its stills
+   * at generation (the lead database's are queued by the example report step). Left out, no stills are queued and the
+   * pack keeps the cards made here.
+   */
+  stills?: ExampleReportQueue;
+  /**
    * Batch 68: a lead database pack ended `checks_failed` after its automatic retries. The live wiring claims
    * ad_packs.failure_alerted_at and emails the admins once (failure-alert.ts). Optional; never fails the generation.
    */
@@ -715,6 +721,8 @@ function videoBrandOf(input: GenerateInput, source: AreaSource, figure: Figure |
     bedrooms: source.bedrooms,
     feeSentence: feeSentence(feePct) || null,
     figure: figure ? figureEntry(figure, source) : null,
+    // Ad engine v2: what the still ads draw from the area figure (the Academy; the lead database's fallback).
+    ...(figure ? { stillsFigure: { bedrooms: figure.bedrooms, sampleCount: figure.sampleCount, gross: figure.gross, net: figure.net, takeHome: figure.takeHome } } : {}),
   };
 }
 
@@ -1321,6 +1329,16 @@ export function createAdPackEngine(deps: GenerateDeps) {
         }
         const q = queuedExample ? ({ ok: true } as const) : await queueVideo(ownerId, taken.id, version, voiceKey, stored.find((a) => a.angle === '5b')?.id ?? null);
         video = q.ok ? { status: 'queued' } : { status: 'failed', code: q.code };
+        // Ad engine v2 (step 1): the Academy's still ads are drawn by the worker from the area figure (queued after the
+        // video, so the video goes first). A failed enqueue only keeps the cards made here.
+        if (route === 'academy' && deps.stills) {
+          try {
+            const r = await deps.stills.enqueue({ packId: taken.id, version, voiceKey });
+            if (!r.ok) log('stills_enqueue_failed', { packId: taken.id, code: r.code });
+          } catch {
+            log('stills_enqueue_failed', { packId: taken.id, code: 'store_failed' });
+          }
+        }
       }
 
       return {

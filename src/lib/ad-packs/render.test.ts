@@ -1062,7 +1062,8 @@ test('brand pinning: a retry and a voice change use the snapshot taken at genera
 test('the pinned brand is stored with the 5b ad only, holds no more than the pack already stores, and is not part of the copyable texts', async () => {
   const r = await rig();
   const b = r.ad5b().texts.brand!;
-  assert.deepEqual(Object.keys(b).sort(), ['areaLabel', 'bedrooms', 'colour', 'company', 'feeSentence', 'figure', 'logoRef', 'photos', 'sitePhotoRef']);
+  // Ad engine v2: stillsFigure is the same area figure as `figure`, in parts (bookings, net, take-home), for the still ads.
+  assert.deepEqual(Object.keys(b).sort(), ['areaLabel', 'bedrooms', 'colour', 'company', 'feeSentence', 'figure', 'logoRef', 'photos', 'sitePhotoRef', 'stillsFigure']);
   assert.equal(b.company, SECRET_TEXT);
   assert.equal(b.logoRef, LOGO);
   assert.equal(b.feeSentence, 'Our management fee is 12%.');

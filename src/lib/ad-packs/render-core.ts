@@ -78,6 +78,7 @@ import type { AdVideo, AdVideoReady, RenderKind, RenderRow, RenderSettings, Rend
 import { isRenderKind, kindOf } from './render-store.ts';
 import { runExampleRow, type ExampleDeps } from './example-step.ts';
 import { runVideoV2Row } from './video-v2-step.ts';
+import { runStillsRow } from './stills-step.ts';
 
 // ── Interfaces ──
 
@@ -486,6 +487,8 @@ async function runOne(deps: RenderDeps, row: RenderRow, settings: RenderSettings
   // Batch 55 step 5 (Phase 2): an example report row has its own step (example-step.ts).
   if (kindOf(row) === 'example_report') return runExampleRow(deps, row, settings);
   if (kindOf(row) === 'phone' || kindOf(row) === 'loupe') return runVideoV2Row(deps, row, settings);
+  // Ad engine v2 (step 1): the still ads (stills-step.ts).
+  if (kindOf(row) === 'stills') return runStillsRow(deps, row, settings);
   const log = deps.log ?? (() => {});
   const spend: Spend = { voicePence: 0, sandboxSeconds: 0, sandboxId: null, videos: [], startedMs: deps.now().getTime() };
   let pack: PackRow | null = null;

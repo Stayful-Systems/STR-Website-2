@@ -10810,7 +10810,7 @@ notify pgrst, 'reload schema';
 alter table public.ad_pack_renders add column if not exists kind text not null default 'notice';
 alter table public.ad_pack_renders drop constraint if exists ad_pack_renders_kind_check;
 alter table public.ad_pack_renders add constraint ad_pack_renders_kind_check
-  check (kind in ('notice', 'example_report', 'phone', 'loupe'));
+  check (kind in ('notice', 'example_report', 'phone', 'loupe', 'stills'));
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'ad_pack_renders_pack_version_kind_key' and conrelid = 'public.ad_pack_renders'::regclass) then
@@ -10919,5 +10919,31 @@ begin
 exception when others then
   raise notice 'The brand-assets bucket was not created (%): create it by hand, public, 2 MB, PNG and JPEG.', sqlerrm;
 end $$;
+
+notify pgrst, 'reload schema';
+
+-- =========================
+-- Ad engine v2 (step 1): the still ads
+-- =========================
+-- Every pack (both routes, ad_packs.route 'academy' | 'leaddb') gets its still ads
+-- drawn by ad-render/v2/stills.py in the render worker's sandbox: two photo ads (the
+-- two-card comparison and one big number over the report's breakdown table, each at
+-- 1:1, 4:5 and 9:16) on the 17 ad, and a five-card carousel on the 3a ad. One more
+-- row kind of ad_pack_renders, queued after the example report (lead database) or at
+-- generation (Academy):
+--
+--   ad_pack_renders.kind   'stills'   files: {status 'stills', images, attached,
+--                                     problems, source}; the pictures are stored
+--                                     under <owner>/<pack>/v<n>/stills/
+--
+-- The same CHECK is written in the Batch 55 step 5 (Phase 2) block above (so a re-run
+-- of that block never refuses a stills row); it is repeated here so this block stands
+-- on its own. Guarded: a re-run changes nothing. No table, column, function, policy or
+-- grant. leads.status and leads.crm_pushed_at are NEVER written by this. No column here
+-- is in ACCESS_COLUMNS.
+
+alter table public.ad_pack_renders drop constraint if exists ad_pack_renders_kind_check;
+alter table public.ad_pack_renders add constraint ad_pack_renders_kind_check
+  check (kind in ('notice', 'example_report', 'phone', 'loupe', 'stills'));
 
 notify pgrst, 'reload schema';
