@@ -156,6 +156,12 @@ begin
      and pg_get_constraintdef(oid) like '%uk%' and pg_get_constraintdef(oid) like '%areas%';
   if n <> 1 then raise exception 'ad_packs_coverage_check must allow only uk and areas'; end if;
 
+  -- The brand-assets bucket (logo uploads), where the database has a storage schema (CI's plain Postgres may not).
+  if to_regclass('storage.buckets') is not null then
+    execute 'select count(*) from storage.buckets where id = ''brand-assets'' and public' into n;
+    if n <> 1 then raise exception 'the public brand-assets bucket must exist (logo uploads fail without it)'; end if;
+  end if;
+
   raise notice 'batch55 smoke: ok';
 end $$;
 

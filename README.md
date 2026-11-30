@@ -85,6 +85,9 @@ and skipped and can never grant credit twice.
 
 ### 3. Create the `brand-assets` storage bucket
 
+`supabase/schema.sql` now creates it (the "Brand logos" block at the end), so running the schema is enough. The
+steps below are only for a database where that block could not create it.
+
 Needed before a customer can **upload** a funnel logo. Without it, the upload
 button says logo storage is not set up and points them at the paste-a-URL
 field instead — which still works, so this is degraded rather than broken.

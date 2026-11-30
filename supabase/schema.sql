@@ -10905,3 +10905,17 @@ insert into public.billing_settings (key, value) values
 on conflict (key) do nothing;
 
 notify pgrst, 'reload schema';
+
+-- ── Brand logos: the brand-assets storage bucket ────────────────────────────────
+-- Every logo upload (the website setup, the calculator brand screen, the Your brand card on /leads/ads and the logo the
+-- lead database pushes) is stored here by uploadLogo (src/lib/funnels/storage.ts). It was a hand step in the README
+-- and was never done on live, so every logo upload failed (found 30 Nov 2026). Public, because the funnel page and the
+-- PDF fetch read logos anonymously; writes are service-role only, so no policy is needed. Re-runnable.
+do $$
+begin
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('brand-assets', 'brand-assets', true, 2097152, array['image/png', 'image/jpeg'])
+  on conflict (id) do nothing;
+exception when others then
+  raise notice 'The brand-assets bucket was not created (%): create it by hand, public, 2 MB, PNG and JPEG.', sqlerrm;
+end $$;
