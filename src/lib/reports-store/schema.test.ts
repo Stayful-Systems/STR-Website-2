@@ -44,3 +44,29 @@ test('the block only creates or replaces functions and is read only', () => {
   assert.ok(creates.length >= 2);
   for (const c of creates) assert.match(c, /^create or replace function /);
 });
+
+test('reports_resolve matches months in UK time as YYYY-MM', () => {
+  const f = fn('reports_resolve');
+  assert.match(f, /at time zone 'europe\/london'/);
+  assert.match(f, /'yyyy-mm'/);
+});
+
+test('reports_resolve only returns available reports', () => {
+  const f = fn('reports_resolve');
+  assert.match(f, /result #> '\{property\}' is not null/);
+  assert.match(f, /result #> '\{financials\}' is not null/);
+});
+
+test('reports_resolve ORs ids and months inside one group, ANDed with owner and archived', () => {
+  const f = fn('reports_resolve');
+  const w = f.slice(f.indexOf('where'), f.indexOf('order by'));
+  const idx = (s: string) => w.indexOf(s);
+  assert.ok(idx('user_id = p_owner') >= 0 && idx('archived_at is null') >= 0);
+  const open = w.indexOf('and (\n');
+  assert.ok(open > idx('financials'), 'the OR group opens after the AND conditions');
+  assert.ok(idx('user_id = p_owner') < open && idx('archived_at is null') < open);
+  const group = w.slice(open);
+  assert.match(group, /= any\(coalesce\(p_ids/);
+  assert.match(group, /\bor\b[\s\S]*= any\(coalesce\(p_months/);
+  assert.doesNotMatch(w.slice(0, open), /any\(/);
+});

@@ -132,7 +132,7 @@ Files: new `src/app/leads/reports/page.tsx` (server), new `src/app/leads/reports
 - Check: the plain-language test passes. It covers no jargon and short sentences, copying the `src/app/leads/ads/plain-language.test.ts` pattern. `npm run typecheck`, `npm run lint` and `npm run build` must also pass.
 - Notes:
 
-## [ ] Phase 6 — Tests for scope, months and paging (depends on 2, 5)
+## [x] Phase 6 — Tests for scope, months and paging (depends on 2, 5)
 Files: new `src/lib/reports-store/query.test.ts` (pure tests of the row → view mapping and the RPC argument builder, with a fake `rpc`). Extend `schema.test.ts` if needed.
 - Check: `npm test` passes. It covers:
   - the owner id passed to both RPCs is always `scope.ownerId`, including when request ids belong to another owner;
