@@ -1229,6 +1229,23 @@ export const SEED: readonly SeedEntry[] = [
     ],
     answer: 'Your ads are made in your own brand, so they need your company name and a brand colour. You set both on the ads screen itself, in the Your brand card at the top, and the Make my ads button works once both are there. A logo is optional: add it in the same card, or your company name is shown instead. What you set there is kept, and you can change it whenever you make new ads.',
   },
+  // ── Typing a brand colour (30 Nov 2026; draft for Zac to approve; no figure typed) ──
+  {
+    slug: 'brand_colour_typed',
+    from: 'Brand colour picker, every screen that has it (the ads screen’s Your brand card, website setup, the calculator brand screen): besides the swatches and Custom, a box to type the colour as a hex code with or without the hash, the short three-character form, rgb() or three red, green and blue numbers; a colour that cannot be read is not used and a plain line says so',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Can I type in my exact brand colour?',
+    variants: [
+      'How do I enter my hex code?',
+      'Can I use my brand’s RGB colour?',
+      'The colour picker on my phone will not let me type a code',
+      'My brand colour is not one of the circles',
+      'It says it could not read my colour',
+    ],
+    answer: 'Yes. Under the colour circles there is a box called Or type your colour. Type your colour as it appears in your brand guide: a hex code (the # at the start is optional, and the short three-character form works too), or the red, green and blue numbers separated by commas. The circle beside the box shows the colour as soon as it can be read. If the box says it could not read your colour, check for a missing character; colour names such as navy are not read.',
+  },
   {
     slug: 'adpack_ld_coverage',
     from: 'Batch 55 step 5 (Phase 3), lead database ad route (the start screen asks where to find landlords: Anywhere in the UK, picked to begin with, or Choose areas, several towns or areas from the place list with the customer’s own areas first; the ads say which: across the UK, or the areas by name with one sentence naming every area; the example figure comes from the main area or the first area chosen; the Facebook guide’s location follows the choice)',

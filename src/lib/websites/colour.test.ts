@@ -61,3 +61,18 @@ test('brand colour carries the readable text colour from brand.ts', () => {
   assert.equal(fromPx?.onPrimary, '#ffffff');
   assert.equal(brandColourFromPixels(image(4, 4, () => [255, 255, 255, 255]), 4, 4), null);
 });
+
+// ── A typed colour (30 Nov 2026) ──
+
+test('a typed colour: hex with or without #, the short form, rgb() and three numbers, all as #rrggbb', async () => {
+  const { parseColourInput } = await import('./colour.ts');
+  const want = '#1f4e79';
+  for (const s of ['#1F4E79', '1f4e79', '  #1f4e79  ', 'rgb(31, 78, 121)', 'RGB(31,78,121)', 'rgb(31 78 121)', 'rgba(31, 78, 121, 0.5)', '31, 78, 121', '31 78 121']) {
+    assert.equal(parseColourInput(s), want, s);
+  }
+  assert.equal(parseColourInput('#1A5'), '#11aa55');
+  assert.equal(parseColourInput('fff'), '#ffffff');
+  for (const bad of ['', 'blue', '#12345', '#1234567', 'rgb(256, 0, 0)', '31, 78', '31, 78, 121, 4', '10%, 20%, 30%', 'rgb(1.5, 2, 3)', '#ggg', null, 42]) {
+    assert.equal(parseColourInput(bad as unknown as string), null, String(bad));
+  }
+});
