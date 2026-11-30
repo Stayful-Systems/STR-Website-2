@@ -71,7 +71,10 @@ export async function uploadLogo(input: {
 
   if (error) {
     const message = error.message ?? '';
-    if (isBucketMissing(message)) return { ok: false, error: BUCKET_MISSING };
+    if (isBucketMissing(message)) {
+      console.error('[funnels] logo upload failed: bucket_missing');
+      return { ok: false, error: BUCKET_MISSING };
+    }
     console.error('[funnels] logo upload failed:', message);
     return { ok: false, error: 'We could not store that logo just now. Please try again.' };
   }
