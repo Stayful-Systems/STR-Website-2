@@ -120,3 +120,42 @@ export function makePdfRenderer(deps: {
     return deps.renderPdf(row.result as never, { brand: await brand, preparedFor: row.email ?? undefined });
   };
 }
+
+/** The zip's chunks as a web stream, pulled one at a time. `onDone` runs once, after the last chunk or on a failure or cancel. */
+export function entriesStream(chunks: AsyncGenerator<Uint8Array>, onDone: (completed: boolean) => void | Promise<void>): ReadableStream<Uint8Array> {
+  let finished = false;
+  const done = async (completed: boolean) => {
+    if (finished) return;
+    finished = true;
+    try {
+      await onDone(completed);
+    } catch {
+      // a callback problem never breaks the download
+    }
+  };
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const next = await chunks.next();
+        if (next.done) {
+          // Wait for the follow-up (deletion clock, activity) before closing, so the function is not stopped first.
+          await done(true);
+          controller.close();
+        } else {
+          controller.enqueue(next.value);
+        }
+      } catch (err) {
+        await done(false);
+        controller.error(err);
+      }
+    },
+    async cancel() {
+      await done(false);
+      try {
+        await chunks.return(undefined);
+      } catch {
+        // already closed
+      }
+    },
+  });
+}

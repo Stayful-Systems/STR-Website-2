@@ -92,7 +92,7 @@ Files: `src/lib/ad-packs/download.ts` (tiny export only), new `src/lib/reports-s
   - nothing is half-written.
 - Notes: download.ts gains zipEntries (byte-identical test added). zip.ts exports reportZipEntries, makePdfRenderer and ZIP_DEADLINE_MS (240 s), and imports PdfBrand from src/lib/pdf/theme.ts.
 
-## [ ] Phase 4 — Routes and activity kinds (depends on 2, 3)
+## [x] Phase 4 — Routes and activity kinds (depends on 2, 3)
 Files: new `src/app/leads/reports/zip/route.ts`, new `src/app/leads/reports/pdf/[id]/route.ts`, `src/lib/activity/kinds.ts` (three kinds), new `src/app/leads/reports/routes.test.ts`.
 - `zip/route.ts`:
   - Settings: `runtime='nodejs'`, `dynamic='force-dynamic'`, `maxDuration=300`. It is a GET (so a pasted link can be tested).
@@ -114,7 +114,7 @@ Files: new `src/app/leads/reports/zip/route.ts`, new `src/app/leads/reports/pdf/
   - the three kinds are present.
   
   `npm run typecheck` must also pass.
-- Notes:
+- Notes: logActivity takes `extras` (not `meta`). The PDF button links to /leads/reports/pdf/<id>, which redirects (303) to /leads/<id>/pdf. zip.ts has `entriesStream`, which awaits touchLeads and the activity log before it closes the stream.
 
 ## [ ] Phase 5 — The screen (depends on 2, 4)
 Files: new `src/app/leads/reports/page.tsx` (server), new `src/app/leads/reports/ReportsList.tsx` (client), `src/app/leads/LeadsNav.tsx` (one entry: `{ href: "/leads/reports", label: "Reports", memberCan: true }`), new `src/app/leads/reports/plain-language.test.ts`.
