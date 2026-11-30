@@ -49,7 +49,7 @@ Members whose funnel, website or ads produce reports have no place to find all t
 - Check: `git log -1 --stat` shows both files.
 - Notes:
 
-## [ ] Phase 1 — Pure helpers (depends on 0)
+## [x] Phase 1 — Pure helpers (depends on 0)
 Files (new): `src/lib/reports-store/params.ts`, `labels.ts`, `filename.ts`, `params.test.ts`, `labels.test.ts` (filename tests sit in labels.test.ts or their own file).
 - `params.ts`: `parseReportsQuery(searchParams)` → `{ q (trimmed, ≤80 chars, % and _ escaped), sort ∈ newest|oldest|address|cost, page ≥1 }`; `parseZipRequest(searchParams)` → `{ ids: uuid[] (deduped, non-uuids dropped), months: 'YYYY-MM'[], q }`; `ukMonthKey(iso)` and `monthLabel('2026-11')` → "November 2026"; `groupByMonth(rows)` keeps the sort order.
 - `labels.ts`: `costLabel(facts)` per the rules above (pure; the input is the facts the SQL returns); `adLabel(link)` → angle name or "Not from an ad"; `reportAvailable(result)`.
