@@ -22,8 +22,13 @@ import { uploadFile } from './store-server.ts';
 
 const BUCKET = 'ad-packs';
 const UUID = /^[0-9a-f-]{36}$/i;
-/** `<owner uuid>/<pack uuid>/v<n>/<file>` or `<owner uuid>/uploads/...`: nothing else is read. */
-const OWN_PATH = /^[0-9a-f-]{36}\/[0-9a-z-]{1,40}\/[0-9a-z._-]{1,80}(\/[0-9a-z._-]{1,80})?$/i;
+/**
+ * `<owner uuid>/<pack uuid>/v<n>/<file>`, `<owner uuid>/<pack uuid>/v<n>/example/<file>` (the example report's pages,
+ * Batch 55 step 5) or `<owner uuid>/uploads/...`: nothing else is read. The example pages are one folder deeper than the
+ * rest; a rule that stopped at four parts made every read of them return nothing (the 3a carousel and both videos failed
+ * with missing_asset, 30 Nov 2026).
+ */
+export const OWN_PATH = /^[0-9a-f-]{36}\/[0-9a-z-]{1,40}\/[0-9a-z._-]{1,80}(\/[0-9a-z._-]{1,80}){0,2}$/i;
 
 type Admin = ReturnType<typeof createAdminClient>;
 const admin = (): Admin => createAdminClient();
