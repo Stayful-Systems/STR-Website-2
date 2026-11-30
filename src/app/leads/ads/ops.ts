@@ -141,7 +141,7 @@ export interface AdsDeps {
    */
   saveBrand?(ownerId: string, brand: { companyName: string; brandColour: string }): Promise<{ ok: boolean }>;
   /** The same route only: store a checked PNG or JPEG as the owner's own calculator logo; its address, or not ok. */
-  uploadBrandLogo?(ownerId: string, bytes: Uint8Array): Promise<{ ok: true; url: string } | { ok: false }>;
+  uploadBrandLogo?(ownerId: string, bytes: Uint8Array): Promise<{ ok: true; url: string } | { ok: false; code?: string }>;
 }
 
 const sessionError = (s: Extract<Session, { ok: false }>): string => MESSAGES[s.reason];
@@ -402,12 +402,17 @@ export async function brandLogoOp(deps: AdsDeps, input: { bytes: Uint8Array | nu
   // The Academy route's logo is its website's: only the lead database route sets one here.
   if (elig.route !== 'leaddb') return { ok: false, error: MESSAGES.not_eligible };
   const bytes = input.bytes;
-  if (!bytes || bytes.length === 0) return { ok: false, error: MESSAGES.logo_failed };
-  if (bytes.length > BRAND_LOGO_MAX_BYTES) return { ok: false, error: MESSAGES.logo_too_big };
-  if (!isPngOrJpeg(bytes)) return { ok: false, error: MESSAGES.logo_failed };
-  if (!deps.uploadBrandLogo) return { ok: false, error: MESSAGES.logo_failed };
+  // Codes only in the log (never the file, its name or a link), so a refusal can be traced.
+  const refuse = (code: string, error: string): LogoState => {
+    console.error(`[ads] brand logo refused: ${code}`);
+    return { ok: false, error };
+  };
+  if (!bytes || bytes.length === 0) return refuse('empty', MESSAGES.logo_failed);
+  if (bytes.length > BRAND_LOGO_MAX_BYTES) return refuse('too_big', MESSAGES.logo_too_big);
+  if (!isPngOrJpeg(bytes)) return refuse('not_png_or_jpeg', MESSAGES.logo_failed);
+  if (!deps.uploadBrandLogo) return refuse('no_uploader', MESSAGES.logo_failed);
   const out = await deps.uploadBrandLogo(s.ownerId, bytes);
-  return out.ok ? { ok: true, url: out.url } : { ok: false, error: MESSAGES.logo_failed };
+  return out.ok ? { ok: true, url: out.url } : refuse(`store_${out.code ?? 'failed'}`, MESSAGES.logo_failed);
 }
 
 // ── The area step ──
