@@ -288,7 +288,7 @@ def compare_card(pal, title, amount, unit, sub, hot, w=465, h=420):
         d.rounded_rectangle((0, 0, w - 1, h - 1), radius=28, fill=pal["deep"])
     else:
         d.rounded_rectangle((0, 0, w - 1, h - 1), radius=28, fill=(255, 255, 255), outline=pal["rule"], width=3)
-    k = w / 465
+    k = min(1.0, w / 465, h / 400)
     cx = w / 2
     sp.text((cx, h * 0.15), title, "S", max(34, int(38 * k)), pal["on_deep2"] if hot else pal["accent"], "label", anchor="mm")
     big = max(70, int(100 * k))
@@ -412,14 +412,14 @@ def rules_sheet(pal):
 
 
 def away_card(pal):
-    """A calendar card for a home while the owner is away: guest stays booked, the owner's own weeks blocked."""
-    w, h = 560, 520
+    """A calendar card for a home while the owner is away: guest stays booked, the owner's own weeks marked."""
+    w, h = 560, 450
     sp = Sprite(w, h)
     d = sp.draw()
     d.rounded_rectangle((0, 0, w - 1, h - 1), radius=30, fill=(255, 255, 255), outline=pal["rule"], width=2)
-    sp.text((40, 66), "While you're away", "S", 40, pal["ink"], "label", anchor="ls")
-    d.line((40, 92, w - 40, 92), fill=pal["rule"], width=2)
-    cell, gap, x0, y0 = 60, 10, 46, 120
+    sp.text((40, 62), "While you're away", "S", 40, pal["ink"], "label", anchor="ls")
+    d.line((40, 86, w - 40, 86), fill=pal["rule"], width=2)
+    cell, gap, x0, y0 = 60, 10, 46, 106
     for r in range(4):
         for c in range(7):
             x, y = x0 + c * (cell + gap), y0 + r * (cell + gap)
@@ -431,10 +431,10 @@ def away_card(pal):
             else:
                 fill = (243, 242, 236)
             d.rounded_rectangle((x, y, x + cell, y + cell), radius=12, fill=fill)
-    d.rounded_rectangle((46, 420, 76, 450), radius=8, fill=pal["tint"])
-    sp.text((88, 448), "Guests", "M", 32, pal["ink2"], "small", anchor="ls")
-    d.rounded_rectangle((300, 420, 330, 450), radius=8, fill=pal["brand"])
-    sp.text((342, 448), "Your weeks", "M", 32, pal["ink2"], "small", anchor="ls")
+    d.rounded_rectangle((46, 392, 76, 422), radius=8, fill=pal["tint"])
+    sp.text((88, 407), "Guests", "M", 34, pal["ink2"], "label", anchor="lm")
+    d.rounded_rectangle((290, 392, 320, 422), radius=8, fill=pal["brand"])
+    sp.text((332, 407), "Your weeks", "M", 34, pal["ink2"], "label", anchor="lm")
     return sp
 
 

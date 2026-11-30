@@ -84,7 +84,8 @@ export function buildStillsBrief(i: { company: string; colour: string; logo: str
     version: 3,
     brand: { company: String(i.company ?? '').replace(/\s+/g, ' ').replace(/\*/g, '').trim(), colour: i.colour, logo: i.logo },
     label: f.label,
-    stamp: EXAMPLE_STAMP,
+    // The area figure (Academy) is an average of reports, not one report: its tag says only "Example".
+    stamp: f.source === 'area' ? 'Example' : EXAMPLE_STAMP,
     figures: { left: f.left, right: f.right, big: f.big, breakdown: f.breakdown, bars: f.bars },
     copy: i.copy,
     outputs: (i.outputs ?? stillsPlan()).map((o) => ({ layout: o.layout, size: o.size, file: o.file })),

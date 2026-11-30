@@ -87,7 +87,7 @@ export function stillsCopy(i: StillsCopyInput): StillsCopy {
   const compare = f.left
     ? `${whose}, ${who} the ${what} at ${formatPounds(f.right.amount)} a month, against ${formatPounds(f.left.amount)} in rent from a tenant.`
     : `${whose}, ${who} the ${what} at ${about}${formatPounds(f.right.amount)} a month.`;
-  const costs = f.breakdown.rows.filter((r) => r.kind === 'cost').map((r) => r.label.toLowerCase());
+  const costs = f.breakdown.rows.filter((r) => r.kind === 'cost').map((r) => (r.label === 'Cleaning and laundry' ? 'cleaning' : r.label.toLowerCase()));
   const costList = costs.length > 1 ? `${costs.slice(0, -1).join(', ')} and ${costs[costs.length - 1]}` : costs[0] ?? 'every cost';
   const where = i.route === 'leaddb' && i.coverage ? ` ${shortInPhrase(i.coverage)}` : '';
   const offer = i.route === 'leaddb' ? `${company} manages short lets${where}, and you *stay the owner*.` : `${company} runs it all for you, and you *stay the owner*.`;

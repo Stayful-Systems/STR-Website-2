@@ -1076,7 +1076,7 @@ export const SEED: readonly SeedEntry[] = [
     showWhen: null,
     question: 'What is the ad pack?',
     variants: ['What do I get in my ad pack?', 'Do you make Facebook ads for me?', 'Can I get ready-made Facebook ads for landlords?', 'Does Stayful run my Facebook ads?', 'How do I use the ad pack?'],
-    answer: 'It is a set of landlord Facebook ads in your own brand, made from your website: a video ad about tenant notice, with a voiceover in a voice you pick and the words on screen, one for landlords moving abroad and one for landlords whose renting rules have changed. You look at the three ads on your Your Facebook ads page and download them, then press the button that says they look good and follow the step-by-step guide, one step on each screen, which has a big copy button for every text and a few wordings to choose from. Stayful runs nothing on Meta for you.',
+    answer: 'It is a set of landlord Facebook ads in your own brand, made from your website: a video ad about tenant notice, with a voiceover in a voice you pick and the words on screen, a carousel for landlords moving abroad, and picture ads with a labelled example figure for landlords whose rules changed. You look at the three ads on your Your Facebook ads page and download them, then press the button that says they look good and follow the step-by-step guide, one step on each screen, which has a big copy button for every text and a few wordings to choose from. Stayful runs nothing on Meta for you.',
   },
   {
     slug: 'adpack_who',
@@ -1263,7 +1263,25 @@ export const SEED: readonly SeedEntry[] = [
       'Why did I get the plain version of my ads?',
       'Who is each of my ads for?',
     ],
-    answer: 'Each ad is for one kind of landlord: a tenant leaving, a move abroad, or the new renting rules. They are made from an example report in your brand for an example property in your main area, never a real landlord’s home: a phone video of your calculator and the report, a set of report pages, and a video with a magnifier over nearby listings. Every page says Example report and its money figures are blurred except one labelled example. Both videos have a voiceover. We check the ads before you see them. If the example report cannot be made, you get the simpler look.',
+    answer: 'Each ad is for one kind of landlord: a tenant leaving, a move abroad, or the new renting rules. They are made from an example report in your brand for an example property in your main area, never a real landlord’s home: a phone video, a carousel, picture ads and a magnifier video. In the videos the report pages are blurred. The carousel and pictures show that example’s own figures, labelled as an example. Both videos have a voiceover. We check the ads before you see them. If the example report cannot be made, you get a simpler look.',
+  },
+  // ── Ad engine v2, step 1: the still ads (draft for Zac to approve; no figure typed) ──
+  {
+    slug: 'adpack_pictures',
+    from: 'Ad engine v2 step 1, both routes (the picture ads and the carousel are drawn in the customer’s brand by one engine: a comparison of rent from a tenant and a short-term let, one take-home figure over where every pound goes, and a five-card carousel; the figures are one example’s, shown and labelled, from the lead database pack’s example report or the Academy pack’s area figures; no town on Academy pictures; checked for brand, label, figures, claims and type size before they replace the earlier cards)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What do the picture ads in my pack show?',
+    variants: [
+      'Where do the figures in my picture ads come from?',
+      'Why does my ad show a figure?',
+      'Are the figures in my ads real?',
+      'What is the carousel in my ad pack?',
+      'Why did my pictures change after a few minutes?',
+      'Why does the ad say Example?',
+    ],
+    answer: 'Your picture ads show one example property’s figures in your own brand and colours: what rent from a tenant would leave beside what a short-term let would take home, one take-home figure over where every pound goes, and a carousel that walks a landlord from the question to your free income report. Every figure is labelled as an example, never a promise or a range, and the ads say the landlord stays the owner. They come from your example report, or your area’s reports. They are drawn a few minutes after the pack and replace the first pictures once they pass our checks.',
   },
   // ── Batch 68 Phase 1 (drafts for Zac to approve; no figure typed) ──
   {
