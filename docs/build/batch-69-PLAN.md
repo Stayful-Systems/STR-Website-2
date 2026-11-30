@@ -149,7 +149,7 @@ Notes: cron core `runAdReportsCron({dry, now}, deps)` in `src/lib/ad-reports/cro
 
 Notes: screen logic in `src/lib/ad-reports/screen.ts` (tested). The /leads/ads link is in `LiveActions.tsx` (every ads state except "cannot use yet"). The billing page reads `ad_report_accounts` with the admin client to show the "Card for ad reports" link. Activity kinds were done in Phase 3.
 
-### [ ] Phase 8 — Admin → Ad packs section + knowledge + docs — depends on 6
+### [x] Phase 8 — Admin → Ad packs section + knowledge + docs — depends on 6
 - `src/app/admin/ad-packs/AdReports.tsx` + `ad-reports-actions.ts`:
   - per member: state, blocks bought, slots used, held, declines, disputes, untagged funnel leads; totals
   - cron Dry run / Run buttons (the `ImportButtons` pattern from AdSheetsPanel.tsx:30)
@@ -159,7 +159,7 @@ Notes: screen logic in `src/lib/ad-reports/screen.ts` (tested). The /leads/ads l
 - Check: `npm test`, `npm run lint`, `npm run build`.
 
 
-Notes:
+Notes: price placeholder is `{ad_report_cost}` (tests ban "price" in names). Admin "Set active" only from contact_only/payment_failed, re-reads state first. The ad-reports cron line sits before website-transfers (a test pins that one as the last cron).
 
 ### [ ] Phase 9 — Review + merge prep
 - A fresh subagent reviews the whole diff against this plan and the brief's §6 list (credit/card charged twice, free/paid leak, landlord data in Stripe/logs/alerts, Dry runs, idempotent schema, ACCESS_COLUMNS unchanged, cap exemption reachable only by billing).
