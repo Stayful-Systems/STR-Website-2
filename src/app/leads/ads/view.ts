@@ -577,13 +577,26 @@ export function videoViewOfSlot(video: AdFiles['video']): VideoLike {
 export type VideoFileVm = { name: string; label: string; ratio: '9:16' | '4:5' | '1:1'; size: SizeKey; width: number; height: number };
 
 /** The three video sizes, in the order they are offered. The full screen one plays first. */
-export const VIDEO_FILE_LABELS: Record<string, { label: string; ratio: VideoFileVm['ratio']; size: SizeKey; order: number }> = {
-  'notice-9x16.mp4': { label: 'Full screen', ratio: '9:16', size: '9x16', order: 0 },
-  'notice-4x5.mp4': { label: 'Feed', ratio: '4:5', size: '4x5', order: 1 },
-  'notice-1x1.mp4': { label: 'Square', ratio: '1:1', size: '1x1', order: 2 },
+/**
+ * The video kinds a pack's files can come from: the Academy notice video, and the lead database phone (5b) and loupe (17)
+ * videos (Batch 55 step 5). Their files are `<kind>-9x16.mp4`, `-4x5.mp4`, `-1x1.mp4` and `<kind>-poster.png`. Until 30 Nov
+ * only `notice` was listed, so the phone and loupe videos were made but never shown or downloadable on the ads screen.
+ */
+export const VIDEO_KINDS = ['notice', 'phone', 'loupe'] as const;
+const VIDEO_SIZES: Record<string, { label: string; ratio: VideoFileVm['ratio']; size: SizeKey; order: number }> = {
+  '9x16': { label: 'Full screen', ratio: '9:16', size: '9x16', order: 0 },
+  '4x5': { label: 'Feed', ratio: '4:5', size: '4x5', order: 1 },
+  '1x1': { label: 'Square', ratio: '1:1', size: '1x1', order: 2 },
 };
+/** The three video sizes of every video kind, in the order they are offered. The full screen one plays first. */
+export const VIDEO_FILE_LABELS: Record<string, { label: string; ratio: VideoFileVm['ratio']; size: SizeKey; order: number }> = Object.fromEntries(
+  VIDEO_KINDS.flatMap((k) => Object.entries(VIDEO_SIZES).map(([sz, meta]) => [`${k}-${sz}.mp4`, meta])),
+);
+/** The notice video's poster (kept for older callers); `isVideoPosterName` accepts every kind's. */
 export const VIDEO_POSTER_NAME = 'notice-poster.png';
+export const VIDEO_POSTER_NAMES: readonly string[] = VIDEO_KINDS.map((k) => `${k}-poster.png`);
 export const isVideoFileName = (name: unknown): name is string => typeof name === 'string' && Object.prototype.hasOwnProperty.call(VIDEO_FILE_LABELS, name);
+export const isVideoPosterName = (name: unknown): name is string => typeof name === 'string' && VIDEO_POSTER_NAMES.includes(name);
 
 /** The video files a ready video has, in order, with their plain labels; empty unless the video is ready. */
 export function videoFilesOf(video: AdFiles['video']): { files: VideoFileVm[]; poster: string | null; seconds: number | null } {
@@ -592,7 +605,7 @@ export function videoFilesOf(video: AdFiles['video']): { files: VideoFileVm[]; p
     .filter((f) => isVideoFileName(f.name))
     .sort((a, b) => VIDEO_FILE_LABELS[a.name].order - VIDEO_FILE_LABELS[b.name].order)
     .map((f): VideoFileVm => ({ name: f.name, label: VIDEO_FILE_LABELS[f.name].label, ratio: VIDEO_FILE_LABELS[f.name].ratio, size: VIDEO_FILE_LABELS[f.name].size, width: f.width, height: f.height }));
-  return { files, poster: video.poster?.name === VIDEO_POSTER_NAME ? video.poster.name : null, seconds: video.durationSeconds > 0 ? Math.round(video.durationSeconds) : null };
+  return { files, poster: isVideoPosterName(video.poster?.name) ? video.poster.name : null, seconds: video.durationSeconds > 0 ? Math.round(video.durationSeconds) : null };
 }
 
 export type VideoVm = {

@@ -346,7 +346,8 @@ test('the video files: three sizes in order with their plain labels, the poster,
   const odd = videoFilesOf({ ...ready, videos: [...ready.videos, { ...ready.videos[0], name: 'voice.mp3' }, { ...ready.videos[0], name: 'toString' }] });
   assert.equal(odd.files.length, 3);
   assert.ok(isVideoFileName('notice-1x1.mp4') && !isVideoFileName('toString') && !isVideoFileName('notice-poster.png') && !isVideoFileName(3));
-  assert.deepEqual(Object.keys(VIDEO_FILE_LABELS), ['notice-9x16.mp4', 'notice-4x5.mp4', 'notice-1x1.mp4']);
+  // Every video kind's three sizes (notice; the lead database phone and loupe videos since 30 Nov).
+  assert.deepEqual(Object.keys(VIDEO_FILE_LABELS), ['notice', 'phone', 'loupe'].flatMap((k) => [`${k}-9x16.mp4`, `${k}-4x5.mp4`, `${k}-1x1.mp4`]));
 });
 
 test('videoVm: view links only for a ready video, by file name', () => {
@@ -519,4 +520,22 @@ test('the brand card (lead database route) never says website, calculator, setti
     assert.doesNotMatch(s, LOOKS_LIKE_A_CODE, s);
   }
   assert.equal(v.BRAND_LOGO_MAX_BYTES, 900_000);
+});
+
+test('video files: the lead database phone and loupe videos are shown and downloadable, like the notice video', async () => {
+  const { videoFilesOf, isVideoFileName, isVideoPosterName } = await import('./view.ts');
+  for (const kind of ['notice', 'phone', 'loupe']) {
+    const ref = (name: string, w: number, h: number) => ({ name, path: `o/p/v1/${name}`, bytes: 1, width: w, height: h, contentType: name.endsWith('.png') ? 'image/png' : 'video/mp4' });
+    const video = {
+      status: 'ready',
+      videos: [ref(`${kind}-1x1.mp4`, 1080, 1080), ref(`${kind}-9x16.mp4`, 1080, 1920), ref(`${kind}-4x5.mp4`, 1080, 1350)],
+      poster: ref(`${kind}-poster.png`, 1080, 1920),
+      durationSeconds: 30.4,
+    } as unknown as Parameters<typeof videoFilesOf>[0];
+    const out = videoFilesOf(video);
+    assert.deepEqual(out.files.map((f) => f.name), [`${kind}-9x16.mp4`, `${kind}-4x5.mp4`, `${kind}-1x1.mp4`], kind);
+    assert.equal(out.poster, `${kind}-poster.png`);
+    assert.ok(isVideoFileName(`${kind}-9x16.mp4`) && isVideoPosterName(`${kind}-poster.png`));
+  }
+  assert.ok(!isVideoFileName('other-9x16.mp4') && !isVideoPosterName('other-poster.png') && !isVideoFileName('phone-2x3.mp4'));
 });
