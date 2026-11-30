@@ -47,7 +47,7 @@ import type { PackAdRow } from '../../../lib/ad-packs/store-types.ts';
 import { isUsableVoiceKey, type VoiceKey } from '../../../lib/ad-packs/voices.ts';
 import { isVoiceMode, type VoiceMode } from '../../../lib/ad-packs/voice-pick.ts';
 import { validateCompany } from '../setup/website/steps.ts';
-import { areaPreviewView, brandOfSettings, brandProblemText, BRAND_COLOUR_MISSING, BRAND_LOGO_FAILED, BRAND_LOGO_MAX_BYTES, BRAND_LOGO_TOO_BIG, BRAND_NAME_MISSING, BRAND_NAME_REFUSED, BRAND_NAME_TOO_LONG, BRAND_SAVE_FAILED, copyTargetExists, eligibilitySentence, isCopyKind, LOGO_REFUSAL, plainRefusal, pollViewOf, isVideoFileName, VIDEO_POSTER_NAME, type AreaPreviewInput, type AreaPreviewView, type CopyKind, type PollView, type SiteBrandInput } from './view.ts';
+import { areaPreviewView, brandOfSettings, brandProblemText, BRAND_COLOUR_MISSING, BRAND_LOGO_FAILED, BRAND_LOGO_MAX_BYTES, BRAND_LOGO_TOO_BIG, BRAND_NAME_MISSING, BRAND_NAME_REFUSED, BRAND_NAME_TOO_LONG, BRAND_SAVE_FAILED, copyTargetExists, eligibilitySentence, isCopyKind, LOGO_REFUSAL, plainRefusal, pollViewOf, isVideoFileName, isVideoPosterName, type AreaPreviewInput, type AreaPreviewView, type CopyKind, type PollView, type SiteBrandInput } from './view.ts';
 
 export type AdsState = { ok?: boolean; error?: string; notice?: string };
 export type UploadState = { ok: true; ref: string; previewUrl: string | null } | { ok: false; error: string };
@@ -496,7 +496,7 @@ export async function videoUrlOp(deps: AdsDeps, input: { adId?: unknown; fileNam
   const s = await deps.session();
   if (!s.ok) return { ok: false, error: sessionError(s) };
   if (typeof input.adId !== 'string' || input.adId === '' || typeof input.fileName !== 'string') return { ok: false, error: MESSAGES.download };
-  if (!isVideoFileName(input.fileName) && input.fileName !== VIDEO_POSTER_NAME) return { ok: false, error: MESSAGES.download };
+  if (!isVideoFileName(input.fileName) && !isVideoPosterName(input.fileName)) return { ok: false, error: MESSAGES.download };
   const ad = await deps.getAd(s.ownerId, input.adId);
   if (!ad || ad.ownerId !== s.ownerId || !ad.files.video || ad.files.video.status !== 'ready') return { ok: false, error: MESSAGES.download };
   const file = [...ad.files.video.videos, ad.files.video.poster].find((f) => f.name === input.fileName);
