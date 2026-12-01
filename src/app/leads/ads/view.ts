@@ -45,7 +45,7 @@ export const START_INTRO_LD =
  * describes the kinds of ad, not the stories.
  */
 export const LD_START_ADS: readonly { number: number; title: string; line: string }[] = [
-  { number: 1, title: 'A video', line: 'A 30-second video with a voiceover. It shows your calculator on a phone and an example report.' },
+  { number: 1, title: 'A video', line: 'A 30-second video with a voiceover. A bold opening line over a room, then the example figures building on screen.' },
   { number: 2, title: 'A swipe-through', line: 'A swipe-through of 5 pictures that tells one landlord’s story, then a button to your calculator.' },
   { number: 3, title: 'A picture ad', line: 'One picture in three sizes, with a labelled example from a real report.' },
 ];

@@ -32,13 +32,15 @@
 import { validateBriefScript, type BriefScript } from './captions.ts';
 import { EXAMPLE_STAMP } from './ld-angles.ts';
 import { isSafeRelative, normaliseColour, AUDIO_PATH, OUT_DIR } from './render-core.ts';
+import type { KitVideoPart } from './kit-video.ts';
 
 export type LoupeTarget = { page: number; x: number; y: number; w: number; h: number };
 
 export type BriefV2 = {
   version: 2;
   concept_id: string;
-  format: 'phone_recording' | 'loupe';
+  /** 1 Dec 2026: 'kit_video' (ad-render/v2/kit_video.py) replaces the phone recording for a video that tells its own angle. */
+  format: 'phone_recording' | 'loupe' | 'kit_video';
   brand: { company: string; colour: string; logo: string | null };
   base: '#F5F4ED' | '#FFFFFF';
   /** Batch 68 (Phase 3b): which of the ad's two frame-one layouts this set uses ('a' or 'b'; alternates with every set). */
@@ -53,6 +55,10 @@ export type BriefV2 = {
   audio: string;
   out_dir: string;
   out_prefix: 'phone' | 'loupe';
+  /** kit_video only: the photo behind the hook (the customer's own, else the library's), or null. */
+  photo?: string | null;
+  /** kit_video only: the figures, label and CTA words, the same ones the pack's stills use. */
+  kit?: KitVideoPart;
 };
 
 export const MAX_REPORT_PAGES = 6;
@@ -73,7 +79,7 @@ export const FIRST_FRAME_PATH = 'out/first-frame.png';
 
 export function buildBriefV2(i: {
   conceptId: string;
-  format: 'phone_recording' | 'loupe';
+  format: 'phone_recording' | 'loupe' | 'kit_video';
   company: string;
   colour: string | null;
   logo: string | null;
@@ -86,6 +92,8 @@ export function buildBriefV2(i: {
   phoneFrames: readonly string[];
   targets: readonly LoupeTarget[];
   script: BriefScript;
+  photo?: string | null;
+  kit?: KitVideoPart | null;
 }): BriefV2 {
   return {
     version: 2,
@@ -103,7 +111,8 @@ export function buildBriefV2(i: {
     script: i.script,
     audio: AUDIO_PATH,
     out_dir: OUT_DIR,
-    out_prefix: i.format === 'phone_recording' ? 'phone' : 'loupe',
+    out_prefix: i.format === 'loupe' ? 'loupe' : 'phone',
+    ...(i.format === 'kit_video' ? { photo: i.photo ?? null, ...(i.kit ? { kit: i.kit } : {}) } : {}),
   };
 }
 
@@ -113,7 +122,12 @@ const frac = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >=
 export function briefV2Problems(b: BriefV2): string[] {
   const p: string[] = [];
   if (b.version !== 2) p.push('version');
-  if (b.format !== 'phone_recording' && b.format !== 'loupe') p.push('format');
+  if (b.format !== 'phone_recording' && b.format !== 'loupe' && b.format !== 'kit_video') p.push('format');
+  if (b.format === 'kit_video') {
+    const k = b.kit;
+    if (!k || !['compare', 'empty', 'ledger', 'quietest', 'year', 'big'].includes(k.telling) || !k.label || !k.cta || !k.cta_sub || k.cta_lines.length === 0) p.push('kit');
+    if (b.photo != null && !isSafeRelative(b.photo)) p.push('photo path');
+  }
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(b.concept_id)) p.push('concept');
   if (!b.brand.company) p.push('company');
   if (!/^#[0-9A-F]{6}$/.test(b.brand.colour)) p.push('colour');

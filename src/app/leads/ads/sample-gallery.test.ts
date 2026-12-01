@@ -18,7 +18,7 @@ test('the lead database start lines name the three ads, where they run, and the 
   assert.equal(LD_START_ADS.length, 3);
   assert.deepEqual(LD_START_ADS.map((a) => a.number), [1, 2, 3]);
   // 30 Nov 2026: a video, a swipe-through and a picture ad, each on its own story (chosen when the ads are made).
-  assert.match(LD_START_ADS[0].line, /30-second video.*phone.*example report/);
+  assert.match(LD_START_ADS[0].line, /30-second video.*opening line over a room.*example figures/);
   assert.match(LD_START_ADS[1].line, /swipe-through of 5 pictures/);
   assert.match(LD_START_ADS[2].line, /One picture in three sizes/);
   assert.match(LD_NEW_EACH_TIME, /three new stories/);
