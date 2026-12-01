@@ -151,7 +151,7 @@ export default async function AdsPage() {
     const av = view.adVoices;
     const mine = a.angle === "5b" || a.angle === "17" ? av?.[a.angle] : undefined;
     const theirs = a.angle === "5b" ? av?.["17"] : a.angle === "17" ? av?.["5b"] : undefined;
-    return adViewModel(a, (path) => urls.get(path) ?? null, a.angle === "5b" ? view.video : null, pack.route === "leaddb" ? { route: "leaddb", ...(mine && (a.angle === "5b" || a.angle === "17") ? { voice: adVoiceVm(a.angle, mine, theirs?.key ?? null) } : {}) } : undefined);
+    return adViewModel(a, (path) => urls.get(path) ?? null, a.angle === "5b" ? view.video : null, pack.route === "leaddb" ? { route: "leaddb", stills: view.stills ?? null, ...(mine && (a.angle === "5b" || a.angle === "17") ? { voice: adVoiceVm(a.angle, mine, theirs?.key ?? null) } : {}) } : undefined);
   });
   const videoState = adVms.find((a) => a.video)?.video?.card.state ?? null;
   const stage = stageOf(screen.kind, videoState);

@@ -902,6 +902,12 @@ export type PackView = {
    * the Academy route (it keeps its free regenerate).
    */
   round?: RoundView;
+  /**
+   * 1 Dec 2026, the lead database route: the state of this version's still pictures (render kind 'stills'), or null when
+   * none is queued yet. The screen shows "being drawn" for an ad that tells its own angle until they are done or failed,
+   * instead of the stand-in cards.
+   */
+  stills?: RenderState | null;
 };
 
 export type RoundView =
@@ -1502,6 +1508,15 @@ export function createAdPackEngine(deps: GenerateDeps) {
     }
   }
 
+  /** 1 Dec 2026: this version's stills row state (see PackView.stills). Never throws: an unreadable row reads as null. */
+  async function stillsStateOf(pack: PackRow): Promise<RenderState | null> {
+    try {
+      return deps.renders.getKind ? ((await deps.renders.getKind(pack.id, pack.version, 'stills'))?.state ?? null) : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** 1 Dec 2026: the round the screen shows for a lead database pack (see PackView.round). Never throws. */
   async function roundViewOf(ownerId: string, pack: PackRow, settings: AdPackSettings): Promise<RoundView> {
     const rounds = settings.ldRoundsPerWindow;
@@ -1534,7 +1549,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
       render: renderViewOf(renderRow),
       video: videoViewOf(slot, renderRow, pack.status, settings.renderMaxAttempts),
       adVoices: await adVoicesOf(pack, ads, settings),
-      ...(pack.route === 'leaddb' ? { round: await roundViewOf(ownerId, pack, settings) } : {}),
+      ...(pack.route === 'leaddb' ? { round: await roundViewOf(ownerId, pack, settings), stills: await stillsStateOf(pack) } : {}),
       voice: {
         key: isVoiceKey(pack.voiceKey) ? pack.voiceKey : null,
         changesLeft: state.changesLeft,
