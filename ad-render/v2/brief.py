@@ -36,9 +36,11 @@ Copy lines may mark ONE accent phrase with asterisks ("Tenant just *moved out*?"
 import re
 
 LAYOUTS = ("photo_compare", "photo_breakdown", "photo_big", "photo_ledger", "photo_year",
+           "kit_big0", "kit_big", "kit_bigq", "kit_ledger", "kit_race", "kit_bars",
            "carousel_1", "carousel_2", "carousel_3", "carousel_4", "carousel_5")
 SIZES = {"1x1": (1080, 1080), "4x5": (1080, 1350), "9x16": (1080, 1920)}
-OBJECTS = ("tenancy", "rules", "away", "compare", "breakdown", "report", "offer", "empty", "quiet", "big", "year")
+OBJECTS = ("tenancy", "rules", "away", "compare", "breakdown", "report", "offer", "empty", "quiet", "big", "year",
+           "hookbars", "ctabars", "race", "ledger", "bignum", "big0", "bigq")
 LOOKS = ("paper", "sage", "dark")
 TELLINGS = ("compare", "empty", "ledger", "quietest", "year", "big")
 COPIES = ("photo_compare", "photo_breakdown")
@@ -107,7 +109,9 @@ def validate(b):
     _keys(b, ("version", "brand", "label", "stamp", "figures", "copy", "outputs", "out_dir"), "brief")
     if b["version"] != 3:
         raise BadBrief("version")
-    _keys(b["brand"], ("company", "colour", "logo"), "brand")
+    _keys(b["brand"], ("company", "colour", "logo"), "brand", optional=("photo",))
+    if b["brand"].get("photo") is not None and not safe_relative(b["brand"]["photo"]):
+        raise BadBrief("photo")
     _str(b["brand"]["company"], "company", hi=80)
     if "*" in b["brand"]["company"]:
         raise BadBrief("company")
@@ -191,6 +195,8 @@ def validate(b):
         if o.get("look", "paper") not in LOOKS or o.get("telling", "compare") not in TELLINGS or o.get("copy", "photo_compare") not in COPIES:
             raise BadBrief("outputs")
         if (o.get("telling") == "quietest" and "quiet" not in f) or (o.get("telling") == "empty" and "empty" not in f):
+            raise BadBrief("outputs")
+        if o["layout"] == "kit_big0" and "empty" not in f:
             raise BadBrief("outputs")
         if o["layout"] == "photo_year" and f["bars"] is None:
             raise BadBrief("outputs")
