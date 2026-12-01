@@ -46,6 +46,7 @@
  *
  * Pure: no network, no database, no server-only.
  */
+import { pickLibraryPhoto } from './photo-library.ts';
 import { createHash } from 'node:crypto';
 import { UNIT_COST_SEED } from '../credit/costs.ts';
 import { monthStartIso } from './month.ts';
@@ -130,6 +131,8 @@ export const GENERATE_CODES = [
 ] as const;
 export type GenerateCode = (typeof GENERATE_CODES)[number];
 
+/** 1 Dec 2026: what the screen says when it could not read whether a new set of ads can be made (never an open button). */
+export const ROUND_UNKNOWN = 'We could not check when you can make new ads just now. Please refresh the page in a minute.';
 const TRY_AGAIN = 'Something went wrong making your pack. Nothing was lost. Try again, and tell us if it keeps happening.';
 export const GENERATE_MESSAGES: Record<GenerateCode, string> = {
   invalid_input: 'Something in the request was not valid, so no pack was made.',
@@ -430,6 +433,11 @@ export function brandHash(i: BrandHashInput): string {
 }
 
 /** Why an operator may not regenerate right now, or null when they may. Admin regenerates are never blocked by this. */
+/** 1 Dec 2026: a house account (ad_packs_house_owner_ids, the operator's own test customers). */
+export function isHouseOwner(settings: Pick<AdPackSettings, 'houseOwnerIds'>, ownerId: string): boolean {
+  return settings.houseOwnerIds.includes(String(ownerId ?? '').toLowerCase());
+}
+
 export function regenerateBlock(pack: PackRow | null, currentHash: string, settings: Pick<AdPackSettings, 'freeRegens'>): 'regen_used' | 'no_brand_change' | null {
   if (!pack || pack.generatedAt === null) return null;
   if (pack.regenCount >= settings.freeRegens) return 'regen_used';
@@ -888,7 +896,24 @@ export type PackView = {
   adVoices?: Partial<Record<'5b' | '17', VoiceView>>;
   /** What approvePack would say right now. */
   approval: ApprovalView;
+  /**
+   * 1 Dec 2026, the lead database route only: may the owner make a new set of ads now (the same round rule generatePack
+   * applies: ad_pack_ld_rounds_per_window sets per ad_pack_ld_round_days, plus admin grants). A house account
+   * (ad_packs_house_owner_ids) is always open. Closed carries the sentence with the date the next set opens. Absent on
+   * the Academy route (it keeps its free regenerate).
+   */
+  round?: RoundView;
+  /**
+   * 1 Dec 2026, the lead database route: the state of this version's still pictures (render kind 'stills'), or null when
+   * none is queued yet. The screen shows "being drawn" for an ad that tells its own angle until they are done or failed,
+   * instead of the stand-in cards.
+   */
+  stills?: RenderState | null;
 };
+
+export type RoundView =
+  | { allowed: true; house: boolean; rounds: number; days: number }
+  | { allowed: false; message: string; nextRoundAt: string | null; rounds: number; days: number };
 
 /** Batch 68 (Phase 2a): the voice an ad's video has: its own, else (an older row, the Academy) the pack's. */
 export function adVoiceOf(ad: Pick<PackAdRow, 'voiceKey'>, pack: Pick<PackRow, 'voiceKey'>): VoiceKey | null {
@@ -1055,6 +1080,8 @@ export function createAdPackEngine(deps: GenerateDeps) {
       /** 30 Nov 2026: the customer's last set as planned (texts.story), and the angles of their last two sets. */
       let previousStories: { slot: Angle; story: StoryPlan }[] = [];
       let recentAngles: string[] = [];
+      /** 1 Dec 2026: the library photos of the customer's last two sets. */
+      let recentPhotos: string[] = [];
       const voiceMode: VoiceMode = input.voiceMode ?? pack?.voiceMode ?? 'mix';
       const voiceChoices: VoiceKey[] = (input.voiceChoices ?? pack?.voiceChoices ?? []).filter(isVoiceKey);
       if (route === 'leaddb') {
@@ -1068,6 +1095,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
           // The angles of the last two sets, from their codes (an older pack's '5b' is the tenant angle, 5).
           const twoSets = (await store.listAds(ownerId, pack.id)).filter((a) => a.version >= pack.version - 1);
           recentAngles = twoSets.map((a) => parseCode(a.code)?.angle ?? a.angle).map((x) => (x === '5b' ? '5' : x));
+          recentPhotos = twoSets.flatMap((a) => (a.texts.story?.photo ? [a.texts.story.photo] : []));
         }
         let areaRecent: VoiceKey[] = [];
         if (!('error' in source) && store.otherVoicesInArea) {
@@ -1093,11 +1121,14 @@ export function createAdPackEngine(deps: GenerateDeps) {
       let block: Refusal | null = null;
       if (pack && pack.status === 'generating' && Date.parse(pack.updatedAt) > now.getTime() - STALE_GENERATING_MS) block = refusal('in_progress');
       if (!block && by === 'operator' && route === 'leaddb') {
-        // Batch 55 (A8): the lead database route has one preview round per ad_pack_ld_round_days, not the Academy's free regeneration.
-        const round = await leadDbRound(ownerId, pack, settings, now);
-        // Batch 68 (Phase 3): the refusal says how many sets were made and the day the next opens (figures from the settings).
-        if (!round.allowed) block = { code: round.code, message: roundLimitMessage(round) };
-        else grantId = round.grantId;
+        // The lead database route never uses the Academy's free regenerate. A house account (1 Dec 2026) is never limited.
+        if (!isHouseOwner(settings, ownerId)) {
+          // Batch 55 (A8): the lead database route has its rounds per ad_pack_ld_round_days, not the Academy's free regeneration.
+          const round = await leadDbRound(ownerId, pack, settings, now);
+          // Batch 68 (Phase 3): the refusal says how many sets were made and the day the next opens (figures from the settings).
+          if (!round.allowed) block = { code: round.code, message: roundLimitMessage(round) };
+          else grantId = round.grantId;
+        }
       } else if (!block && by === 'operator' && regenerate) {
         const rule = regenerateBlock(pack, hash, settings);
         if (rule) block = refusal(rule);
@@ -1142,6 +1173,20 @@ export function createAdPackEngine(deps: GenerateDeps) {
           }
         }
         packPlan = planPack({ seed: `${ownerId}:${version}`, route, recent: recentAngles, area: areaAngles, previous: previousStories, videoBase: look?.base ?? 'cream', videoFrame: look?.frame ?? 'a', videoVoice: ldVoices?.phone ?? null });
+        // 1 Dec 2026: the photo library. With no photo of their own, the picture ads open on a library photo the customer's
+        // last two sets and the area's other customers are not using (photo-library.ts). Their own photo always wins.
+        if ((input.photos ?? []).length === 0) {
+          let areaPhotos: string[] = [];
+          if (store.otherPhotosInArea) {
+            try {
+              areaPhotos = await store.otherPhotosInArea(ownerId, lookKey(coverageFor(input, source.areaLabel), source.areaKey));
+            } catch {
+              areaPhotos = [];
+            }
+          }
+          const photo = pickLibraryPhoto({ seed: `${ownerId}:${version}`, recent: recentPhotos, area: areaPhotos });
+          if (photo) packPlan = { ...packPlan, bySlot: { ...packPlan.bySlot, '17': { ...packPlan.bySlot['17'], photo } } };
+        }
       }
       const story = packPlan?.bySlot ?? null;
       const previousAttrs = previousStories.map((p) => ({ slot: p.slot, attributes: p.story.attributes }));
@@ -1481,6 +1526,29 @@ export function createAdPackEngine(deps: GenerateDeps) {
     }
   }
 
+  /** 1 Dec 2026: this version's stills row state (see PackView.stills). Never throws: an unreadable row reads as null. */
+  async function stillsStateOf(pack: PackRow): Promise<RenderState | null> {
+    try {
+      return deps.renders.getKind ? ((await deps.renders.getKind(pack.id, pack.version, 'stills'))?.state ?? null) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** 1 Dec 2026: the round the screen shows for a lead database pack (see PackView.round). Never throws. */
+  async function roundViewOf(ownerId: string, pack: PackRow, settings: AdPackSettings): Promise<RoundView> {
+    const rounds = settings.ldRoundsPerWindow;
+    const days = settings.ldRoundDays;
+    if (isHouseOwner(settings, ownerId)) return { allowed: true, house: true, rounds, days };
+    try {
+      const d = await leadDbRound(ownerId, pack, settings, deps.now());
+      return d.allowed ? { allowed: true, house: false, rounds, days } : { allowed: false, message: roundLimitMessage(d), nextRoundAt: d.nextRoundAt, rounds, days };
+    } catch {
+      // A failed read never opens the button: the screen says to try again.
+      return { allowed: false, message: ROUND_UNKNOWN, nextRoundAt: null, rounds, days };
+    }
+  }
+
   async function listPackForOwner(ownerId: string): Promise<PackView | null> {
     if (typeof ownerId !== 'string' || ownerId === '') return null;
     const pack = await store.getPack(ownerId);
@@ -1499,6 +1567,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
       render: renderViewOf(renderRow),
       video: videoViewOf(slot, renderRow, pack.status, settings.renderMaxAttempts),
       adVoices: await adVoicesOf(pack, ads, settings),
+      ...(pack.route === 'leaddb' ? { round: await roundViewOf(ownerId, pack, settings), stills: await stillsStateOf(pack) } : {}),
       voice: {
         key: isVoiceKey(pack.voiceKey) ? pack.voiceKey : null,
         changesLeft: state.changesLeft,

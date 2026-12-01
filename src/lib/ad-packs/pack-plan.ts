@@ -21,6 +21,7 @@
  *
  * Pure: no network, no database, no server-only.
  */
+import { isLibraryPhotoId } from './photo-library.ts';
 import type { Angle } from './codes.ts';
 import { ANGLE_CARDS, STORY_ANGLES, type AngleCard, type PackFormat, type StoryAngle, type Telling } from './angle-cards.ts';
 import { evaluate, packDifferences, UNKNOWN, type AdAttributes, type Difference } from './difference.ts';
@@ -34,15 +35,21 @@ export const STILLS_LOOKS = ['paper', 'sage', 'dark'] as const;
 export type StillsLook = (typeof STILLS_LOOKS)[number];
 
 /** The photo ad's two pictures, per telling (ad-render/v2/layouts.py). */
-export const PHOTO_LAYOUTS = ['photo_compare', 'photo_breakdown', 'photo_big', 'photo_ledger', 'photo_year'] as const;
+export const PHOTO_LAYOUTS = ['photo_compare', 'photo_breakdown', 'photo_big', 'photo_ledger', 'photo_year', 'kit_big0', 'kit_big', 'kit_bigq', 'kit_ledger', 'kit_race', 'kit_bars'] as const;
 export type PhotoLayout = (typeof PHOTO_LAYOUTS)[number];
+/**
+ * 1 Dec 2026 (Zac: use the kit's ads): the photo ad's two pictures are the kit's own frames (ad-render/v2/kitdesigns.py),
+ * chosen from the approved ad that told that telling: the paper two-card photo ad (photo_tenant_left), the bar race (5b, the
+ * Winner), B002's one big number and "£0", B008's receipt, and the bold Anton hook (on the customer's own photo when there
+ * is one).
+ */
 export const PHOTO_LAYOUTS_BY_TELLING: Record<Telling, readonly [PhotoLayout, PhotoLayout]> = {
-  compare: ['photo_compare', 'photo_big'],
-  empty: ['photo_compare', 'photo_year'],
-  ledger: ['photo_ledger', 'photo_compare'],
-  quietest: ['photo_big', 'photo_year'],
-  year: ['photo_year', 'photo_big'],
-  big: ['photo_big', 'photo_ledger'],
+  compare: ['photo_compare', 'kit_race'],
+  empty: ['kit_big0', 'kit_big'],
+  ledger: ['kit_ledger', 'kit_race'],
+  quietest: ['kit_bigq', 'photo_year'],
+  year: ['kit_bars', 'kit_big'],
+  big: ['kit_big', 'kit_ledger'],
 };
 
 /** The kit's layout and opening-shot words for each picture (ATTRIBUTES.md). */
@@ -52,6 +59,12 @@ const LAYOUT_WORD: Record<PhotoLayout, { layout: string; opening: string }> = {
   photo_big: { layout: 'big-number', opening: 'number-on-card' },
   photo_ledger: { layout: 'record-card', opening: 'receipt' },
   photo_year: { layout: 'bar-chart', opening: 'bar-chart' },
+  kit_big0: { layout: 'big-number', opening: 'number-on-card' },
+  kit_big: { layout: 'big-number', opening: 'number-on-card' },
+  kit_bigq: { layout: 'big-number', opening: 'number-on-card' },
+  kit_ledger: { layout: 'record-card', opening: 'receipt' },
+  kit_race: { layout: 'bar-race', opening: 'bar-race' },
+  kit_bars: { layout: 'bold-blocks', opening: 'headline-text' },
 };
 
 const COLOUR_WORD: Record<StillsLook, string> = { paper: 'cream', sage: 'brand-pale', dark: 'brand-dark' };
@@ -66,6 +79,8 @@ export type StoryPlan = {
   /** Photo ad: its two pictures. Carousel and video: none. */
   layouts: PhotoLayout[];
   attributes: AdAttributes;
+  /** 1 Dec 2026: the library photo (photo-library.ts id) the picture ads open on when the customer has none of their own. */
+  photo?: string;
 };
 
 export type PlanInput = {
@@ -272,5 +287,6 @@ export function parseStory(raw: unknown, parseAttrs: (r: unknown) => AdAttribute
   const layouts = Array.isArray(o.layouts) ? o.layouts.filter((l): l is PhotoLayout => (PHOTO_LAYOUTS as readonly string[]).includes(l as string)) : [];
   const attributes = parseAttrs(o.attributes);
   if (!attributes) return null;
-  return { angle: o.angle as StoryAngle, format: o.format, telling: o.telling as Telling, look: o.look as StillsLook, layouts, attributes };
+  const photo = isLibraryPhotoId(o.photo) ? { photo: o.photo } : {};
+  return { angle: o.angle as StoryAngle, format: o.format, telling: o.telling as Telling, look: o.look as StillsLook, layouts, attributes, ...photo };
 }

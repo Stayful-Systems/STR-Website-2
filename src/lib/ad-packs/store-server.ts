@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { isLibraryPhotoId } from './photo-library.ts';
 import { UK_LOOK_KEY } from './coverage.ts';
 import { createAdminClient, hasServiceRole } from '../supabase/admin';
 import { DEFAULT_AD_PACK_SETTINGS, AD_PACK_KEYS, parseAdPackSettings, type AdPackSettings } from './settings.ts';
@@ -293,6 +294,26 @@ export function createLiveStore(): AdPackStore {
         for (const a of (ads ?? []) as { code: string }[]) {
           const angle = parseCode(a.code)?.angle;
           if (angle) out.push(angle);
+        }
+      }
+      return out;
+    },
+
+    async otherPhotosInArea(ownerId, areaKey) {
+      // Photo library (1 Dec 2026): the library photo stored on each other owner's current lead database version here, nothing else.
+      if (!UUID.test(ownerId) || typeof areaKey !== 'string' || areaKey === '') return [];
+      const base = admin().from('ad_packs').select('id, version').eq('route', 'leaddb').neq('owner_id', ownerId);
+      const { data: packs, error } = await (areaKey === UK_LOOK_KEY ? base.eq('coverage', 'uk') : base.eq('area_key', areaKey).or('coverage.is.null,coverage.eq.areas')).limit(50);
+      if (error) {
+        console.error('[ad-packs] area photos read failed:', error.code ?? 'error');
+        return [];
+      }
+      const out: string[] = [];
+      for (const p of (packs ?? []) as { id: string; version: number }[]) {
+        const { data: ads } = await admin().from('ad_pack_ads').select('texts').eq('pack_id', p.id).eq('version', p.version).eq('angle', '17');
+        for (const a of (ads ?? []) as { texts: { story?: { photo?: unknown } } | null }[]) {
+          const photo = a.texts?.story?.photo;
+          if (isLibraryPhotoId(photo)) out.push(photo);
         }
       }
       return out;

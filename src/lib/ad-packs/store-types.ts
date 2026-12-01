@@ -279,6 +279,8 @@ export interface AdPackStore {
    * database pack in the area (same pools as otherLooksInArea), one entry per ad. Optional: absent reads as "nobody else here".
    */
   otherAnglesInArea?(ownerId: string, areaKey: string): Promise<string[]>;
+  /** 1 Dec 2026: the library photos (texts.story.photo) of other owners' latest lead database ads in the area. */
+  otherPhotosInArea?(ownerId: string, areaKey: string): Promise<string[]>;
   /**
    * Batch 68 (Phase 2a): set one ad's voice and how many changes it has used, only if the ad is the owner's. Optional.
    */

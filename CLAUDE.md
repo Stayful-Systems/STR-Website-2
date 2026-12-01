@@ -416,3 +416,82 @@ Every funnel, website and ad report in one list, with a zip download. Plan: `doc
 - **Never.** Nothing is charged or re-run; addresses never in URLs, logs or activity; `ACCESS_COLUMNS` unchanged; `leads.status` and
   `leads.crm_pushed_at` are never written.
 - **Knowledge.** Draft `leads_reports_tab` in `seed.ts` and a Reports tab line in `service-facts.ts`.
+
+# Make new ads: a clear button, limited per 30 days (lead database route, Zac 1 Dec 2026)
+
+The ads screen used to offer "Make new ads" only through the Academy's free regenerate (`ad_pack_free_regens`, after a brand
+change) under "More options", so a lead database customer who had used it saw no way to make new ads, although the generator
+itself follows the round rule. Now the screen follows the generator.
+
+- **Engine.** `PackView.round` (`RoundView`, lead database only), filled in `listPackForOwner` by `roundViewOf`: the same
+  `leadDbRound` / `decideLeadDbRound` (`ad_pack_ld_rounds_per_window` sets per `ad_pack_ld_round_days`, plus grants); closed
+  carries `roundLimitMessage` (the date the next set opens); a failed read is closed with `ROUND_UNKNOWN`, never open. A house
+  account (`isHouseOwner`, `ad_packs_house_owner_ids`) is always open and `generatePack` skips its round check (its runs still
+  count toward `ad_pack_ld_monthly_cap_pence`). The lead database route never uses `regenerateBlock`.
+- **Screen.** `state.ts newSetView` → `Screens.tsx NewSetSection`, under the ads (review, approved, checks failed), never in
+  "More options": open, `newSetLine` and the `StartForm mode="again"`; closed, the same heading, a greyed-out button and the
+  date. The Academy keeps `regenView` and More options unchanged. Preview states `ld-new-set-open`, `ld-new-set-closed`.
+- **Knowledge.** Updated draft `adpack_ld_rounds`. Tests: `src/lib/ad-packs/new-set.test.ts`, `src/app/leads/ads/new-set.test.ts`.
+
+# The kit's own words, hook first (lead database route, Zac 1 Dec 2026)
+
+Zac: the customer ads were still poor although his kit (stayful-ads) holds proven ads. The words had been rewritten under the
+old offer-first rule (55c rule 1) instead of reused. Now `angle-cards.ts` carries each angle's words FROM THE KIT, and the gate
+is hook first for these packs.
+
+- **Source.** Every card has `source` and `proposed`. Approved in the kit (`proposed: false`): 5 (`copy/video_5b_notice…`,
+  `ad5_video_scripts.md`, `photo_tenant_left_copy.md`), 1 (`video_money…`), 2 (`video_tenants…`), 3a (`ad3a_abroad_script.md`),
+  3b (`outputs/B002/v7`), 9 (`outputs/B008/v10`). The rest use the ANGLES.md draft hooks, `proposed: true` until Zac approves.
+  Only the Stayful parts are swapped: the name → `{company}`, "our fee" → `{fee}`, the kit's example → `{figure|…}`, no town,
+  "Tap Get quote" → "Get your free income report", "every guest is checked" dropped. Long sentences are `{opt|…}` so the area
+  line is never the one cut.
+- **Gate.** `ld-gate.ts ld_offer`: an ad with `attributes` (a pack whose ads tell their own angles) opens with the hook; its
+  primary texts must say "free", "report", where and "you stay the owner" anywhere; frame one only must not be empty; the
+  voiceover must say the free report somewhere and END with the CTA. Older packs keep the 55c offer-first rule byte for byte.
+- **Being drawn.** `PackView.stills` (the stills row state); `adViewModel` sets `picturesPending` for a story picture ad until
+  the stills are done or failed, and the gallery shows `PICTURES_PENDING` instead of the stand-in cards (no downloads).
+- **The kit's designs (PR B, part 1).** `ad-render/v2/kitdesigns.py` ports the kit's frames: `big` (B002's one big number),
+  `ledger` (B008's cost ledger), `race` (the bold notice ad's bar race), `bars` (its Anton highlighter hook and CTA, over the
+  customer's own photo when there is one, else a brand wash). Layouts `kit_big0`, `kit_big`, `kit_bigq`, `kit_ledger`,
+  `kit_race`, `kit_bars`; carousel objects `hookbars`, `ctabars`, `race`, `ledger`, `bignum`, `big0`, `bigq`. Fonts Anton and
+  Archivo (SIL OFL). `stills-step.ts` copies `brand.photos[0]` to `assets/photo`; fallbacks: no tenant rent → no race, not the
+  empty telling → no £0 frame. Never a kit file name, tagline or figure in these files (`render-assets.test.ts`). Still to do:
+  per-angle video (bar race, big number, ledger, lifestyle photo), the phone recording as fallback.
+
+# The photo library (lead database route, Zac 1 Dec 2026)
+
+Zac's 79 interior photos of the house's own furnished lets (also in stayful-ads `assets/photos/lib01`–`lib79`) may open a lead
+database customer's kit-design picture ads when the customer added no photos of their own. Zac accepted that a landlord could
+reverse-search one. Their own photos always come first.
+
+- **Files.** `ad-render/library/lib01.jpg`…`lib79.jpg` (2048 px, no EXIF/GPS, no address or town in a name) and its README.
+  Each is described in `src/lib/ad-packs/photo-library.ts` (`LIBRARY_PHOTOS`: room, tone, text side, `tallOk`, `ok`, watch).
+  `ok: false` (a TV logo, a face print, a toilet, a duplicate) is never picked. `render-assets.test.ts` checks the folder
+  against the list, the names and that no file holds EXIF.
+- **Pick.** `pickLibraryPhoto` (seeded `ownerId:version`; usable, tall-friendly, not a bathroom; never the customer's last two
+  sets' photos nor `store.otherPhotosInArea`, which give way in that order only when everything is taken) runs in
+  `generatePack` after `planPack`, only when `input.photos` is empty, and is stored as `texts.story.photo` on the photo ad (17).
+  No schema change.
+- **Worker.** `stills-step.ts` copies only that one file (`rendererFiles(['library/<id>.jpg'])`) into the sandbox as
+  `assets/photo.jpg`; a missing file draws the brand wash. `next.config.ts` traces `ad-render/library/*.jpg` for the render route.
+- **Screen.** `LIBRARY_PHOTO_LINE` under such a photo ad; the start form's photo help on this route is `PHOTOS_HELP_LD`.
+- **Knowledge.** Draft `adpack_photo_library` and a "Photo library" line in `service-facts.ts`.
+
+# Kit videos (lead database route, Zac 1 Dec 2026)
+
+The video of a pack whose ads tell their own angles (`texts.story` on 5b) is drawn as the kit's frames, moving, instead of
+the phone recording: `ad-render/v2/kit_video.py` (brief v2, format `kit_video`, out prefix `phone`, so storage, slots and
+checks are unchanged). L1 the hook on Anton bars over the photo (customer's own, else the library photo on 17's story;
+slow zoom), L2 and L3 two proofs from the video's telling (`proofs`: race / big / ledger / bigq / big0, built on screen:
+bars race out, the number lands, the ledger fills line by line; a slow push-in), L4 the third line on bars over the photo,
+L5 the CTA bars. 0.25 s cross-fade per scene. Frames are kitdesigns' `9x16v` size (content to y=1060, captions under it).
+
+- **TS.** `kit-video.ts` (`kitVideoPart`: telling via `usableTelling`, figures/label/CTA from `buildStillsBrief` and
+  `storyStillsCopy`, the same words the stills use; null without figures, then the phone recording stays). Wired in
+  `video-v2-step.ts makeVideo` for kind `phone`; renderer files `RENDERER_FILES_V2` + `KIT_VIDEO_FILES`. `brief-v2.ts`
+  accepts `kit_video` with `kit` and `photo`.
+- **kitdesigns.** `p` (0..1 build progress) on `big`, `ledger`, `race`; `zoom` on `bars`. `p=1` is exactly the stills' frame.
+  The race shows each amount only once its bar is out; the big number grows in (never a different amount on the way).
+- **Tests.** `ad-render/tests/test_v2_kit_video.py`; `video-v2-step.test.ts` (story pack → kit video brief; older pack →
+  phone recording). Knowledge: draft `adpack_ld_video`, a "Video" line in `service-facts.ts`.
+

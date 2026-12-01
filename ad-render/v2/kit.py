@@ -25,6 +25,10 @@ FONTS = {
     "S": "InterDisplay-SemiBold.ttf",
     "B": "InterDisplay-Bold.ttf",
     "I": "InstrumentSerif-Italic.ttf",
+    # 1 Dec 2026: the kit's bold notice look (the 5b bold notice build): Anton on highlighter bars, Archivo for small lines
+    "AN": "Anton-Regular.ttf",
+    "AS": "Archivo-SemiBold.ttf",
+    "AM": "Archivo-Medium.ttf",
 }
 
 # The kit's type minimums on a 1080-wide frame (PLAYBOOK section 2).

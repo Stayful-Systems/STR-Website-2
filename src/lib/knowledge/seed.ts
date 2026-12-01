@@ -1151,13 +1151,13 @@ export const SEED: readonly SeedEntry[] = [
   },
   {
     slug: 'adpack_ld_rounds',
-    from: 'Batch 55 Part A, lead database ad route; Batch 68 Phase 3 (ad_pack_ld_rounds_per_window new sets of ads in each rolling ad_pack_ld_round_days days, then the screen says the day the next set opens; an extra round only when Stayful grants one; small edits stay free; each new set changes the hook line, the base colour and the voice of the last)',
+    from: 'Batch 55 Part A, lead database ad route; Batch 68 Phase 3 (ad_pack_ld_rounds_per_window new sets of ads in each rolling ad_pack_ld_round_days days, then the screen says the day the next set opens; 1 Dec 2026: the Make new ads button sits under the current ads, greyed out with that day once the sets are used, and house accounts are never limited; an extra round only when Stayful grants one; small edits stay free; each new set changes the hook line, the base colour and the voice of the last)',
     category: 'how_it_works',
     channels: ['view', 'chat'],
     showWhen: null,
     question: 'How often can I make a new set of ads?',
     variants: ['Can I make two sets of ads?', 'When does my next set of ads open?', 'Can I make new ads again?', 'Why can’t I make another set of ads yet?', 'How do I get an extra round of ads?', 'Does changing my logo give me new ads?', 'Do small edits use up my round?'],
-    answer: 'You can make {ad_pack_ld_rounds_per_window} new sets of your three ads in any {ad_pack_ld_round_days} days. Once they are used, the screen tells you the day your next set opens. Each new set is made to look and sound different from your last. A set that could not be finished does not count, and neither does a small edit, such as changing the video voice. If you need another set sooner, ask the team at {team_email}: an extra round is only made when we grant one. We also limit how many ads can be made in a month.',
+    answer: 'You can make {ad_pack_ld_rounds_per_window} new sets of your three ads in any {ad_pack_ld_round_days} days: press Make new ads, under your current ads. Once they are used, that button is greyed out and the screen tells you the day your next set opens. Each new set tells new stories and looks different from your last. A set that could not be finished does not count, and neither does a small edit, such as changing the video voice. If you need another set sooner, ask the team at {team_email}: an extra round is only made when we grant one. We also limit how many ads can be made in a month.',
   },
   {
     slug: 'adpack_one_ad_set',
@@ -1299,6 +1299,38 @@ export const SEED: readonly SeedEntry[] = [
       'How do you stop my ads looking like everyone else’s?',
     ],
     answer: 'Ads that look alike tire the same people quickly, so your three ads are made different: a different kind of landlord, a different reason to get in touch, a different kind of ad (a video, a swipe-through and a picture ad), a different look and a different first picture. The example property is shown a different way on each, always labelled. Each new set tells stories you have not had in your last two sets, and avoids the ones other customers near you are running. We check every set before you see it.',
+  },
+  // ── Kit videos (draft for Zac to approve; no figure typed) ──
+  {
+    slug: 'adpack_ld_video',
+    from: 'Kit videos (1 Dec 2026), lead database ad route: the video is drawn in the ad kit’s style in the customer’s colours: a bold opening line over a room photo (the customer’s own, else the library’s), the example figures building on screen (bars racing out, one big take-home figure, or every cost taken off line by line, depending on the angle), another line over the photo and the button, with voiceover and captions; falls back to the calculator on a phone and the example report when the figures cannot be read',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What does the video in my ad pack show?',
+    variants: [
+      'What is in my video ad?',
+      'Why does my video show a room and not my calculator?',
+      'Can I change the photo in my video?',
+      'Why are the numbers moving in my video?',
+    ],
+    answer: 'Your video opens with a bold line over a photo of a furnished room, then builds the example figures on screen: two bars racing out, one take-home figure, or every cost taken off line by line, depending on the story the ad tells. It ends on the button to your free income report, with your voiceover and captions throughout. The photo is your own if you added photos when you made your ads, otherwise one from our library. The figures are always one labelled example.',
+  },
+  // ── The photo library (draft for Zac to approve; no figure typed) ──
+  {
+    slug: 'adpack_photo_library',
+    from: 'The photo library (1 Dec 2026), lead database ad route: when the customer adds no photos of their own, the picture ads open on a photo of a furnished room from the library; a different one each set, never one another customer nearby is using; the customer’s own photos always come first; photos with a TV logo or anything identifying are never used',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Where does the photo on my picture ad come from?',
+    variants: [
+      'Is that my property in the ad?',
+      'Can I use my own photos in my ads?',
+      'Why is there a room photo on my ad when I did not add one?',
+      'Will another company near me have the same photo?',
+    ],
+    answer: 'If you did not add photos of your own, your picture ads open on a photo of a furnished room from our library. It is not your property, so it never claims to be. Each new set uses a different photo, and we never give you one that another customer near you is using. To use your own, add your photos when you make your next ads: your own photos always come first.',
   },
   // ── Ad engine v2, step 1: the still ads (draft for Zac to approve; no figure typed) ──
   {

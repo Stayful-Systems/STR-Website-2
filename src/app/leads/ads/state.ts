@@ -9,7 +9,7 @@
  * Pure: no network, no database, no server-only.
  */
 import { brandHash, generateMessage, regenerateBlock, STALE_GENERATING_MS, type PackView } from '../../../lib/ad-packs/generate-core.ts';
-import { plainRefusal } from './view.ts';
+import { NEW_SET_HOUSE, newSetLine, plainRefusal } from './view.ts';
 
 export type Screen =
   /** No pack yet (or a first attempt that failed): "Confirm your main area". */
@@ -68,4 +68,18 @@ export function regenView(view: PackView, brand: { company: string; logoUrl: str
   // regenerateBlock wants the allowance, which is what has been used plus what is left.
   const block = regenerateBlock(pack, hash, { freeRegens: pack.regenCount + left });
   return block === null ? { canRegenerate: true, left, reason: null } : { canRegenerate: false, left, reason: plainRefusal(block, generateMessage(block)) };
+}
+
+/**
+ * 1 Dec 2026, the lead database route: the "Make new ads" section under the ads. It follows the same round rule the
+ * generator applies (PackView.round): open, the form; closed, the button greyed out with the date the next set opens.
+ * The Academy's free regenerate (regenView) never applies here. Null on the Academy route.
+ */
+export type NewSetView = { open: true; line: string } | { open: false; line: string };
+
+export function newSetView(view: PackView): NewSetView | null {
+  const r = view.round;
+  if (!r) return null;
+  if (r.allowed) return { open: true, line: r.house ? NEW_SET_HOUSE : newSetLine(r.rounds, r.days) };
+  return { open: false, line: r.message };
 }

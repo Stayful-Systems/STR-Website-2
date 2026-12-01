@@ -14,6 +14,7 @@ import { STILLS_BRIEF_PATH, STILLS_MANIFEST_PATH, STILLS_OUT_DIR, STILLS_SIZE_PX
 import { parseCode } from './codes.ts';
 import { ANGLE_CARDS, isStoryAngle } from './angle-cards.ts';
 import { adLabelOf } from './links.ts';
+import { isLibraryPhotoId } from './photo-library.ts';
 import type { AdPackStore, PackAdRow } from './store-types.ts';
 import type { GenerateInput, GenerateOk } from './generate-core.ts';
 
@@ -172,7 +173,14 @@ test('after the example report: the phone video and the stills are queued, never
   assert.ok(carOuts.every((o: { look: string }) => o.look === s3a.look));
   assert.notEqual(s17.look, s3a.look);
   assert.equal(brief.copy.photo_compare.hook, ANGLE_CARDS[s17.angle].stills.hook);
-  assert.deepEqual(brief.copy.carousel[0].lines, [...ANGLE_CARDS[s3a.angle].stills.card1]);
+  assert.deepEqual(brief.copy.carousel[0].lines, [ANGLE_CARDS[s3a.angle].stills.card1[0]], 'card one is the hook alone, on the bars');
+  assert.equal(brief.copy.carousel[0].object, 'hookbars');
+  // 1 Dec 2026: no photo of their own, so the photo ad opens on the library photo chosen at generation; only that file goes in.
+  assert.ok(isLibraryPhotoId(s17.photo), 'a library photo was chosen');
+  assert.equal(brief.brand.photo, 'assets/photo.jpg');
+  const sent = [...sandboxes.created.at(-1)!.sandbox.files.keys()];
+  assert.ok(sent.includes('assets/photo.jpg'));
+  assert.ok(!sent.some((p) => p.startsWith('ad-render/library/')), 'the library folder itself never goes into the render');
   const py = spawnSync('python3', ['-c', "import sys,json; sys.path.insert(0, sys.argv[1]); import brief; brief.validate(json.load(sys.stdin)); print('ok')", path.resolve(import.meta.dirname, '..', '..', '..', 'ad-render', 'v2')], {
     input: JSON.stringify(brief),
     encoding: 'utf8',
@@ -181,4 +189,22 @@ test('after the example report: the phone video and the stills are queued, never
   if (!py.error) assert.equal(py.stdout.trim(), 'ok', py.stderr);
   assert.equal(ads.find((a) => a.angle === '3a')!.files.images.length, 5);
   assert.equal(ads.find((a) => a.angle === '17')!.files.images.length, 6);
+});
+
+test('the photo library: a new photo each round, and none at all when the customer has their own photos', async () => {
+  const h = harness({ storyAngles: true });
+  await make(h);
+  const p1 = (await current(h)).find((a) => a.angle === '17')!.texts.story!.photo;
+  await make(h);
+  const p2 = (await current(h)).find((a) => a.angle === '17')!.texts.story!.photo;
+  assert.ok(isLibraryPhotoId(p1) && isLibraryPhotoId(p2));
+  assert.notEqual(p1, p2, 'the next set opens on a different photo');
+  for (const a of await current(h)) if (a.angle !== '17') assert.equal(a.texts.story!.photo, undefined, 'only the photo ad carries it');
+
+  const own = harness({ storyAngles: true });
+  const r = await own.engine.generatePack({ ownerId: OWNER, by: 'operator', input: { ...input(), photos: [`${OWNER}/uploads/one.jpg`] } });
+  assert.ok(r.ok, JSON.stringify(r));
+  const pack = (await own.store.getPack(OWNER))!;
+  const s17 = (await own.store.listAds(OWNER, pack.id)).find((a) => a.angle === '17')!.texts.story!;
+  assert.equal(s17.photo, undefined, 'their own photo always comes first');
 });

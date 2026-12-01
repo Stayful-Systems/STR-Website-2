@@ -8,7 +8,8 @@
  *
  * Writes <out>/<round>/brief.json and <out>/<round>/out/stills/*.png. Needs python3 with Pillow. No network, no database.
  */
-import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { libraryFileOf, pickLibraryPhoto } from '../src/lib/ad-packs/photo-library.ts';
+import { copyFileSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { planPack, PHOTO_LAYOUTS_BY_TELLING, type PhotoLayout, type StoryPlan } from '../src/lib/ad-packs/pack-plan.ts';
 import type { Angle } from '../src/lib/ad-packs/codes.ts';
@@ -30,6 +31,7 @@ const result = {
 } as unknown as AnalysisResult;
 const figures = figuresFromExample(result, { feePct: 12 })!;
 let previous: { slot: Angle; story: StoryPlan }[] = [];
+const usedPhotos: string[] = [];
 for (const [i, seed] of seeds.entries()) {
   // As in production, the video's base, first-frame layout and voice change every round (ld-gate chooseLook, voice-pick.ts).
   const plan = planPack({ seed, route: 'leaddb', recent: previous.map((p) => p.story.angle), area: [], previous, videoBase: i % 2 ? 'white' : 'cream', videoFrame: i % 2 ? 'b' : 'a', videoVoice: i % 2 ? 'oliver' : 'jane' });
@@ -37,16 +39,25 @@ for (const [i, seed] of seeds.entries()) {
   const s3a = plan.bySlot['3a'];
   const pt = usableTelling(s17.telling, figures);
   const ct = usableTelling(s3a.telling, figures);
-  const layouts: PhotoLayout[] = pt === s17.telling ? [...s17.layouts] : [...PHOTO_LAYOUTS_BY_TELLING[pt]];
+  let layouts: PhotoLayout[] = pt === s17.telling ? [...s17.layouts] : [...PHOTO_LAYOUTS_BY_TELLING[pt]];
+  if (!figures.left && pt !== 'empty') layouts = layouts.map((l) => (l === 'kit_race' ? 'kit_big' : l));
+  if (pt !== 'empty') layouts = layouts.map((l) => (l === 'kit_big0' ? 'kit_big' : l));
   const coverage: Coverage = { mode: 'areas', areas: ['Leeds', 'York'] };
   const photo = storyStillsCopy({ route: 'leaddb', company: 'Harbour & Pine', coverage, figures, card: ANGLE_CARDS[s17.angle], telling: pt, secondLayout: layouts[1] });
   const car = storyStillsCopy({ route: 'leaddb', company: 'Harbour & Pine', coverage, figures, card: ANGLE_CARDS[s3a.angle], telling: ct, secondLayout: layouts[1] });
   const copy = { photo_compare: photo.photo_compare, photo_breakdown: photo.photo_breakdown, carousel: car.carousel, report_items: car.report_items };
   const outputs = storyStillsPlan({ photo: { layouts, look: s17.look, telling: pt }, carousel: { look: s3a.look, telling: ct } });
   const empty = pt === 'empty' || ct === 'empty';
-  const brief = buildStillsBrief({ company: 'Harbour & Pine', colour: process.env.COLOUR ?? '#1f4e79', logo: null, figures, copy, outputs, empty });
   const dir = `${out}/${seed}`;
   mkdirSync(dir, { recursive: true });
+  // PHOTO=<file>: a made-up customer's own photo, copied beside the brief (as the worker does with assets/photo).
+  // No PHOTO: the library photo this pack would get (photo-library.ts), as the worker copies it in.
+  const lib = process.env.PHOTO ? null : pickLibraryPhoto({ seed: `preview-${seed}`, recent: usedPhotos, area: [] });
+  if (lib) usedPhotos.push(lib);
+  if (process.env.PHOTO) copyFileSync(process.env.PHOTO, `${dir}/photo`);
+  else if (lib) copyFileSync(`ad-render/${libraryFileOf(lib)}`, `${dir}/photo`);
+  if (lib) console.log(seed, 'library photo', lib);
+  const brief = buildStillsBrief({ company: 'Harbour & Pine', colour: process.env.COLOUR ?? '#1f4e79', logo: null, photo: process.env.PHOTO || lib ? 'photo' : null, figures, copy, outputs, empty });
   writeFileSync(`${dir}/brief.json`, JSON.stringify(brief, null, 1));
   console.log(seed, 'video', plan.bySlot['5b'].angle, '| photo', s17.angle, pt, s17.look, layouts.join('+'), '| carousel', s3a.angle, ct, s3a.look, '| problems', stillsBriefProblems(brief).join(',') || 'none', '| warnings', plan.warnings.length, 'stops', plan.stops.length);
   execFileSync('python3', ['ad-render/v2/stills.py', '--brief', `${dir}/brief.json`], { stdio: 'inherit' });

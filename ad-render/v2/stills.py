@@ -61,9 +61,27 @@ def inside_safe(texts, size, height):
     return all(t["box"][1] >= lo and t["box"][3] <= hi for t in texts)
 
 
+def load_photo(folder, rel):
+    """The customer's own photo (1 Dec 2026, the kit's photo-led frames), or None. Never the kit's own."""
+    if not rel:
+        return None
+    path = os.path.join(folder, rel)
+    try:
+        if os.path.getsize(path) > 12 * 1024 * 1024:
+            return None
+        with open(path, "rb") as fh:
+            head = fh.read(8)
+        if not (head.startswith(b"\x89PNG") or head.startswith(b"\xff\xd8")):
+            return None
+        return Image.open(path).convert("RGB")
+    except (OSError, ValueError):
+        return None
+
+
 def render_all(b, folder):
     pals = {}
     logo = load_logo(folder, b["brand"]["logo"])
+    photo = load_photo(folder, b["brand"].get("photo"))
     out_dir = os.path.join(folder, b["out_dir"])
     os.makedirs(out_dir, exist_ok=True)
     files = []
@@ -71,7 +89,7 @@ def render_all(b, folder):
         look = o.get("look", "paper")
         if look not in pals:
             pals[look] = palette(b["brand"]["colour"], look)
-        frame = layouts.render(b, pals[look], logo, o["layout"], o["size"], o)
+        frame = layouts.render(b, pals[look], logo, o["layout"], o["size"], o, photo)
         W, H = layouts.SIZES[o["size"]]
         frame.im.convert("RGB").save(os.path.join(out_dir, o["file"]), optimize=True)
         texts = [t for t in frame.texts if t["text"].strip()]

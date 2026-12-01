@@ -41,8 +41,8 @@ function okSynth(lines: readonly string[]): SynthesiseResult {
 
 type Rig = { h: Harness; deps: RenderDeps; sandboxes: FakeSandboxes; storage: FakeStorage; synth: string[][]; frames: Record<'phone' | 'loupe', PictureStats> };
 
-async function rig(o: { loupeFails?: boolean; carousel?: PictureStats } = {}): Promise<Rig> {
-  const h = harness({ exampleReports: true });
+async function rig(o: { loupeFails?: boolean; carousel?: PictureStats; storyAngles?: boolean } = {}): Promise<Rig> {
+  const h = harness({ exampleReports: true, ...(o.storyAngles ? { storyAngles: true } : {}) });
   const made = await h.engine.generatePack({
     ownerId: OWNER,
     by: 'operator',
@@ -56,7 +56,7 @@ async function rig(o: { loupeFails?: boolean; carousel?: PictureStats } = {}): P
   let current: 'phone' | 'loupe' | null = null;
   sandboxes.opts.onRun = (cmd, sb) => {
     advance(5_000);
-    if (cmd.args[0] === 'ad-render/report_walk.py') current = 'phone';
+    if (cmd.args[0] === 'ad-render/report_walk.py' || cmd.args[0] === 'ad-render/v2/kit_video.py') current = 'phone';
     if (cmd.args[0] === 'ad-render/loupe.py') {
       current = 'loupe';
       if (o.loupeFails) return { exitCode: 1, stderr: 'ERR render_failed\n', timedOut: false };
@@ -239,4 +239,35 @@ test('batch 68: a last set whose ads have no stored measure never fails the fres
   await renderSecondSet(r);
   const pack = (await r.h.store.getPack(OWNER))!;
   assert.ok(!pack.checks!.failures.some((f) => f.check === 'ld_fresh_vs_last'), JSON.stringify(pack.checks!.failures));
+});
+
+// ── 1 Dec 2026: kit videos. A video that tells its own angle is drawn as the kit's frames, moving ──
+
+test('a story pack\'s video is the kit video: its telling, the pack\'s own figures and CTA, the library photo, the kit files', async () => {
+  const r = await rig({ storyAngles: true });
+  for (let i = 0; i < 4; i++) await runRenderQueue(r.deps, { limit: 5 });
+  const brief = briefOf(r, 'ad-render/v2/kit_video.py');
+  const story = ad(r, '5b').texts.story!;
+  assert.equal(brief.format, 'kit_video');
+  assert.equal(brief.out_prefix, 'phone');
+  assert.ok(['compare', 'empty', 'ledger', 'quietest', 'year', 'big'].includes(brief.kit.telling));
+  if (story.telling !== 'quietest' && story.telling !== 'year' && story.telling !== 'compare') assert.equal(brief.kit.telling, story.telling);
+  assert.match(brief.kit.label, /Example/);
+  assert.ok(brief.kit.figures.right.amount > 0 && brief.kit.figures.breakdown.rows.length >= 2);
+  assert.equal(brief.kit.cta, 'Get your free income report');
+  assert.ok(brief.kit.cta_lines.length > 0);
+  // no photo of their own: the library photo chosen for the pack, and only that file
+  assert.equal(brief.photo, 'assets/photo.jpg');
+  const sb = r.sandboxes.created.find((c) => c.sandbox.commands.some((x) => x.args[0] === 'ad-render/v2/kit_video.py'))!.sandbox;
+  const sent = [...sb.files.keys()];
+  for (const f of ['ad-render/v2/kit_video.py', 'ad-render/v2/kitdesigns.py', 'ad-render/ld_common.py', 'ad-render/fonts/Anton-Regular.ttf', 'assets/photo.jpg']) assert.ok(sent.includes(f), f);
+  assert.ok(!sent.some((p) => p.startsWith('ad-render/library/')));
+  assert.equal(ad(r, '5b').files.video?.status, 'ready');
+});
+
+test('an older pack (no story) keeps the phone recording', async () => {
+  const r = await rig();
+  await runRenderQueue(r.deps, { limit: 2 });
+  assert.ok(r.sandboxes.created.some((c) => c.sandbox.commands.some((x) => x.args[0] === 'ad-render/report_walk.py')));
+  assert.ok(!r.sandboxes.created.some((c) => c.sandbox.commands.some((x) => x.args[0] === 'ad-render/v2/kit_video.py')));
 });

@@ -96,3 +96,22 @@ test('no file over 2 MB except fonts, and no leftover build output', () => {
     assert.ok(statSync(f).size <= MAX_BYTES, `${name} is over 2 MB`);
   }
 });
+
+// ── 1 Dec 2026: the photo library (Zac's decision: the house's own interior photos may open a customer's picture ads) ──
+
+test('the photo library: only libNN.jpg files and its README, each one described, no address in a name, no hidden data', async () => {
+  const { LIBRARY_PHOTOS } = await import('./photo-library.ts');
+  const dir = path.join(ROOT, 'library');
+  const names = readdirSync(dir).sort();
+  const photos = names.filter((n) => n !== 'README.md');
+  for (const n of photos) assert.match(n, /^lib\d{2}\.jpg$/, `${n}: library files are named libNN.jpg (no street, house number or town)`);
+  assert.deepEqual(photos.map((n) => n.replace(/\.jpg$/, '')), LIBRARY_PHOTOS.map((p) => p.id).sort(), 'every photo is described in photo-library.ts, and every description has its file');
+  for (const n of photos) {
+    const b = readFileSync(path.join(dir, n));
+    assert.ok(b[0] === 0xff && b[1] === 0xd8, `${n} is a JPEG`);
+    // no EXIF block (where a camera keeps GPS): the APP1 marker followed by "Exif"
+    for (let i = 2; i < Math.min(b.length - 10, 65536); i++) {
+      if (b[i] === 0xff && b[i + 1] === 0xe1) assert.notEqual(b.subarray(i + 4, i + 8).toString('latin1'), 'Exif', `${n} carries hidden data (EXIF)`);
+    }
+  }
+});

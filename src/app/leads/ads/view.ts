@@ -45,7 +45,7 @@ export const START_INTRO_LD =
  * describes the kinds of ad, not the stories.
  */
 export const LD_START_ADS: readonly { number: number; title: string; line: string }[] = [
-  { number: 1, title: 'A video', line: 'A 30-second video with a voiceover. It shows your calculator on a phone and an example report.' },
+  { number: 1, title: 'A video', line: 'A 30-second video with a voiceover. A bold opening line over a room, then the example figures building on screen.' },
   { number: 2, title: 'A swipe-through', line: 'A swipe-through of 5 pictures that tells one landlord’s story, then a button to your calculator.' },
   { number: 3, title: 'A picture ad', line: 'One picture in three sizes, with a labelled example from a real report.' },
 ];
@@ -310,6 +310,8 @@ export const VOICE_STEP_TITLE_LD = 'Pick the voices for your videos';
 export const VOICE_STEP_HELP_LD = 'Your two videos each get their own voice. You hear every voice before you choose.';
 export const PHOTOS_TITLE = 'Add your own photos (optional)';
 export const PHOTOS_HELP = 'We put them behind the words on your ads. Use JPG or PNG, up to 4. Without photos, your ads use your colour and logo.';
+/** 1 Dec 2026, the lead database route: without photos of their own, the picture ads open on a photo from the library. */
+export const PHOTOS_HELP_LD = 'We put them behind the words on your ads. Use JPG or PNG, up to 4. Without photos, we use a photo of a furnished room from our library.';
 export const START_BUTTON = 'Make my ads';
 export const START_BUTTON_AGAIN = 'Try again';
 export const MAKING_ADS_TEXT = 'Making your ads… this takes about a minute. Please keep this page open.';
@@ -674,7 +676,17 @@ export type AdVm = {
   downloads: DownloadGroup[];
   /** Batch 68 (Phase 2a): this video's voice and its "Try a different voice" (lead database videos only). */
   voice?: AdVoiceVm;
+  /** 1 Dec 2026: this picture ad's pictures are still being drawn (no cards or downloads are shown meanwhile). */
+  picturesPending?: boolean;
+  /** 1 Dec 2026: this picture ad opens on a photo from the library (the customer added none of their own). */
+  libraryPhoto?: boolean;
 };
+
+/** 1 Dec 2026: what a picture ad says while its pictures are being drawn. */
+/** 1 Dec 2026: under a picture ad that opens on a library photo. */
+export const LIBRARY_PHOTO_LINE = 'The photo comes from our library. Add your own photos when you make your next ads and we will use yours.';
+
+export const PICTURES_PENDING = 'Your pictures are being drawn. It takes about five minutes. Refresh this page in a few minutes to see them.';
 
 /** Batch 68 (Phase 2a): one video's voice, in plain words. */
 export type AdVoiceVm = {
@@ -721,7 +733,7 @@ export function adViewModel(
   urlOf: (path: string) => string | null,
   live?: Pick<VideoView, 'status' | 'code' | 'poll' | 'canRetry' | 'message'> | null,
   /** Batch 55 step 5: the lead database route (the concept line, and 17's video). Absent: exactly as before. */
-  opts?: { route?: 'academy' | 'leaddb'; /** Batch 68: this video's voice (lead database route) */ voice?: AdVoiceVm },
+  opts?: { route?: 'academy' | 'leaddb'; /** Batch 68: this video's voice (lead database route) */ voice?: AdVoiceVm; /** 1 Dec 2026: the version's stills state */ stills?: string | null },
 ): AdVm {
   const pathOf = (name: string) => ad.files.images.find((f) => f.name === name)?.path ?? null;
   const cards = groupCardFiles(ad.files.images).map((c) => {
@@ -733,6 +745,8 @@ export function adViewModel(
   const video = hasVideo ? videoVm(ad.files.video, (ad.angle === '5b' ? live : null) ?? videoViewOfSlot(ad.files.video), urlOf) : null;
   const meta = AD_TITLES[ad.angle];
   const story = ad.texts.story ? ANGLE_CARDS[ad.texts.story.angle] : null;
+  // 1 Dec 2026: an ad that tells its own angle is drawn by the stills; until they are done (or failed for good) it says so.
+  const picturesPending = Boolean(story && !video && opts?.stills !== 'done' && opts?.stills !== 'failed');
   return {
     ...(ld ? { concept: story ? story.concept.forWho : conceptLine(ad.angle) } : {}),
     id: ad.id,
@@ -742,10 +756,12 @@ export function adViewModel(
     blurb: story && ad.texts.story ? STORY_BLURB[ad.texts.story.format] : (meta?.blurb ?? ''),
     adName: ad.adName,
     copy: adCopyItems(ad),
-    cards,
+    cards: picturesPending ? [] : cards,
     video,
-    downloads: downloadGroups({ cards, video }),
+    downloads: picturesPending ? [] : downloadGroups({ cards, video }),
     ...(ld && video && opts?.voice ? { voice: opts.voice } : {}),
+    ...(picturesPending ? { picturesPending: true } : {}),
+    ...(ad.angle === '17' && ad.texts.story?.photo && !picturesPending ? { libraryPhoto: true } : {}),
   };
 }
 
@@ -871,6 +887,17 @@ export const MORE_OPTIONS_TITLE = 'More options';
 export const REGEN_TITLE = 'Make new ads';
 export const REGEN_BUTTON = 'Make new ads';
 export const REGEN_NOTE = 'Your video keeps its voice. If you want a different voice, change it first, above.';
+
+// ── 1 Dec 2026: "Make new ads" under the ads (the lead database route) ──
+
+export const NEW_SET_TITLE = 'Make new ads';
+/** The rule in one plain line, figures from the settings (ad_pack_ld_rounds_per_window, ad_pack_ld_round_days). */
+export function newSetLine(rounds: number, days: number): string {
+  const sets = rounds === 1 ? 'one set' : `${rounds} sets`;
+  return `You can make ${sets} of ads every ${days} days. Each new set tells three new stories to three kinds of landlord.`;
+}
+/** A house account (the operator's own test accounts): no limit. */
+export const NEW_SET_HOUSE = 'This is a test account, so you can make new ads as often as you like.';
 
 /** What the "make new ads" part says: the free chance, or why there is none left. */
 export function regenIntro(left: number, reason: string | null): string {
