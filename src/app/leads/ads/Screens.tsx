@@ -11,6 +11,7 @@ import { SampleGallery } from "./SampleGallery";
 import type { AdsState } from "./ops";
 import { Alert, btnPrimary, btnSecondary, Calm, card, INK, PageFrame, SOFT, Spinner, StickyBar } from "./ui";
 import {
+  NEW_SET_TITLE,
   APPROVE_BUTTON,
   APPROVE_EXPLAIN,
   GUIDE_PATH,
@@ -152,6 +153,30 @@ function LooksGood({ packId, version, approval }: { packId: string; version: num
         </button>
       </StickyBar>
     </form>
+  );
+}
+
+// ── 1 Dec 2026: "Make new ads" under the ads (the lead database route) ──
+
+/**
+ * Open: the rule in one line and the form (its own Make new ads button). Closed: the same heading and a greyed-out button
+ * that cannot be pressed, with the date the next set opens. Never inside "More options".
+ */
+export function NewSetSection({ open, line, form }: { open: boolean; line: string; form: React.ReactNode | null }) {
+  return (
+    <section className={`${card} space-y-4`} aria-labelledby="new-set-title">
+      <h2 id="new-set-title" className={`text-xl font-bold ${INK}`}>
+        {NEW_SET_TITLE}
+      </h2>
+      <p className={`text-base leading-relaxed ${SOFT}`}>{line}</p>
+      {open && form ? (
+        form
+      ) : (
+        <button type="button" disabled aria-disabled="true" className={`${btnPrimary} w-full cursor-not-allowed opacity-50`}>
+          {NEW_SET_TITLE}
+        </button>
+      )}
+    </section>
   );
 }
 

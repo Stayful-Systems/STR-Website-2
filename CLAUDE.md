@@ -391,3 +391,19 @@ Every funnel, website and ad report in one list, with a zip download. Plan: `doc
 - **Never.** Nothing is charged or re-run; addresses never in URLs, logs or activity; `ACCESS_COLUMNS` unchanged; `leads.status` and
   `leads.crm_pushed_at` are never written.
 - **Knowledge.** Draft `leads_reports_tab` in `seed.ts` and a Reports tab line in `service-facts.ts`.
+
+# Make new ads: a clear button, limited per 30 days (lead database route, Zac 1 Dec 2026)
+
+The ads screen used to offer "Make new ads" only through the Academy's free regenerate (`ad_pack_free_regens`, after a brand
+change) under "More options", so a lead database customer who had used it saw no way to make new ads, although the generator
+itself follows the round rule. Now the screen follows the generator.
+
+- **Engine.** `PackView.round` (`RoundView`, lead database only), filled in `listPackForOwner` by `roundViewOf`: the same
+  `leadDbRound` / `decideLeadDbRound` (`ad_pack_ld_rounds_per_window` sets per `ad_pack_ld_round_days`, plus grants); closed
+  carries `roundLimitMessage` (the date the next set opens); a failed read is closed with `ROUND_UNKNOWN`, never open. A house
+  account (`isHouseOwner`, `ad_packs_house_owner_ids`) is always open and `generatePack` skips its round check (its runs still
+  count toward `ad_pack_ld_monthly_cap_pence`). The lead database route never uses `regenerateBlock`.
+- **Screen.** `state.ts newSetView` → `Screens.tsx NewSetSection`, under the ads (review, approved, checks failed), never in
+  "More options": open, `newSetLine` and the `StartForm mode="again"`; closed, the same heading, a greyed-out button and the
+  date. The Academy keeps `regenView` and More options unchanged. Preview states `ld-new-set-open`, `ld-new-set-closed`.
+- **Knowledge.** Updated draft `adpack_ld_rounds`. Tests: `src/lib/ad-packs/new-set.test.ts`, `src/app/leads/ads/new-set.test.ts`.

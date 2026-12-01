@@ -1151,13 +1151,13 @@ export const SEED: readonly SeedEntry[] = [
   },
   {
     slug: 'adpack_ld_rounds',
-    from: 'Batch 55 Part A, lead database ad route; Batch 68 Phase 3 (ad_pack_ld_rounds_per_window new sets of ads in each rolling ad_pack_ld_round_days days, then the screen says the day the next set opens; an extra round only when Stayful grants one; small edits stay free; each new set changes the hook line, the base colour and the voice of the last)',
+    from: 'Batch 55 Part A, lead database ad route; Batch 68 Phase 3 (ad_pack_ld_rounds_per_window new sets of ads in each rolling ad_pack_ld_round_days days, then the screen says the day the next set opens; 1 Dec 2026: the Make new ads button sits under the current ads, greyed out with that day once the sets are used, and house accounts are never limited; an extra round only when Stayful grants one; small edits stay free; each new set changes the hook line, the base colour and the voice of the last)',
     category: 'how_it_works',
     channels: ['view', 'chat'],
     showWhen: null,
     question: 'How often can I make a new set of ads?',
     variants: ['Can I make two sets of ads?', 'When does my next set of ads open?', 'Can I make new ads again?', 'Why can’t I make another set of ads yet?', 'How do I get an extra round of ads?', 'Does changing my logo give me new ads?', 'Do small edits use up my round?'],
-    answer: 'You can make {ad_pack_ld_rounds_per_window} new sets of your three ads in any {ad_pack_ld_round_days} days. Once they are used, the screen tells you the day your next set opens. Each new set is made to look and sound different from your last. A set that could not be finished does not count, and neither does a small edit, such as changing the video voice. If you need another set sooner, ask the team at {team_email}: an extra round is only made when we grant one. We also limit how many ads can be made in a month.',
+    answer: 'You can make {ad_pack_ld_rounds_per_window} new sets of your three ads in any {ad_pack_ld_round_days} days: press Make new ads, under your current ads. Once they are used, that button is greyed out and the screen tells you the day your next set opens. Each new set tells new stories and looks different from your last. A set that could not be finished does not count, and neither does a small edit, such as changing the video voice. If you need another set sooner, ask the team at {team_email}: an extra round is only made when we grant one. We also limit how many ads can be made in a month.',
   },
   {
     slug: 'adpack_one_ad_set',

@@ -872,6 +872,17 @@ export const REGEN_TITLE = 'Make new ads';
 export const REGEN_BUTTON = 'Make new ads';
 export const REGEN_NOTE = 'Your video keeps its voice. If you want a different voice, change it first, above.';
 
+// ── 1 Dec 2026: "Make new ads" under the ads (the lead database route) ──
+
+export const NEW_SET_TITLE = 'Make new ads';
+/** The rule in one plain line, figures from the settings (ad_pack_ld_rounds_per_window, ad_pack_ld_round_days). */
+export function newSetLine(rounds: number, days: number): string {
+  const sets = rounds === 1 ? 'one set' : `${rounds} sets`;
+  return `You can make ${sets} of ads every ${days} days. Each new set tells three new stories to three kinds of landlord.`;
+}
+/** A house account (the operator's own test accounts): no limit. */
+export const NEW_SET_HOUSE = 'This is a test account, so you can make new ads as often as you like.';
+
 /** What the "make new ads" part says: the free chance, or why there is none left. */
 export function regenIntro(left: number, reason: string | null): string {
   if (left > 0) {
