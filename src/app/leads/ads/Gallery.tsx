@@ -6,8 +6,8 @@ import { FeedMockup, MockupLabel, MockupNote, StoryMockup } from "./AdMockup";
 import { DownloadAll, DownloadMenu } from "./Downloads";
 import { EXAMPLE_NOTE, FEED_LABEL, formatLine, MORE_WORDINGS, mockupProps, STORY_LABEL, voiceLine, type PageIdentity } from "./review-copy";
 import { VideoBlock, VideoPlayer, VideoVoice } from "./VideoBlock";
-import { btnSecondary, INK, SOFT } from "./ui";
-import type { AdCardVm, AdVm, CopyItem, VideoVm, VoiceVm } from "./view";
+import { btnSecondary, INK, SOFT, Spinner } from "./ui";
+import { PICTURES_PENDING, type AdCardVm, type AdVm, type CopyItem, type VideoVm, type VoiceVm } from "./view";
 
 /**
  * Batch 38c: the three ads, one card each: its name, the picture or the video,
@@ -69,6 +69,16 @@ function PictureStrip({ ad, cards }: { ad: AdVm; cards: AdCardVm[] }) {
   );
 }
 
+/** 1 Dec 2026: a picture ad whose pictures are still being drawn (never the stand-in cards). */
+function PicturesPending() {
+  return (
+    <div role="status" className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-muted/40 p-6 text-center">
+      <Spinner />
+      <p className={`text-base leading-relaxed ${INK}`}>{PICTURES_PENDING}</p>
+    </div>
+  );
+}
+
 export function AdCard({ ad, pack, voice }: { ad: AdVm; pack: { id: string; version: number }; voice: VoiceVm }) {
   const isVideo = ad.video !== null;
   return (
@@ -82,6 +92,8 @@ export function AdCard({ ad, pack, voice }: { ad: AdVm; pack: { id: string; vers
       {ad.video ? (
         // The key holds the state, the version and the voice: when the reloaded page brings a different one (the video is ready, the voice was changed) this starts afresh.
         <VideoBlock key={`${ad.video.card.state}:${pack.version}:${voice.current ?? ""}`} adId={ad.id} packId={pack.id} version={pack.version} video={ad.video} voice={voice} />
+      ) : ad.picturesPending ? (
+        <PicturesPending />
       ) : ad.cards.length > 0 ? (
         <PictureStrip ad={ad} cards={ad.cards} />
       ) : null}
@@ -194,6 +206,7 @@ function FeedMedia({ ad, pack, voice }: { ad: AdVm; pack: { id: string; version:
     }
     return <div className="p-3"><VideoBlock adId={ad.id} packId={pack.id} version={pack.version} video={v} voice={voice} /></div>;
   }
+  if (ad.picturesPending) return <div className="p-3"><PicturesPending /></div>;
   return <PictureStrip ad={ad} cards={ad.cards} />;
 }
 

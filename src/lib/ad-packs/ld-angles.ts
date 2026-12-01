@@ -384,7 +384,8 @@ export function storyLdDef(card: AngleCard, slot: Angle): LdAngleDef {
     headlines: card.headlines,
     coverageHeadline: card.coverageHeadline,
     descriptions: card.descriptions,
-    hooks: card.hooks,
+    // The kit's hooks carry one *accent* for the pictures; the video's frame one and the copy show them plain.
+    hooks: { a: card.hooks.a.replace(/\*/g, ''), b: card.hooks.b.replace(/\*/g, '') },
     screen: card.screen.map((text, i) => ({ id: `line${i + 1}`, text })),
     script: SLOT_HAS_SCRIPT[slot] ? card.script : null,
     leadFormQuestions: ANGLE_DEFS[slot].leadFormQuestions,

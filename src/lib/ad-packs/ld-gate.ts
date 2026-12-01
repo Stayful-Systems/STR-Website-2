@@ -250,31 +250,38 @@ export function ldGateChecks(input: LdGateInput): LdFailure[] {
     }
   }
 
-  // Offer first.
+  // The offer (Zac, 1 Dec 2026: hook first, like the kit). On a pack whose ads tell their own angles (`attributes` set),
+  // an ad opens with the landlord's situation, as the kit's approved ads do, and the free income report closes it: every
+  // primary text says "free", "report", where (the coverage) and "you stay the owner"; the last frame and the last spoken
+  // line end with the CTA. Older packs keep the 55c offer-first rule below, byte for byte.
   const area = String(input.areaLabel ?? '').trim().toLowerCase();
   const coverage = input.coverage;
   const namesWhere = (text: string): boolean => (coverage ? namesCoverage(text, coverage) : !area || text.includes(area));
   for (const a of ads) {
+    const hookFirst = Boolean(a.attributes);
     a.texts.primary.forEach((t, i) => {
       const where = `ad ${a.angle} primary text ${i + 1}`;
-      const head = String(t ?? '').slice(0, AD_LIMITS.primary.visible).toLowerCase();
+      const text = String(t ?? '');
+      const head = hookFirst ? text.toLowerCase() : text.slice(0, AD_LIMITS.primary.visible).toLowerCase();
       const missing: string[] = [];
-      if (!/\b(?:landlords?|homeowners?)\b/.test(head)) missing.push('who it is for');
+      if (!hookFirst && !/\b(?:landlords?|homeowners?)\b/.test(head)) missing.push('who it is for');
       if (!namesWhere(head)) missing.push(coverage?.mode === 'uk' ? 'the UK' : 'the area');
       if (!/\bfree\b/.test(head)) missing.push('"free"');
       if (!/\breport\b/.test(head)) missing.push('"report"');
-      if (missing.length > 0) fail('ld_offer', 'offer_late', where, `The first lines do not say ${missing.join(', ')}.`);
-      if (firstSentence(String(t ?? '')).includes('?')) fail('ld_offer', 'question_first', where, 'It opens with a question. Say the offer first.');
-      if (!/\byou stay the owner\b/i.test(String(t ?? ''))) fail('ld_offer', 'owner_missing', where, 'It does not say you stay the owner.');
+      if (missing.length > 0) fail('ld_offer', 'offer_late', where, hookFirst ? `It does not say ${missing.join(', ')}.` : `The first lines do not say ${missing.join(', ')}.`);
+      if (!hookFirst && firstSentence(text).includes('?')) fail('ld_offer', 'question_first', where, 'It opens with a question. Say the offer first.');
+      if (!/\byou stay the owner\b/i.test(text)) fail('ld_offer', 'owner_missing', where, 'It does not say you stay the owner.');
     });
     const frameOne = String(a.screenLines[0] ?? '').toLowerCase();
-    if (!/\bfree\b/.test(frameOne) || !/\breport\b/.test(frameOne) || !namesWhere(frameOne)) fail('ld_offer', 'frame_one', `ad ${a.angle} frame one`, 'Frame one must name the area and the free report.');
+    if (hookFirst ? frameOne.trim() === '' : !/\bfree\b/.test(frameOne) || !/\breport\b/.test(frameOne) || !namesWhere(frameOne)) fail('ld_offer', 'frame_one', `ad ${a.angle} frame one`, hookFirst ? 'Frame one is empty.' : 'Frame one must name the area and the free report.');
     const last = a.screenLines[a.screenLines.length - 1];
     if (norm(last ?? '') !== CTA_NORM) fail('ld_offer', 'cta_last', `ad ${a.angle} last frame`, `The last frame must say "${CTA_LINE}".`);
     if (a.script && a.script.length > 0) {
       const s0 = a.script[0].toLowerCase();
-      if (!/\bfree\b/.test(s0) || !/\breport\b/.test(s0)) fail('ld_offer', 'voice_first', `ad ${a.angle} voiceover`, 'The first spoken line must say the free report.');
-      if (norm(a.script[a.script.length - 1]) !== CTA_NORM) fail('ld_offer', 'voice_last', `ad ${a.angle} voiceover`, `The last spoken line must be "${CTA_LINE}".`);
+      const all = a.script.join(' ').toLowerCase();
+      if (hookFirst ? !/\bfree\b/.test(all) || !/\breport\b/.test(all) : !/\bfree\b/.test(s0) || !/\breport\b/.test(s0)) fail('ld_offer', 'voice_first', `ad ${a.angle} voiceover`, hookFirst ? 'The voiceover never says the free report.' : 'The first spoken line must say the free report.');
+      const lastSpoken = norm(a.script[a.script.length - 1]);
+      if (hookFirst ? !lastSpoken.endsWith(CTA_NORM) : lastSpoken !== CTA_NORM) fail('ld_offer', 'voice_last', `ad ${a.angle} voiceover`, `The last spoken line must ${hookFirst ? 'end with' : 'be'} "${CTA_LINE}".`);
     }
   }
 

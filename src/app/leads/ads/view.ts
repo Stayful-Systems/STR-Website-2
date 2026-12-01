@@ -674,7 +674,12 @@ export type AdVm = {
   downloads: DownloadGroup[];
   /** Batch 68 (Phase 2a): this video's voice and its "Try a different voice" (lead database videos only). */
   voice?: AdVoiceVm;
+  /** 1 Dec 2026: this picture ad's pictures are still being drawn (no cards or downloads are shown meanwhile). */
+  picturesPending?: boolean;
 };
+
+/** 1 Dec 2026: what a picture ad says while its pictures are being drawn. */
+export const PICTURES_PENDING = 'Your pictures are being drawn. It takes about five minutes. Refresh this page in a few minutes to see them.';
 
 /** Batch 68 (Phase 2a): one video's voice, in plain words. */
 export type AdVoiceVm = {
@@ -721,7 +726,7 @@ export function adViewModel(
   urlOf: (path: string) => string | null,
   live?: Pick<VideoView, 'status' | 'code' | 'poll' | 'canRetry' | 'message'> | null,
   /** Batch 55 step 5: the lead database route (the concept line, and 17's video). Absent: exactly as before. */
-  opts?: { route?: 'academy' | 'leaddb'; /** Batch 68: this video's voice (lead database route) */ voice?: AdVoiceVm },
+  opts?: { route?: 'academy' | 'leaddb'; /** Batch 68: this video's voice (lead database route) */ voice?: AdVoiceVm; /** 1 Dec 2026: the version's stills state */ stills?: string | null },
 ): AdVm {
   const pathOf = (name: string) => ad.files.images.find((f) => f.name === name)?.path ?? null;
   const cards = groupCardFiles(ad.files.images).map((c) => {
@@ -733,6 +738,8 @@ export function adViewModel(
   const video = hasVideo ? videoVm(ad.files.video, (ad.angle === '5b' ? live : null) ?? videoViewOfSlot(ad.files.video), urlOf) : null;
   const meta = AD_TITLES[ad.angle];
   const story = ad.texts.story ? ANGLE_CARDS[ad.texts.story.angle] : null;
+  // 1 Dec 2026: an ad that tells its own angle is drawn by the stills; until they are done (or failed for good) it says so.
+  const picturesPending = Boolean(story && !video && opts?.stills !== 'done' && opts?.stills !== 'failed');
   return {
     ...(ld ? { concept: story ? story.concept.forWho : conceptLine(ad.angle) } : {}),
     id: ad.id,
@@ -742,10 +749,11 @@ export function adViewModel(
     blurb: story && ad.texts.story ? STORY_BLURB[ad.texts.story.format] : (meta?.blurb ?? ''),
     adName: ad.adName,
     copy: adCopyItems(ad),
-    cards,
+    cards: picturesPending ? [] : cards,
     video,
-    downloads: downloadGroups({ cards, video }),
+    downloads: picturesPending ? [] : downloadGroups({ cards, video }),
     ...(ld && video && opts?.voice ? { voice: opts.voice } : {}),
+    ...(picturesPending ? { picturesPending: true } : {}),
   };
 }
 

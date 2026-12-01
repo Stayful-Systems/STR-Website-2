@@ -407,3 +407,23 @@ itself follows the round rule. Now the screen follows the generator.
   "More options": open, `newSetLine` and the `StartForm mode="again"`; closed, the same heading, a greyed-out button and the
   date. The Academy keeps `regenView` and More options unchanged. Preview states `ld-new-set-open`, `ld-new-set-closed`.
 - **Knowledge.** Updated draft `adpack_ld_rounds`. Tests: `src/lib/ad-packs/new-set.test.ts`, `src/app/leads/ads/new-set.test.ts`.
+
+# The kit's own words, hook first (lead database route, Zac 1 Dec 2026)
+
+Zac: the customer ads were still poor although his kit (stayful-ads) holds proven ads. The words had been rewritten under the
+old offer-first rule (55c rule 1) instead of reused. Now `angle-cards.ts` carries each angle's words FROM THE KIT, and the gate
+is hook first for these packs.
+
+- **Source.** Every card has `source` and `proposed`. Approved in the kit (`proposed: false`): 5 (`copy/video_5b_notice…`,
+  `ad5_video_scripts.md`, `photo_tenant_left_copy.md`), 1 (`video_money…`), 2 (`video_tenants…`), 3a (`ad3a_abroad_script.md`),
+  3b (`outputs/B002/v7`), 9 (`outputs/B008/v10`). The rest use the ANGLES.md draft hooks, `proposed: true` until Zac approves.
+  Only the Stayful parts are swapped: the name → `{company}`, "our fee" → `{fee}`, the kit's example → `{figure|…}`, no town,
+  "Tap Get quote" → "Get your free income report", "every guest is checked" dropped. Long sentences are `{opt|…}` so the area
+  line is never the one cut.
+- **Gate.** `ld-gate.ts ld_offer`: an ad with `attributes` (a pack whose ads tell their own angles) opens with the hook; its
+  primary texts must say "free", "report", where and "you stay the owner" anywhere; frame one only must not be empty; the
+  voiceover must say the free report somewhere and END with the CTA. Older packs keep the 55c offer-first rule byte for byte.
+- **Being drawn.** `PackView.stills` (the stills row state); `adViewModel` sets `picturesPending` for a story picture ad until
+  the stills are done or failed, and the gallery shows `PICTURES_PENDING` instead of the stand-in cards (no downloads).
+- **Still to do (PR B).** Port the kit's designs one by one (5b bold notice with the bar race, the paper photo ad, B002's sage
+  one big number, B008's dark ledger, 3a's lifestyle photo with the customer's own photos) and per-angle video.

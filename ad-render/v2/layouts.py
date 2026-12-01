@@ -77,7 +77,7 @@ def photo_compare(b, pal, logo, size, out=None):
         blocks.append((cards_pair(pal, f["left"], f["right"], cw, _sz(card_h0, k, 350)), 30, None))
         blocks.append((plain_block(b["label"], "M", 34, cw, pal["on_page2"], "label"), 4, None))
         if c.get("benefits"):
-            blocks.append((benefits_line(pal, c["benefits"], cw), 22, None))
+            blocks.append((benefits_line(pal, c["benefits"], cw), 22, 3))
         blocks.append((pill(pal, c["cta"], _sz(42, k, 42), cw), 26, None))
         blocks.append((plain_block(c["cta_sub"], "M", 34, cw, pal["on_page2"], "label"), 4, 1))
         return blocks
@@ -279,7 +279,8 @@ def _object(b, pal, kind, f):
     if kind in ("big", "quiet"):
         return big_block(pal, f["big"], w=820), label
     if kind == "year" and f.get("bars"):
-        return drop_shadow(year_card(pal, f["bars"], stamp=b["stamp"], w=880), 18, 10, 50), label
+        # Short enough to fit a carousel card without scaling, so its month letters stay at the 32px minimum.
+        return drop_shadow(year_card(pal, f["bars"], stamp=b["stamp"], w=880, h=380), 18, 10, 50), label
     if kind == "year":
         return big_block(pal, f["big"], w=820), label
     if kind == "compare":
