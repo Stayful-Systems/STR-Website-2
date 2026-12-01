@@ -425,5 +425,10 @@ is hook first for these packs.
   voiceover must say the free report somewhere and END with the CTA. Older packs keep the 55c offer-first rule byte for byte.
 - **Being drawn.** `PackView.stills` (the stills row state); `adViewModel` sets `picturesPending` for a story picture ad until
   the stills are done or failed, and the gallery shows `PICTURES_PENDING` instead of the stand-in cards (no downloads).
-- **Still to do (PR B).** Port the kit's designs one by one (5b bold notice with the bar race, the paper photo ad, B002's sage
-  one big number, B008's dark ledger, 3a's lifestyle photo with the customer's own photos) and per-angle video.
+- **The kit's designs (PR B, part 1).** `ad-render/v2/kitdesigns.py` ports the kit's frames: `big` (B002's one big number),
+  `ledger` (B008's cost ledger), `race` (the bold notice ad's bar race), `bars` (its Anton highlighter hook and CTA, over the
+  customer's own photo when there is one, else a brand wash). Layouts `kit_big0`, `kit_big`, `kit_bigq`, `kit_ledger`,
+  `kit_race`, `kit_bars`; carousel objects `hookbars`, `ctabars`, `race`, `ledger`, `bignum`, `big0`, `bigq`. Fonts Anton and
+  Archivo (SIL OFL). `stills-step.ts` copies `brand.photos[0]` to `assets/photo`; fallbacks: no tenant rent → no race, not the
+  empty telling → no £0 frame. Never a kit file name, tagline or figure in these files (`render-assets.test.ts`). Still to do:
+  per-angle video (bar race, big number, ledger, lifestyle photo), the phone recording as fallback.

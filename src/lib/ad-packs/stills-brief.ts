@@ -31,15 +31,36 @@ export const STILLS_RENDERER_FILES = [
   'v2/layouts.py',
   'v2/kit.py',
   'v2/palette.py',
+  'v2/kitdesigns.py',
   'requirements.txt',
   'fonts/InterDisplay-Medium.ttf',
   'fonts/InterDisplay-SemiBold.ttf',
   'fonts/InterDisplay-Bold.ttf',
   'fonts/InstrumentSerif-Italic.ttf',
+  'fonts/Anton-Regular.ttf',
+  'fonts/Archivo-SemiBold.ttf',
+  'fonts/Archivo-Medium.ttf',
   'fonts/OFL.txt',
 ] as const;
 
-export type StillsLayout = 'photo_compare' | 'photo_breakdown' | 'photo_big' | 'photo_ledger' | 'photo_year' | 'carousel_1' | 'carousel_2' | 'carousel_3' | 'carousel_4' | 'carousel_5';
+export type StillsLayout =
+  | 'photo_compare'
+  | 'photo_breakdown'
+  | 'photo_big'
+  | 'photo_ledger'
+  | 'photo_year'
+  // 1 Dec 2026: the kit's own frames (ad-render/v2/kitdesigns.py)
+  | 'kit_big0'
+  | 'kit_big'
+  | 'kit_bigq'
+  | 'kit_ledger'
+  | 'kit_race'
+  | 'kit_bars'
+  | 'carousel_1'
+  | 'carousel_2'
+  | 'carousel_3'
+  | 'carousel_4'
+  | 'carousel_5';
 export type StillsSize = '1x1' | '4x5' | '9x16';
 export const STILLS_SIZE_PX: Record<StillsSize, { width: number; height: number }> = {
   '1x1': { width: 1080, height: 1080 },
@@ -86,7 +107,8 @@ export function stillsPath(ownerId: string, packId: string, version: number, fil
 
 export type StillsBrief = {
   version: 3;
-  brand: { company: string; colour: string; logo: string | null };
+  /** 1 Dec 2026: `photo`, optional, the customer's own photo (assets/photo) for the kit's photo-led frames. Never Stayful's. */
+  brand: { company: string; colour: string; logo: string | null; photo?: string | null };
   label: string;
   stamp: string;
   figures: {
@@ -104,12 +126,12 @@ export type StillsBrief = {
   out_dir: string;
 };
 
-export function buildStillsBrief(i: { company: string; colour: string; logo: string | null; figures: StillsFigures; copy: StillsCopy; outputs?: StillsOutput[]; empty?: boolean }): StillsBrief {
+export function buildStillsBrief(i: { company: string; colour: string; logo: string | null; photo?: string | null; figures: StillsFigures; copy: StillsCopy; outputs?: StillsOutput[]; empty?: boolean }): StillsBrief {
   const f = i.figures;
   const extra = { ...(f.quiet ? { quiet: f.quiet } : {}), ...(i.empty ? { empty: EMPTY_CARD } : {}) };
   return {
     version: 3,
-    brand: { company: String(i.company ?? '').replace(/\s+/g, ' ').replace(/\*/g, '').trim(), colour: i.colour, logo: i.logo },
+    brand: { company: String(i.company ?? '').replace(/\s+/g, ' ').replace(/\*/g, '').trim(), colour: i.colour, logo: i.logo, ...(i.photo ? { photo: i.photo } : {}) },
     label: f.label,
     // The area figure (Academy) is an average of reports, not one report: its tag says only "Example".
     stamp: f.source === 'area' ? 'Example' : EXAMPLE_STAMP,
@@ -139,7 +161,8 @@ export function stillsBriefProblems(b: StillsBrief): string[] {
   if (b.figures.bars !== null && (b.figures.bars.length !== 12 || b.figures.bars.some((v) => !(v >= 0 && v <= 1)))) p.push('bars');
   if (b.figures.quiet && (!whole(b.figures.quiet.amount) || !okLine(b.figures.quiet.unit, 30) || !okLine(b.figures.quiet.caption, 60))) p.push('quiet');
   if (b.figures.empty && (b.figures.empty.amount !== 0 || !okLine(b.figures.empty.title, 40) || !okLine(b.figures.empty.sub, 60))) p.push('empty');
-  if (b.outputs.some((o) => (o.telling === 'quietest' && !b.figures.quiet) || (o.telling === 'empty' && !b.figures.empty) || (o.layout === 'photo_year' && b.figures.bars === null))) p.push('outputs');
+  if (b.outputs.some((o) => (o.telling === 'quietest' && !b.figures.quiet) || (o.telling === 'empty' && !b.figures.empty) || (o.layout === 'kit_big0' && !b.figures.empty) || (o.layout === 'photo_year' && b.figures.bars === null))) p.push('outputs');
+  if (b.brand.photo && (b.brand.photo.startsWith('/') || b.brand.photo.includes('..'))) p.push('photo');
   const c = b.copy;
   if (!okLine(c.photo_compare.hook, 60) || !okLine(c.photo_breakdown.hook, 60) || !okLine(c.photo_compare.cta, 40) || !okLine(c.photo_compare.cta_sub, 80)) p.push('copy');
   if (c.carousel.length !== 5 || c.carousel.some((x) => x.lines.length < 1 || x.lines.length > 3 || x.lines.some((l) => !okLine(l)))) p.push('carousel');

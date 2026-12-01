@@ -32,7 +32,26 @@ import type { PhotoLayout } from './pack-plan.ts';
  * `empty` (nothing coming in against the take-home), `quiet` (the quietest month's take-home), `big` (one big take-home
  * number), `year` (the 12-month shape of the bookings).
  */
-export type StillsObject = 'tenancy' | 'rules' | 'away' | 'compare' | 'breakdown' | 'report' | 'offer' | 'empty' | 'quiet' | 'big' | 'year';
+export type StillsObject =
+  | 'tenancy'
+  | 'rules'
+  | 'away'
+  | 'compare'
+  | 'breakdown'
+  | 'report'
+  | 'offer'
+  | 'empty'
+  | 'quiet'
+  | 'big'
+  | 'year'
+  // 1 Dec 2026: whole kit frames as carousel cards (ad-render/v2/kitdesigns.py)
+  | 'hookbars'
+  | 'ctabars'
+  | 'race'
+  | 'ledger'
+  | 'bignum'
+  | 'big0'
+  | 'bigq';
 
 export type StillsCopy = {
   photo_compare: { hook: string; sub: string[]; benefits: string[]; cta: string; cta_sub: string };
@@ -156,6 +175,12 @@ const SECOND_HOOK: Record<PhotoLayout, string> = {
   photo_big: 'What it could *take home*',
   photo_ledger: 'Every cost, *taken off*',
   photo_year: 'Across the *whole year*',
+  kit_big0: 'Right now it is earning *nothing*',
+  kit_big: 'What it could *take home*',
+  kit_bigq: 'Even in the *quietest month*',
+  kit_ledger: 'Every cost, *taken off*',
+  kit_race: 'Side by side, *after costs*',
+  kit_bars: 'See what yours could *take home*',
 };
 
 export function storyStillsCopy(i: StoryStillsInput): StillsCopy {
@@ -170,17 +195,19 @@ export function storyStillsCopy(i: StoryStillsInput): StillsCopy {
   const costs = f.breakdown.rows.filter((r) => r.kind === 'cost').map((r) => (r.label === 'Cleaning and laundry' ? 'cleaning' : r.label.toLowerCase()));
   const costList = costs.length > 1 ? `${costs.slice(0, -1).join(', ')} and ${costs[costs.length - 1]}` : costs[0] ?? 'every cost';
   const costLine = `Every cost is *taken off* first: ${costList}.`;
-  const emptyLine = `Left empty, it brings in *nothing*. ${whose}, the report put the take-home at ${formatPounds(f.right.amount)} a month.`;
+  const emptyLine = "Left empty, it brings in *nothing*.";
   const quietLine = f.quiet ? `${whose}, even the *quietest month* came to ${formatPounds(f.quiet.amount)} after costs.` : compare;
   const yearLine = 'Bookings rise and fall *through the year*, and the report shows every month.';
   const bigLine = `${whose}, the report put the ${what} at ${formatPounds(f.big.amount)} a month.`;
+  // 1 Dec 2026: the middle two cards are the kit's own frames (the bar race, B008's receipt, B002's one big number), each
+  // carrying its own figures; the line kept with each is what a screen reader and the gate read beside it.
   const middle: Record<Telling, [{ lines: string[]; object: StillsObject }, { lines: string[]; object: StillsObject }]> = {
-    compare: [{ lines: [compare], object: 'compare' }, { lines: [costLine], object: 'breakdown' }],
-    empty: [{ lines: [emptyLine], object: 'empty' }, f.bars ? { lines: [yearLine], object: 'year' } : { lines: [costLine], object: 'breakdown' }],
-    ledger: [{ lines: [costLine], object: 'breakdown' }, f.left ? { lines: [compare], object: 'compare' } : { lines: [bigLine], object: 'big' }],
-    quietest: [{ lines: [quietLine], object: 'quiet' }, f.bars ? { lines: [yearLine], object: 'year' } : { lines: [costLine], object: 'breakdown' }],
-    year: [{ lines: [yearLine], object: 'year' }, f.left ? { lines: [compare], object: 'compare' } : { lines: [bigLine], object: 'big' }],
-    big: [{ lines: [bigLine], object: 'big' }, { lines: [costLine], object: 'breakdown' }],
+    compare: [f.left ? { lines: [compare], object: 'race' } : { lines: [bigLine], object: 'bignum' }, { lines: [costLine], object: 'ledger' }],
+    empty: [{ lines: [emptyLine], object: 'big0' }, { lines: [bigLine], object: 'bignum' }],
+    ledger: [{ lines: [costLine], object: 'ledger' }, f.left ? { lines: [compare], object: 'race' } : { lines: [bigLine], object: 'bignum' }],
+    quietest: [{ lines: [quietLine], object: f.quiet ? 'bigq' : 'bignum' }, f.bars ? { lines: [yearLine], object: 'year' } : { lines: [costLine], object: 'ledger' }],
+    year: [f.bars ? { lines: [yearLine], object: 'year' } : { lines: [bigLine], object: 'bignum' }, f.left ? { lines: [compare], object: 'race' } : { lines: [costLine], object: 'ledger' }],
+    big: [{ lines: [bigLine], object: 'bignum' }, { lines: [costLine], object: 'ledger' }],
   };
   // The first card's picture: the angle's own, unless it needs a figure the example does not have.
   const firstObject: StillsObject = (c.stills.object === 'quiet' && !f.quiet) || (c.stills.object === 'year' && !f.bars) ? 'big' : c.stills.object;
@@ -190,12 +217,14 @@ export function storyStillsCopy(i: StoryStillsInput): StillsCopy {
   return {
     photo_compare: { hook: c.stills.hook, sub: [c.stills.sub], benefits: [...c.stills.benefits], cta: CTA_LINE, cta_sub: 'Free, in about a minute.' },
     photo_breakdown: { hook: SECOND_HOOK[i.secondLayout], sub: [], cta: CTA_LINE, cta_sub: 'Free, in about a minute.' },
+    // 1 Dec 2026: the kit's carousel shape: the hook on Anton bars (the bold notice look), the example told twice in the
+    // kit's frames, what the report shows, and the CTA on bars.
     carousel: [
-      { lines: [...c.stills.card1], object: firstObject },
+      { lines: [c.stills.card1[0]], object: 'hookbars' },
       m2,
       m3,
-      { lines: [c.stills.card4], object: 'report' },
-      { lines: [offer], object: 'offer' },
+      { lines: [c.stills.card4], object: firstObject === 'away' || firstObject === 'tenancy' || firstObject === 'rules' ? firstObject : 'report' },
+      { lines: [offer], object: 'ctabars' },
     ],
     report_items: [...STILLS_REPORT_ITEMS],
   };

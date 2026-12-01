@@ -113,7 +113,10 @@ async function makeStills(deps: RenderDeps, row: RenderRow, pack: PackRow, setti
     const photoTelling = usableTelling(s17.telling, figures);
     const carTelling = usableTelling(s3a.telling, figures);
     let layouts: PhotoLayout[] = photoTelling === s17.telling && s17.layouts.length === 2 ? [...s17.layouts] : [...PHOTO_LAYOUTS_BY_TELLING[photoTelling]];
-    if (!figures.bars) layouts = layouts.map((l) => (l === 'photo_year' ? 'photo_breakdown' : l));
+    if (!figures.bars) layouts = layouts.map((l) => (l === 'photo_year' ? 'kit_big' : l));
+    // The bar race needs the tenant's rent; "£0" needs the empty telling.
+    if (!figures.left && photoTelling !== 'empty') layouts = layouts.map((l) => (l === 'kit_race' ? 'kit_big' : l));
+    if (photoTelling !== 'empty') layouts = layouts.map((l) => (l === 'kit_big0' ? 'kit_big' : l));
     const photo = storyStillsCopy({ route: pack.route, company: brand.company, coverage, figures, card: ANGLE_CARDS[s17.angle], telling: photoTelling, secondLayout: layouts[1] });
     const car = storyStillsCopy({ route: pack.route, company: brand.company, coverage, figures, card: ANGLE_CARDS[s3a.angle], telling: carTelling, secondLayout: layouts[1] });
     copy = { photo_compare: photo.photo_compare, photo_breakdown: photo.photo_breakdown, carousel: car.carousel, report_items: car.report_items };
@@ -133,7 +136,17 @@ async function makeStills(deps: RenderDeps, row: RenderRow, pack: PackRow, setti
       logo = a.path;
     }
   }
-  const brief = buildStillsBrief({ company: brand.company, colour: normaliseColour(brand.colour), logo, figures, copy, outputs: plan, empty });
+  // 1 Dec 2026: the customer's own first photo, for the kit's photo-led frames (the bold hook). None: those frames use a
+  // wash of the customer's colour. Never a Stayful photo (the pack's photos are only ever the customer's own uploads).
+  let photo: string | null = null;
+  if (s17 && s3a && brand.photos && brand.photos.length > 0) {
+    const a = await fetchAsset(deps, brand.photos[0], 'assets/photo');
+    if (a) {
+      assets.push(a);
+      photo = a.path;
+    }
+  }
+  const brief = buildStillsBrief({ company: brand.company, colour: normaliseColour(brand.colour), logo, photo, figures, copy, outputs: plan, empty });
   if (stillsBriefProblems(brief).length > 0) throw new RenderFail('bad_brief');
 
   // The cap, before the sandbox (its worst case: the whole time limit).

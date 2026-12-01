@@ -34,15 +34,21 @@ export const STILLS_LOOKS = ['paper', 'sage', 'dark'] as const;
 export type StillsLook = (typeof STILLS_LOOKS)[number];
 
 /** The photo ad's two pictures, per telling (ad-render/v2/layouts.py). */
-export const PHOTO_LAYOUTS = ['photo_compare', 'photo_breakdown', 'photo_big', 'photo_ledger', 'photo_year'] as const;
+export const PHOTO_LAYOUTS = ['photo_compare', 'photo_breakdown', 'photo_big', 'photo_ledger', 'photo_year', 'kit_big0', 'kit_big', 'kit_bigq', 'kit_ledger', 'kit_race', 'kit_bars'] as const;
 export type PhotoLayout = (typeof PHOTO_LAYOUTS)[number];
+/**
+ * 1 Dec 2026 (Zac: use the kit's ads): the photo ad's two pictures are the kit's own frames (ad-render/v2/kitdesigns.py),
+ * chosen from the approved ad that told that telling: the paper two-card photo ad (photo_tenant_left), the bar race (5b, the
+ * Winner), B002's one big number and "£0", B008's receipt, and the bold Anton hook (on the customer's own photo when there
+ * is one).
+ */
 export const PHOTO_LAYOUTS_BY_TELLING: Record<Telling, readonly [PhotoLayout, PhotoLayout]> = {
-  compare: ['photo_compare', 'photo_big'],
-  empty: ['photo_compare', 'photo_year'],
-  ledger: ['photo_ledger', 'photo_compare'],
-  quietest: ['photo_big', 'photo_year'],
-  year: ['photo_year', 'photo_big'],
-  big: ['photo_big', 'photo_ledger'],
+  compare: ['photo_compare', 'kit_race'],
+  empty: ['kit_big0', 'kit_big'],
+  ledger: ['kit_ledger', 'kit_race'],
+  quietest: ['kit_bigq', 'photo_year'],
+  year: ['kit_bars', 'kit_big'],
+  big: ['kit_big', 'kit_ledger'],
 };
 
 /** The kit's layout and opening-shot words for each picture (ATTRIBUTES.md). */
@@ -52,6 +58,12 @@ const LAYOUT_WORD: Record<PhotoLayout, { layout: string; opening: string }> = {
   photo_big: { layout: 'big-number', opening: 'number-on-card' },
   photo_ledger: { layout: 'record-card', opening: 'receipt' },
   photo_year: { layout: 'bar-chart', opening: 'bar-chart' },
+  kit_big0: { layout: 'big-number', opening: 'number-on-card' },
+  kit_big: { layout: 'big-number', opening: 'number-on-card' },
+  kit_bigq: { layout: 'big-number', opening: 'number-on-card' },
+  kit_ledger: { layout: 'record-card', opening: 'receipt' },
+  kit_race: { layout: 'bar-race', opening: 'bar-race' },
+  kit_bars: { layout: 'bold-blocks', opening: 'headline-text' },
 };
 
 const COLOUR_WORD: Record<StillsLook, string> = { paper: 'cream', sage: 'brand-pale', dark: 'brand-dark' };

@@ -217,6 +217,59 @@ def photo_year(b, pal, logo, size, out=None):
     return _fit(W, H, size, make, pal)
 
 
+# ------------------------------------------------------------------ 1 Dec 2026: the kit's own frames (kitdesigns.py)
+import kitdesigns as K  # noqa: E402
+
+KIT_LAYOUTS = ("kit_big0", "kit_big", "kit_bigq", "kit_ledger", "kit_race", "kit_bars")
+
+
+def _hook_lines(text, size=60, maxw=940):
+    from kit import wrap
+    return wrap(text.replace("*", ""), "S", size, maxw)[:3]
+
+
+def _caption(big):
+    return _hook_lines(big["unit"] + ", " + big["caption"], 56, 900)[:2]
+
+
+def kit_layout(b, pal, logo, layout, size, out=None, photo=None):
+    f = b["figures"]
+    c = _copy(b, out, "photo_compare")
+    telling = (out or {}).get("telling")
+    if layout == "kit_big0":
+        return K.big(b, pal, logo, size, 0, _hook_lines(c["hook"]), cta=True)
+    if layout == "kit_bigq" and f.get("quiet"):
+        return K.big(b, pal, logo, size, f["quiet"]["amount"], _caption(f["quiet"]))
+    if layout in ("kit_big", "kit_bigq"):
+        return K.big(b, pal, logo, size, f["big"]["amount"], _caption(f["big"]))
+    if layout == "kit_ledger":
+        return K.ledger(b, pal, logo, size)
+    if layout == "kit_race":
+        return K.race(b, pal, logo, size, empty=telling == "empty")
+    return K.bars(b, pal, logo, size, [c["hook"]], photo=photo)
+
+
+# The carousel's cards drawn as whole kit frames (no words above them: the frame carries its own).
+KIT_OBJECTS = ("hookbars", "ctabars", "race", "ledger", "bignum", "big0", "bigq")
+
+
+def kit_card(b, pal, logo, kind, card, photo=None, telling=None):
+    f = b["figures"]
+    if kind == "hookbars":
+        return K.bars(b, pal, logo, "1x1", card["lines"][:1], photo=photo)
+    if kind == "ctabars":
+        return K.bars(b, pal, logo, "1x1", card["lines"][:1], cta=True, small=b["copy"]["photo_compare"]["cta_sub"])
+    if kind == "race":
+        return K.race(b, pal, logo, "1x1", empty=telling == "empty", cta=False)
+    if kind == "ledger":
+        return K.ledger(b, pal, logo, "1x1", cta=False)
+    if kind == "big0":
+        return K.big(b, pal, logo, "1x1", 0, _hook_lines(card["lines"][0], 56, 900)[:2], cta=False)
+    if kind == "bigq" and f.get("quiet"):
+        return K.big(b, pal, logo, "1x1", f["quiet"]["amount"], _caption(f["quiet"]), cta=False)
+    return K.big(b, pal, logo, "1x1", f["big"]["amount"], _caption(f["big"]), cta=False)
+
+
 def rotated(sp, deg):
     out = Sprite(sp.w + 40, sp.h + 30)
     out.place(sp, 20, 15, rot=deg)
@@ -224,9 +277,11 @@ def rotated(sp, deg):
 
 
 # ------------------------------------------------------------------ the carousel (1:1, written card by card)
-def carousel(b, pal, logo, n, out=None):
+def carousel(b, pal, logo, n, out=None, photo=None):
     W = H = 1080
     card = b["copy"]["carousel"][n - 1]
+    if card["object"] in KIT_OBJECTS:
+        return kit_card(b, pal, logo, card["object"], card, photo=photo, telling=(out or {}).get("telling"))
     f = b["figures"]
     frame = Sprite(W, H)
     frame.im = paper_bg(W, H, pal, seed=5 + n)
@@ -305,7 +360,9 @@ def _object(b, pal, kind, f):
 PHOTO = {"photo_compare": photo_compare, "photo_breakdown": photo_breakdown, "photo_big": photo_big, "photo_ledger": photo_ledger, "photo_year": photo_year}
 
 
-def render(b, pal, logo, layout, size, out=None):
+def render(b, pal, logo, layout, size, out=None, photo=None):
+    if layout in KIT_LAYOUTS:
+        return kit_layout(b, pal, logo, layout, size, out, photo)
     if layout in PHOTO:
         return PHOTO[layout](b, pal, logo, size, out)
-    return carousel(b, pal, logo, int(layout.split("_")[1]), out)
+    return carousel(b, pal, logo, int(layout.split("_")[1]), out, photo)

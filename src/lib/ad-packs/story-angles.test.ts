@@ -172,7 +172,8 @@ test('after the example report: the phone video and the stills are queued, never
   assert.ok(carOuts.every((o: { look: string }) => o.look === s3a.look));
   assert.notEqual(s17.look, s3a.look);
   assert.equal(brief.copy.photo_compare.hook, ANGLE_CARDS[s17.angle].stills.hook);
-  assert.deepEqual(brief.copy.carousel[0].lines, [...ANGLE_CARDS[s3a.angle].stills.card1]);
+  assert.deepEqual(brief.copy.carousel[0].lines, [ANGLE_CARDS[s3a.angle].stills.card1[0]], 'card one is the hook alone, on the bars');
+  assert.equal(brief.copy.carousel[0].object, 'hookbars');
   const py = spawnSync('python3', ['-c', "import sys,json; sys.path.insert(0, sys.argv[1]); import brief; brief.validate(json.load(sys.stdin)); print('ok')", path.resolve(import.meta.dirname, '..', '..', '..', 'ad-render', 'v2')], {
     input: JSON.stringify(brief),
     encoding: 'utf8',
