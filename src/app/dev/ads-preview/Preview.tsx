@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { AdsActionsProvider } from "@/app/leads/ads/ActionsContext";
-import { CannotUseScreen, GalleryScreen, MoreOptions, ProblemScreen, StartScreen, WorkingScreen } from "@/app/leads/ads/Screens";
+import { CannotUseScreen, GalleryScreen, MoreOptions, NewSetSection, ProblemScreen, StartScreen, WorkingScreen } from "@/app/leads/ads/Screens";
 import { StartForm } from "@/app/leads/ads/StartForm";
 import { GuideWizard, type GuideAd } from "@/app/leads/ads/guide/GuideWizard";
 import { PageFrame } from "@/app/leads/ads/ui";
-import { ADS_PATH, eligibilityView, problemView, regenIntro, type ApprovalVm } from "@/app/leads/ads/view";
+import { ADS_PATH, eligibilityView, newSetLine, problemView, regenIntro, type ApprovalVm } from "@/app/leads/ads/view";
 import { GUIDE_STEPS } from "@/lib/ad-packs/guide";
 import { AREAS, AREA_PREVIEW, FAKE_ACTIONS, FIGURE, PACK, VOICE, VOICE_FREE, adsFor, type VideoCase } from "./fixtures";
 
@@ -41,6 +41,18 @@ function gallery(stage: "making" | "review" | "approved", video: VideoCase, appr
   return <GalleryScreen stage={stage} ads={adsFor(video)} pack={PACK} voice={voice} approval={approval} notice={null} figure={FIGURE} more={stage === "making" ? null : more(stage === "review")} />;
 }
 
+/** 1 Dec 2026: a lead database customer's ads with "Make new ads" under them, open or used up. */
+function ldWithNewSet(open: boolean) {
+  const ld = { companyName: "Brightstone Stays", brandColour: "#1F6F5C", logoUrl: null };
+  const form = <StartForm mode="again" packId={PACK.id} areas={AREAS} initialAreaKey="NG7" initialAreaPreview={AREA_PREVIEW} initialPhotos={[]} hasLogo={false} problems={[]} brand={ld} />;
+  return (
+    <>
+      <GalleryScreen stage="approved" ads={adsFor("ready")} pack={PACK} voice={VOICE} approval={OK} notice={null} figure={FIGURE} more={null} />
+      <NewSetSection open={open} line={open ? newSetLine(2, 30) : "You've made 2 sets of ads in the last 30 days. Your next set opens on 14 December."} form={open ? form : null} />
+    </>
+  );
+}
+
 type Entry = { label: string; render: () => React.ReactNode };
 
 const SCREENS: Record<string, Entry> = {
@@ -56,6 +68,8 @@ const SCREENS: Record<string, Entry> = {
   "making-voice": { label: "Making (voice not available)", render: () => gallery("making", "failed-voice", NOT_YET, VOICE_FREE) },
   "making-contact": { label: "Making (video failed for good)", render: () => gallery("making", "failed-contact", NOT_YET) },
   review: { label: "Review (ready)", render: () => gallery("review", "ready", OK) },
+  "ld-new-set-open": { label: "Lead database: Make new ads (sets left)", render: () => ldWithNewSet(true) },
+  "ld-new-set-closed": { label: "Lead database: Make new ads (sets used up, next date shown)", render: () => ldWithNewSet(false) },
   approved: { label: "Approved", render: () => gallery("approved", "ready", OK) },
   problem: { label: "Ads did not come out right", render: () => <ProblemScreen view={problemView({ failures: [{ check: "brand" }, { check: "length" }] })} more={more(false)} /> },
 };

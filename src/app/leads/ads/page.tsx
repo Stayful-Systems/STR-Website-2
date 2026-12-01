@@ -11,12 +11,12 @@ import { signedPreviewUrls } from "@/lib/ad-packs/files-server";
 import { ownUploadRef } from "@/lib/ad-packs/photos";
 import { coverageOfPack } from "@/lib/ad-packs/coverage";
 import { LiveActions } from "./LiveActions";
-import { CannotUseScreen, GalleryScreen, MoreOptions, ProblemScreen, StartScreen, WorkingScreen } from "./Screens";
+import { CannotUseScreen, GalleryScreen, MoreOptions, NewSetSection, ProblemScreen, StartScreen, WorkingScreen } from "./Screens";
 import { StartForm, type PhotoItem } from "./StartForm";
 import { Calm } from "./ui";
 import { ConnectSheet } from "./ConnectSheet";
 import { YourAds } from "./YourAds";
-import { packScreen, regenView } from "./state";
+import { newSetView, packScreen, regenView } from "./state";
 import { adVoiceVm, adViewModel, approvalVm, profileHint, areaPreviewView, brandOfSettings, brandProblemText, eligibilityView, figureCallout, previewPathsOf, problemView, regenIntro, stageOf, voiceVm, type AreaPreviewView } from "./view";
 
 export const metadata: Metadata = { title: "Your Facebook ads — Stayful Intelligence", robots: { index: false, follow: false } };
@@ -109,7 +109,11 @@ export default async function AdsPage() {
   const byAdLabel = new Map(options.map((o) => [o.adLabel, o.areaKey]));
   const regenKeys = pack.coverage === null ? (currentKey ? [currentKey] : []) : packCoverage.areas.map((n) => byAdLabel.get(n)).filter((k): k is string => typeof k === "string");
   const regenCoverage = pack.route === "leaddb" ? { options: regenAreas, suggested, initialMode: packCoverage.mode, initialKeys: regenKeys } : null;
-  const regenerate = regen.left > 0 ? (
+  // 1 Dec 2026: on the lead database route "Make new ads" follows the round rule (newSetView), under the ads, never the
+  // Academy's free regenerate under "More options".
+  const newSet = newSetView(view);
+  const showForm = newSet ? newSet.open : regen.left > 0;
+  const regenerate = showForm ? (
     <StartForm
       mode="again"
       packId={pack.id}
@@ -120,11 +124,13 @@ export default async function AdsPage() {
       hasLogo={brand.logoUrl !== null}
       problems={brandCard ? [] : problems.map((pr) => brandProblemText(pr))}
       {...(brandCard ? { brand: brandCard } : {})}
-      blockReason={regen.reason}
+      blockReason={newSet ? null : regen.reason}
       {...(regenCoverage ? { coverage: regenCoverage } : {})}
     />
   ) : null;
-  const intro = regen.left > 0 || regen.reason ? regenIntro(regen.left, regen.reason) : null;
+  const intro = newSet ? null : regen.left > 0 || regen.reason ? regenIntro(regen.left, regen.reason) : null;
+  const newSetSection = newSet ? <NewSetSection open={newSet.open} line={newSet.line} form={newSet.open ? regenerate : null} /> : null;
+  const moreRegen = newSet ? null : regenerate;
   // Batch 55 step 5 (A7): ads made without a logo say where to add one (the brand card under More options), only while
   // new ads can be made. Never a link, never blocks.
   const hint = brandCard && regenerate ? profileHint({ logoUrl: brand.logoUrl }) : null;
@@ -134,7 +140,8 @@ export default async function AdsPage() {
   if (screen.kind === "checks_failed") {
     return (
       <LiveActions>
-        <ProblemScreen view={problemView(pack.checks, pack.route)} more={<MoreOptions pack={{ id: pack.id, version: pack.version }} voice={voiceVm(view.voice)} canChangeVoice={false} regenerate={regenerate} regenIntro={intro} />} />
+        <ProblemScreen view={problemView(pack.checks, pack.route)} more={<MoreOptions pack={{ id: pack.id, version: pack.version }} voice={voiceVm(view.voice)} canChangeVoice={false} regenerate={moreRegen} regenIntro={intro} />} />
+        {newSetSection}
       </LiveActions>
     );
   }
@@ -162,8 +169,9 @@ export default async function AdsPage() {
         notice={screen.notice}
         figure={figureCallout(pack.figures)}
         {...(pack.route === "leaddb" ? { page: { name: brand.company, logoUrl: brand.logoUrl } } : {})}
-        more={stage === "making" ? null : <MoreOptions pack={packRef} voice={voice} canChangeVoice={stage === "review"} hideVoice={pack.route === "leaddb"} regenerate={regenerate} regenIntro={intro} />}
+        more={stage === "making" ? null : <MoreOptions pack={packRef} voice={voice} canChangeVoice={stage === "review"} hideVoice={pack.route === "leaddb"} regenerate={moreRegen} regenIntro={intro} />}
       />
+      {stage === "making" ? null : newSetSection}
       {previewNotice}
       {hintNotice}
       {stage === "approved" ? <ConnectSheet forms={adVms.map((a, i) => ({ id: a.id, title: a.heading, questions: ads[i].leadForm }))} /> : null}
