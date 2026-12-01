@@ -432,3 +432,23 @@ is hook first for these packs.
   Archivo (SIL OFL). `stills-step.ts` copies `brand.photos[0]` to `assets/photo`; fallbacks: no tenant rent → no race, not the
   empty telling → no £0 frame. Never a kit file name, tagline or figure in these files (`render-assets.test.ts`). Still to do:
   per-angle video (bar race, big number, ledger, lifestyle photo), the phone recording as fallback.
+
+# The photo library (lead database route, Zac 1 Dec 2026)
+
+Zac's 79 interior photos of the house's own furnished lets (also in stayful-ads `assets/photos/lib01`–`lib79`) may open a lead
+database customer's kit-design picture ads when the customer added no photos of their own. Zac accepted that a landlord could
+reverse-search one. Their own photos always come first.
+
+- **Files.** `ad-render/library/lib01.jpg`…`lib79.jpg` (2048 px, no EXIF/GPS, no address or town in a name) and its README.
+  Each is described in `src/lib/ad-packs/photo-library.ts` (`LIBRARY_PHOTOS`: room, tone, text side, `tallOk`, `ok`, watch).
+  `ok: false` (a TV logo, a face print, a toilet, a duplicate) is never picked. `render-assets.test.ts` checks the folder
+  against the list, the names and that no file holds EXIF.
+- **Pick.** `pickLibraryPhoto` (seeded `ownerId:version`; usable, tall-friendly, not a bathroom; never the customer's last two
+  sets' photos nor `store.otherPhotosInArea`, which give way in that order only when everything is taken) runs in
+  `generatePack` after `planPack`, only when `input.photos` is empty, and is stored as `texts.story.photo` on the photo ad (17).
+  No schema change.
+- **Worker.** `stills-step.ts` copies only that one file (`rendererFiles(['library/<id>.jpg'])`) into the sandbox as
+  `assets/photo.jpg`; a missing file draws the brand wash. `next.config.ts` traces `ad-render/library/*.jpg` for the render route.
+- **Screen.** `LIBRARY_PHOTO_LINE` under such a photo ad; the start form's photo help on this route is `PHOTOS_HELP_LD`.
+- **Knowledge.** Draft `adpack_photo_library` and a "Photo library" line in `service-facts.ts`.
+

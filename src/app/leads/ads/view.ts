@@ -310,6 +310,8 @@ export const VOICE_STEP_TITLE_LD = 'Pick the voices for your videos';
 export const VOICE_STEP_HELP_LD = 'Your two videos each get their own voice. You hear every voice before you choose.';
 export const PHOTOS_TITLE = 'Add your own photos (optional)';
 export const PHOTOS_HELP = 'We put them behind the words on your ads. Use JPG or PNG, up to 4. Without photos, your ads use your colour and logo.';
+/** 1 Dec 2026, the lead database route: without photos of their own, the picture ads open on a photo from the library. */
+export const PHOTOS_HELP_LD = 'We put them behind the words on your ads. Use JPG or PNG, up to 4. Without photos, we use a photo of a furnished room from our library.';
 export const START_BUTTON = 'Make my ads';
 export const START_BUTTON_AGAIN = 'Try again';
 export const MAKING_ADS_TEXT = 'Making your ads… this takes about a minute. Please keep this page open.';
@@ -676,9 +678,14 @@ export type AdVm = {
   voice?: AdVoiceVm;
   /** 1 Dec 2026: this picture ad's pictures are still being drawn (no cards or downloads are shown meanwhile). */
   picturesPending?: boolean;
+  /** 1 Dec 2026: this picture ad opens on a photo from the library (the customer added none of their own). */
+  libraryPhoto?: boolean;
 };
 
 /** 1 Dec 2026: what a picture ad says while its pictures are being drawn. */
+/** 1 Dec 2026: under a picture ad that opens on a library photo. */
+export const LIBRARY_PHOTO_LINE = 'The photo comes from our library. Add your own photos when you make your next ads and we will use yours.';
+
 export const PICTURES_PENDING = 'Your pictures are being drawn. It takes about five minutes. Refresh this page in a few minutes to see them.';
 
 /** Batch 68 (Phase 2a): one video's voice, in plain words. */
@@ -754,6 +761,7 @@ export function adViewModel(
     downloads: picturesPending ? [] : downloadGroups({ cards, video }),
     ...(ld && video && opts?.voice ? { voice: opts.voice } : {}),
     ...(picturesPending ? { picturesPending: true } : {}),
+    ...(ad.angle === '17' && ad.texts.story?.photo && !picturesPending ? { libraryPhoto: true } : {}),
   };
 }
 

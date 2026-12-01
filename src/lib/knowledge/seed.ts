@@ -1300,6 +1300,22 @@ export const SEED: readonly SeedEntry[] = [
     ],
     answer: 'Ads that look alike tire the same people quickly, so your three ads are made different: a different kind of landlord, a different reason to get in touch, a different kind of ad (a video, a swipe-through and a picture ad), a different look and a different first picture. The example property is shown a different way on each, always labelled. Each new set tells stories you have not had in your last two sets, and avoids the ones other customers near you are running. We check every set before you see it.',
   },
+  // ── The photo library (draft for Zac to approve; no figure typed) ──
+  {
+    slug: 'adpack_photo_library',
+    from: 'The photo library (1 Dec 2026), lead database ad route: when the customer adds no photos of their own, the picture ads open on a photo of a furnished room from the library; a different one each set, never one another customer nearby is using; the customer’s own photos always come first; photos with a TV logo or anything identifying are never used',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Where does the photo on my picture ad come from?',
+    variants: [
+      'Is that my property in the ad?',
+      'Can I use my own photos in my ads?',
+      'Why is there a room photo on my ad when I did not add one?',
+      'Will another company near me have the same photo?',
+    ],
+    answer: 'If you did not add photos of your own, your picture ads open on a photo of a furnished room from our library. It is not your property, so it never claims to be. Each new set uses a different photo, and we never give you one that another customer near you is using. To use your own, add your photos when you make your next ads: your own photos always come first.',
+  },
   // ── Ad engine v2, step 1: the still ads (draft for Zac to approve; no figure typed) ──
   {
     slug: 'adpack_pictures',
