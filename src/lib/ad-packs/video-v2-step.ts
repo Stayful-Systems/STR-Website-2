@@ -52,6 +52,10 @@ import { StoreError, type AdFileRef, type PackAdRow, type PackRow } from './stor
 import { fitsCap } from './settings.ts';
 import { isVoiceKey } from './voices.ts';
 import { monthStartIso } from './month.ts';
+import { KIT_VIDEO_FILES, KIT_VIDEO_SCRIPT, kitVideoPart, type KitVideoPart } from './kit-video.ts';
+import { stillsFiguresFor } from './stills-step.ts';
+import { coverageOfPack } from './coverage.ts';
+import { libraryFileOf } from './photo-library.ts';
 
 /** The renderer files the two new videos need (notice.py too: its caption pages are imported, not copied). */
 export const RENDERER_FILES_V2 = [
@@ -155,10 +159,45 @@ async function makeVideo(deps: RenderDeps, row: RenderRow, pack: PackRow, kind: 
       phoneFrames.push(`assets/phone-${i + 1}.png`);
     }
   }
+  // 1 Dec 2026: a video that tells its own angle is drawn as the kit's frames, moving (kit-video.ts), with the pack's own
+  // figures and the photo behind its hook; when the figures cannot be read it stays the phone recording.
+  let kit: KitVideoPart | null = null;
+  let photo: string | null = null;
+  if (kind === 'phone' && ad.texts.story) {
+    let figures = null;
+    try {
+      figures = await stillsFiguresFor(deps, pack, row.version, brand);
+    } catch {
+      figures = null;
+    }
+    kit = kitVideoPart({ story: ad.texts.story, figures, company: brand.company, coverage: coverageOfPack(pack) });
+    if (kit) {
+      if (brand.photos && brand.photos.length > 0) {
+        const a = await fetchAsset(deps, brand.photos[0], 'assets/photo');
+        if (a) {
+          assets.push(a);
+          photo = a.path;
+        }
+      }
+      const libId = photo === null ? ads.find((a) => a.angle === '17' && a.version === row.version)?.texts.story?.photo : undefined;
+      const file = libId ? libraryFileOf(libId) : null;
+      if (file) {
+        try {
+          const [got] = await deps.rendererFiles([file]);
+          if (got && got.content.byteLength > 0) {
+            assets.push({ path: 'assets/photo.jpg', content: got.content });
+            photo = 'assets/photo.jpg';
+          }
+        } catch {
+          photo = null; // no photo: the hook is drawn on a wash of the customer's colour
+        }
+      }
+    }
+  }
   const brief = buildBriefV2({
     // 30 Nov 2026: a video on its own catalogue angle carries that angle's concept.
     conceptId: kind === 'phone' && ad.texts.story && ad.conceptId ? ad.conceptId : kind === 'phone' ? '5b-tenant-leaving' : '17-rules-changed',
-    format: kind === 'phone' ? 'phone_recording' : 'loupe',
+    format: kit ? 'kit_video' : kind === 'phone' ? 'phone_recording' : 'loupe',
     company: brand.company,
     colour: brand.colour,
     logo,
@@ -170,9 +209,10 @@ async function makeVideo(deps: RenderDeps, row: RenderRow, pack: PackRow, kind: 
     phoneFrames,
     targets: example.targets as LoupeTarget[],
     script,
+    ...(kit ? { kit, photo } : {}),
   });
   if (briefV2Problems(brief).length > 0) throw new RenderFail('bad_brief');
-  const files = await deps.rendererFiles(RENDERER_FILES_V2);
+  const files = await deps.rendererFiles(kit ? [...RENDERER_FILES_V2, ...KIT_VIDEO_FILES] : RENDERER_FILES_V2);
 
   const startMs = deps.now().getTime();
   const sandboxMax = Math.min(effectiveMax, Math.floor(ROUTE_MAX_SECONDS - ROUTE_RESERVE_SECONDS - (startMs - spend.startedMs) / 1000));
@@ -194,7 +234,7 @@ async function makeVideo(deps: RenderDeps, row: RenderRow, pack: PackRow, kind: 
     } catch {
       throw new RenderFail('sandbox_failed');
     }
-    const script = kind === 'phone' ? 'ad-render/report_walk.py' : 'ad-render/loupe.py';
+    const script = kit ? KIT_VIDEO_SCRIPT : kind === 'phone' ? 'ad-render/report_walk.py' : 'ad-render/loupe.py';
     const steps: { cmd: string; args: string[]; sudo?: boolean; env?: Record<string, string>; capMs: number; fail: string }[] = [
       { cmd: 'apt-get', args: ['update', '-qq'], sudo: true, capMs: 90_000, fail: 'sandbox_failed' },
       { cmd: 'apt-get', args: ['install', '-y', '-qq', '--no-install-recommends', 'ffmpeg'], sudo: true, env: { DEBIAN_FRONTEND: 'noninteractive' }, capMs: 150_000, fail: 'ffmpeg_failed' },

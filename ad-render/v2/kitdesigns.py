@@ -18,8 +18,15 @@ from PIL import Image, ImageDraw, ImageFilter
 from kit import Sprite, font, money, wrap, pill, plain_block, drop_shadow
 from palette import mix, pick_text, WHITE, BLACK
 
-SIZES = {"1x1": (1080, 1080), "4x5": (1080, 1350), "9x16": (1080, 1920)}
-SAFE = {"1x1": (60, 1030), "4x5": (70, 1290), "9x16": (290, 1240)}
+SIZES = {"1x1": (1080, 1080), "4x5": (1080, 1350), "9x16": (1080, 1920), "9x16v": (1080, 1920)}
+# "9x16v": the video frame (kit_video.py). The captions sit under it (to y=1250), so its content stops at y=1060.
+SAFE = {"1x1": (60, 1030), "4x5": (70, 1290), "9x16": (290, 1240), "9x16v": (290, 1060)}
+
+
+def _ease(p):
+    """Ease out (cubic) of a progress 0..1; 1 is the finished frame the stills draw."""
+    p = 0.0 if p < 0 else 1.0 if p > 1 else p
+    return 1 - (1 - p) ** 3
 LEFT = 64
 
 
@@ -64,7 +71,7 @@ def _fit_size(text, style, size, maxw, floor):
 
 
 # ------------------------------------------------------------------ B002: one big number
-def big(b, pal, logo, size, amount, lines, sub=None, cta=True):
+def big(b, pal, logo, size, amount, lines, sub=None, cta=True, p=1.0):
     W, H = SIZES[size]
     y0, y1 = SAFE[size]
     sp = Sprite(W, H)
@@ -72,10 +79,17 @@ def big(b, pal, logo, size, amount, lines, sub=None, cta=True):
     y = brand_mark(sp, LEFT, y0, pal, b["brand"]["company"], logo, tagline=b.get("tagline"))
     sp.text((LEFT, y), b["label"], "M", 34, (70, 78, 72), "label", anchor="lt")
     num = money(amount)
-    ns = _fit_size(num, "B", {"1x1": 230, "4x5": 260, "9x16": 260}[size], W - 120, 150)
+    ns = _fit_size(num, "B", {"1x1": 230, "4x5": 260, "9x16": 260, "9x16v": 220}[size], W - 120, 150)
     block_h = int(ns * 1.05) + len(lines) * 84 + (60 if sub else 0) + (150 if cta else 0)
     top = max(y + 70, y0 + (y1 - y0 - block_h) // 2 + 30)
-    sp.text((W / 2, top + ns * 0.52), num, "B", ns, (24, 30, 26), "headline", anchor="mm")
+    e = _ease(p)
+    if e >= 0.999:
+        sp.text((W / 2, top + ns * 0.52), num, "B", ns, (24, 30, 26), "headline", anchor="mm")
+    else:
+        # the video: the number lands (grows from 70% and fades in); never a different amount on the way
+        sz = max(20, int(ns * (0.7 + 0.3 * e)))
+        ink = mix((24, 30, 26), mix(pal["brand"], WHITE, 0.86), 1 - e)
+        sp.text((W / 2, top + ns * 0.52), num, "B", sz, ink, "headline", anchor="mm")
     yy = top + int(ns * 1.05) + 20
     for ln in lines:
         ls = _fit_size(ln, "S", 60, W - 140, 44)
@@ -92,7 +106,7 @@ def big(b, pal, logo, size, amount, lines, sub=None, cta=True):
 
 
 # ------------------------------------------------------------------ B008: the receipt
-def ledger(b, pal, logo, size, cta=True):
+def ledger(b, pal, logo, size, cta=True, p=1.0):
     W, H = SIZES[size]
     y0, y1 = SAFE[size]
     sp = Sprite(W, H)
@@ -104,9 +118,10 @@ def ledger(b, pal, logo, size, cta=True):
     sp.text((LEFT, y), b["label"], "M", 34, light2, "label", anchor="lt")
     y += 70
     rows = b["figures"]["breakdown"]["rows"]
-    rh = {"1x1": 92, "4x5": 112, "9x16": 108}[size]
+    rh = {"1x1": 92, "4x5": 112, "9x16": 108, "9x16v": 96}[size]
     d = sp.draw()
-    for r in rows:
+    shown = len(rows) if p >= 1 else int(len(rows) * max(0.0, p)) + 1
+    for r in rows[:shown]:
         total = r["kind"] == "total"
         if total:
             d.line((LEFT, y - 8, W - LEFT, y - 8), fill=light2, width=3)
@@ -118,6 +133,9 @@ def ledger(b, pal, logo, size, cta=True):
         if not total:
             d.line((LEFT, y - 2, W - LEFT, y - 2), fill=rule, width=2)
     left = b["figures"]["left"]
+    if p < 1:
+        cta = False
+        left = None
     if left and left["amount"] > 0:
         y += 16
         sp.text((W / 2, y), "vs " + money(left["amount"]) + "/mo " + left["title"].lower(), "M", 36, light2, "label", anchor="mt")
@@ -129,7 +147,7 @@ def ledger(b, pal, logo, size, cta=True):
 
 
 # ------------------------------------------------------------------ 5b: the bar race
-def race(b, pal, logo, size, empty=False, cta=True):
+def race(b, pal, logo, size, empty=False, cta=True, p=1.0):
     W, H = SIZES[size]
     y0, y1 = SAFE[size]
     sp = Sprite(W, H)
@@ -142,30 +160,33 @@ def race(b, pal, logo, size, empty=False, cta=True):
     f = b["figures"]
     left = (f.get("empty") if empty else f["left"]) or {"title": "Rent from a tenant", "amount": 0, "sub": ""}
     right = f["right"]
-    top = y + {"1x1": 40, "4x5": 90, "9x16": 90}[size]
+    top = y + {"1x1": 40, "4x5": 90, "9x16": 90, "9x16v": 30}[size]
     sp.text((LEFT, top), "As a short-term let:", "AN", 96, tint, "headline", anchor="lt")
     top += 136
     sp.text((LEFT, top), b["label"], "M", 34, mix(on, bg, 0.25), "label", anchor="lt")
     top += 76
     maxw = W - LEFT * 2
     d = sp.draw()
-    for title, amt, colour, sub in ((left["title"], left["amount"], tint2, left.get("sub", "")), (right["title"], right["amount"], tint, right.get("sub", ""))):
+    for k, (title, amt, colour, sub) in enumerate( ((left["title"], left["amount"], tint2, left.get("sub", "")), (right["title"], right["amount"], tint, right.get("sub", "")))):
+        # the video: the tenant bar runs out first, then the short-term let's; each amount shows once its bar is out
+        pk = 1.0 if p >= 1 else _ease((p - 0.45 * k) / 0.55)
         sp.text((LEFT, top), title, "AS", 42, on, "read", anchor="lt")
         top += 62
-        bw = int(maxw * (amt / max(1, right["amount"]))) if amt > 0 else 0
+        bw = int(maxw * (amt / max(1, right["amount"])) * pk) if amt > 0 else 0
         bh = 112
         if bw > 0:
             d.rectangle((LEFT, top, LEFT + bw, top + bh), fill=colour)
         lab = money(amt)
         inside = bw > font("AN", 96).getlength(lab) + 60
-        sp.text((LEFT + bw - 24 if inside else LEFT + bw + 24, top + bh / 2), lab, "AN", 96, pick_text(colour) if inside else on, "headline", anchor="rm" if inside else "lm")
+        if pk >= 0.999 or amt == 0:
+            sp.text((LEFT + bw - 24 if inside else LEFT + bw + 24, top + bh / 2), lab, "AN", 96, pick_text(colour) if inside else on, "headline", anchor="rm" if inside else "lm")
         top += bh + 14
         if sub:
             sp.text((LEFT, top), "a month, " + sub, "M", 36, mix(on, bg, 0.2), "label", anchor="lt")
             top += 74
-    if cta:
-        p = pill({**pal, "btn": tint, "on_btn": pick_text(tint)}, b["copy"]["photo_compare"]["cta"], 44, W - 160)
-        sp.place(p, (W - p.w) // 2, min(top + 30, y1 - p.h))
+    if cta and p >= 1:
+        btn = pill({**pal, "btn": tint, "on_btn": pick_text(tint)}, b["copy"]["photo_compare"]["cta"], 44, W - 160)
+        sp.place(btn, (W - btn.w) // 2, min(top + 30, y1 - btn.h))
     return sp
 
 
@@ -181,20 +202,20 @@ def _bar(text, size, bg, fg, style="AN", padx=26, pady=14):
     return sp
 
 
-def _cover(photo, W, H):
+def _cover(photo, W, H, zoom=1.0):
     iw, ih = photo.size
-    r = max(W / iw, H / ih)
+    r = max(W / iw, H / ih) * max(1.0, zoom)
     cw, ch = W / r, H / r
     x0, y0 = (iw - cw) / 2, (ih - ch) / 2
     return photo.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize((W, H), Image.BICUBIC).convert("RGBA")
 
 
-def bars(b, pal, logo, size, lines, photo=None, cta=False, small=None):
+def bars(b, pal, logo, size, lines, photo=None, cta=False, small=None, zoom=1.0):
     """Hook or CTA in the bold notice look: up to four Anton lines on bars, left aligned, low in the frame."""
     W, H = SIZES[size]
     y0, y1 = SAFE[size]
     sp = Sprite(W, H)
-    sp.im = _cover(photo, W, H) if photo is not None else wash(W, H, pal)
+    sp.im = _cover(photo, W, H, zoom) if photo is not None else wash(W, H, pal)
     tint = mix(pal["brand"], WHITE, 0.72)
     tint2 = mix(pal["brand"], WHITE, 0.55)
     deep = pal["deep"]
@@ -213,7 +234,7 @@ def bars(b, pal, logo, size, lines, photo=None, cta=False, small=None):
     chip.text((x, 48), chip_text, "AS", 40, pick_text(deep), "label", anchor="lm")
     sp.place(chip, LEFT, y0)
     # the lines: wrap each to fit, Anton, biggest that fits four bars in the frame
-    size_px = {"1x1": 104, "4x5": 116, "9x16": 116}[size]
+    size_px = {"1x1": 104, "4x5": 116, "9x16": 116, "9x16v": 104}[size]
     colours = [(tint, pick_text(tint)), (WHITE, (26, 26, 25)), (tint2, pick_text(tint2))]
     room = y1 - y0 - 130
     while True:

@@ -452,3 +452,21 @@ reverse-search one. Their own photos always come first.
 - **Screen.** `LIBRARY_PHOTO_LINE` under such a photo ad; the start form's photo help on this route is `PHOTOS_HELP_LD`.
 - **Knowledge.** Draft `adpack_photo_library` and a "Photo library" line in `service-facts.ts`.
 
+# Kit videos (lead database route, Zac 1 Dec 2026)
+
+The video of a pack whose ads tell their own angles (`texts.story` on 5b) is drawn as the kit's frames, moving, instead of
+the phone recording: `ad-render/v2/kit_video.py` (brief v2, format `kit_video`, out prefix `phone`, so storage, slots and
+checks are unchanged). L1 the hook on Anton bars over the photo (customer's own, else the library photo on 17's story;
+slow zoom), L2 and L3 two proofs from the video's telling (`proofs`: race / big / ledger / bigq / big0, built on screen:
+bars race out, the number lands, the ledger fills line by line; a slow push-in), L4 the third line on bars over the photo,
+L5 the CTA bars. 0.25 s cross-fade per scene. Frames are kitdesigns' `9x16v` size (content to y=1060, captions under it).
+
+- **TS.** `kit-video.ts` (`kitVideoPart`: telling via `usableTelling`, figures/label/CTA from `buildStillsBrief` and
+  `storyStillsCopy`, the same words the stills use; null without figures, then the phone recording stays). Wired in
+  `video-v2-step.ts makeVideo` for kind `phone`; renderer files `RENDERER_FILES_V2` + `KIT_VIDEO_FILES`. `brief-v2.ts`
+  accepts `kit_video` with `kit` and `photo`.
+- **kitdesigns.** `p` (0..1 build progress) on `big`, `ledger`, `race`; `zoom` on `bars`. `p=1` is exactly the stills' frame.
+  The race shows each amount only once its bar is out; the big number grows in (never a different amount on the way).
+- **Tests.** `ad-render/tests/test_v2_kit_video.py`; `video-v2-step.test.ts` (story pack → kit video brief; older pack →
+  phone recording). Knowledge: draft `adpack_ld_video`, a "Video" line in `service-facts.ts`.
+

@@ -1300,6 +1300,22 @@ export const SEED: readonly SeedEntry[] = [
     ],
     answer: 'Ads that look alike tire the same people quickly, so your three ads are made different: a different kind of landlord, a different reason to get in touch, a different kind of ad (a video, a swipe-through and a picture ad), a different look and a different first picture. The example property is shown a different way on each, always labelled. Each new set tells stories you have not had in your last two sets, and avoids the ones other customers near you are running. We check every set before you see it.',
   },
+  // ── Kit videos (draft for Zac to approve; no figure typed) ──
+  {
+    slug: 'adpack_ld_video',
+    from: 'Kit videos (1 Dec 2026), lead database ad route: the video is drawn in the ad kit’s style in the customer’s colours: a bold opening line over a room photo (the customer’s own, else the library’s), the example figures building on screen (bars racing out, one big take-home figure, or every cost taken off line by line, depending on the angle), another line over the photo and the button, with voiceover and captions; falls back to the calculator on a phone and the example report when the figures cannot be read',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What does the video in my ad pack show?',
+    variants: [
+      'What is in my video ad?',
+      'Why does my video show a room and not my calculator?',
+      'Can I change the photo in my video?',
+      'Why are the numbers moving in my video?',
+    ],
+    answer: 'Your video opens with a bold line over a photo of a furnished room, then builds the example figures on screen: two bars racing out, one take-home figure, or every cost taken off line by line, depending on the story the ad tells. It ends on the button to your free income report, with your voiceover and captions throughout. The photo is your own if you added photos when you made your ads, otherwise one from our library. The figures are always one labelled example.',
+  },
   // ── The photo library (draft for Zac to approve; no figure typed) ──
   {
     slug: 'adpack_photo_library',
