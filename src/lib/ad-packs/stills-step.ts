@@ -20,6 +20,7 @@
  *
  * Pure: no network, no database, no server-only.
  */
+import { libraryFileOf } from './photo-library.ts';
 import type { AnalysisResult } from '../types.ts';
 import { mergeStillsChecks } from './checks.ts';
 import { coverageOfPack } from './coverage.ts';
@@ -136,14 +137,29 @@ async function makeStills(deps: RenderDeps, row: RenderRow, pack: PackRow, setti
       logo = a.path;
     }
   }
-  // 1 Dec 2026: the customer's own first photo, for the kit's photo-led frames (the bold hook). None: those frames use a
-  // wash of the customer's colour. Never a Stayful photo (the pack's photos are only ever the customer's own uploads).
+  // 1 Dec 2026: the customer's own first photo, for the kit's photo-led frames (the bold hook). None of their own: the
+  // library photo chosen at generation (texts.story.photo, photo-library.ts), only that one file copied in. Neither: those
+  // frames use a wash of the customer's colour.
   let photo: string | null = null;
   if (s17 && s3a && brand.photos && brand.photos.length > 0) {
     const a = await fetchAsset(deps, brand.photos[0], 'assets/photo');
     if (a) {
       assets.push(a);
       photo = a.path;
+    }
+  }
+  if (s17 && s3a && photo === null && s17.photo) {
+    const file = libraryFileOf(s17.photo);
+    if (file) {
+      try {
+        const [got] = await deps.rendererFiles([file]);
+        if (got && got.content.byteLength > 0) {
+          assets.push({ path: 'assets/photo.jpg', content: got.content });
+          photo = 'assets/photo.jpg';
+        }
+      } catch {
+        photo = null; // a missing library file draws the wash, never fails the render
+      }
     }
   }
   const brief = buildStillsBrief({ company: brand.company, colour: normaliseColour(brand.colour), logo, photo, figures, copy, outputs: plan, empty });

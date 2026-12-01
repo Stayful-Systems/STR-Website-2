@@ -46,6 +46,7 @@
  *
  * Pure: no network, no database, no server-only.
  */
+import { pickLibraryPhoto } from './photo-library.ts';
 import { createHash } from 'node:crypto';
 import { UNIT_COST_SEED } from '../credit/costs.ts';
 import { monthStartIso } from './month.ts';
@@ -1079,6 +1080,8 @@ export function createAdPackEngine(deps: GenerateDeps) {
       /** 30 Nov 2026: the customer's last set as planned (texts.story), and the angles of their last two sets. */
       let previousStories: { slot: Angle; story: StoryPlan }[] = [];
       let recentAngles: string[] = [];
+      /** 1 Dec 2026: the library photos of the customer's last two sets. */
+      let recentPhotos: string[] = [];
       const voiceMode: VoiceMode = input.voiceMode ?? pack?.voiceMode ?? 'mix';
       const voiceChoices: VoiceKey[] = (input.voiceChoices ?? pack?.voiceChoices ?? []).filter(isVoiceKey);
       if (route === 'leaddb') {
@@ -1092,6 +1095,7 @@ export function createAdPackEngine(deps: GenerateDeps) {
           // The angles of the last two sets, from their codes (an older pack's '5b' is the tenant angle, 5).
           const twoSets = (await store.listAds(ownerId, pack.id)).filter((a) => a.version >= pack.version - 1);
           recentAngles = twoSets.map((a) => parseCode(a.code)?.angle ?? a.angle).map((x) => (x === '5b' ? '5' : x));
+          recentPhotos = twoSets.flatMap((a) => (a.texts.story?.photo ? [a.texts.story.photo] : []));
         }
         let areaRecent: VoiceKey[] = [];
         if (!('error' in source) && store.otherVoicesInArea) {
@@ -1169,6 +1173,20 @@ export function createAdPackEngine(deps: GenerateDeps) {
           }
         }
         packPlan = planPack({ seed: `${ownerId}:${version}`, route, recent: recentAngles, area: areaAngles, previous: previousStories, videoBase: look?.base ?? 'cream', videoFrame: look?.frame ?? 'a', videoVoice: ldVoices?.phone ?? null });
+        // 1 Dec 2026: the photo library. With no photo of their own, the picture ads open on a library photo the customer's
+        // last two sets and the area's other customers are not using (photo-library.ts). Their own photo always wins.
+        if ((input.photos ?? []).length === 0) {
+          let areaPhotos: string[] = [];
+          if (store.otherPhotosInArea) {
+            try {
+              areaPhotos = await store.otherPhotosInArea(ownerId, lookKey(coverageFor(input, source.areaLabel), source.areaKey));
+            } catch {
+              areaPhotos = [];
+            }
+          }
+          const photo = pickLibraryPhoto({ seed: `${ownerId}:${version}`, recent: recentPhotos, area: areaPhotos });
+          if (photo) packPlan = { ...packPlan, bySlot: { ...packPlan.bySlot, '17': { ...packPlan.bySlot['17'], photo } } };
+        }
       }
       const story = packPlan?.bySlot ?? null;
       const previousAttrs = previousStories.map((p) => ({ slot: p.slot, attributes: p.story.attributes }));

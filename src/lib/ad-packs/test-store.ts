@@ -292,6 +292,20 @@ export class MemoryAdPackStore implements AdPackStore {
     return out;
   }
 
+  /** Photo library: the library photos of other owners' latest lead database photo ads in the area. */
+  async otherPhotosInArea(ownerId: string, areaKey: string) {
+    const out: string[] = [];
+    for (const p of this.packs.values()) {
+      if (p.ownerId === ownerId || p.route !== 'leaddb') continue;
+      if (areaKey === UK_LOOK_KEY ? p.coverage !== 'uk' : p.areaKey !== areaKey || p.coverage === 'uk') continue;
+      for (const a of this.ads.values()) {
+        const photo = a.packId === p.id && a.version === p.version && a.angle === '17' ? a.texts.story?.photo : undefined;
+        if (photo) out.push(photo);
+      }
+    }
+    return out;
+  }
+
   /** Three different angles: the angle codes of other owners' latest lead database ads in the area. */
   async otherAnglesInArea(ownerId: string, areaKey: string) {
     const out: string[] = [];

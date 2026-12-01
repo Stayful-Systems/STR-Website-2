@@ -41,6 +41,8 @@ const AD_RENDER_FILES = [
   "ad-render/v2/*.py",
   "ad-render/*.txt",
   "ad-render/fonts/*",
+  // 1 Dec 2026: the photo library (only the chosen photo is copied into a render).
+  "ad-render/library/*.jpg",
   // Batch 55 step 5: the worker also draws the example report (the PDF's fonts) and the 3a carousel (the card fonts).
   ...PDF_ASSETS,
   ...AD_PACK_FONTS,

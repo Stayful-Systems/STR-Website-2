@@ -9,7 +9,7 @@ import { CoveragePicker, type CoveragePickerProps } from "./CoveragePicker";
 import { BrandCard, brandCardProblems, type BrandCardValue } from "./BrandCard";
 import { shrinkIfNeeded } from "@/lib/images/shrink-client";
 import { Alert, btnPrimary, btnSecondary, Calm, card, fieldCls, INK, SOFT, StickyBar } from "./ui";
-import { AREA_HINT, AREA_LABEL, AREA_PLACEHOLDER, areaPreviewView, MAKING_ADS_TEXT, NO_LOGO_TEXT, PHOTOS_HELP, PHOTOS_TITLE, REGEN_BUTTON, START_BUTTON, START_BUTTON_AGAIN, START_NOTE_LD, VOICE_STEP_HELP, VOICE_STEP_HELP_LD, VOICE_STEP_TITLE, VOICE_STEP_TITLE_LD, type AreaPreviewView } from "./view";
+import { AREA_HINT, AREA_LABEL, AREA_PLACEHOLDER, areaPreviewView, MAKING_ADS_TEXT, NO_LOGO_TEXT, PHOTOS_HELP, PHOTOS_HELP_LD, PHOTOS_TITLE, REGEN_BUTTON, START_BUTTON, START_BUTTON_AGAIN, START_NOTE_LD, VOICE_STEP_HELP, VOICE_STEP_HELP_LD, VOICE_STEP_TITLE, VOICE_STEP_TITLE_LD, type AreaPreviewView } from "./view";
 
 /**
  * Batch 38c: the form that makes the ads. For a first time it asks three small
@@ -170,7 +170,7 @@ export function StartForm(p: StartFormProps) {
       <details className={`${card} group`} open={photos.length > 0}>
         <summary className={`flex min-h-11 cursor-pointer items-center text-lg font-semibold ${INK}`}>{PHOTOS_TITLE}</summary>
         <div className="mt-3">
-          <p className={`text-base leading-relaxed ${SOFT}`}>{PHOTOS_HELP}</p>
+          <p className={`text-base leading-relaxed ${SOFT}`}>{usesCoverage ? PHOTOS_HELP_LD : PHOTOS_HELP}</p>
           {photos.length > 0 ? (
             <ul className="mt-3 grid grid-cols-2 gap-3">
               {photos.map((x) => (

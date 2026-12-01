@@ -21,6 +21,7 @@
  *
  * Pure: no network, no database, no server-only.
  */
+import { isLibraryPhotoId } from './photo-library.ts';
 import type { Angle } from './codes.ts';
 import { ANGLE_CARDS, STORY_ANGLES, type AngleCard, type PackFormat, type StoryAngle, type Telling } from './angle-cards.ts';
 import { evaluate, packDifferences, UNKNOWN, type AdAttributes, type Difference } from './difference.ts';
@@ -78,6 +79,8 @@ export type StoryPlan = {
   /** Photo ad: its two pictures. Carousel and video: none. */
   layouts: PhotoLayout[];
   attributes: AdAttributes;
+  /** 1 Dec 2026: the library photo (photo-library.ts id) the picture ads open on when the customer has none of their own. */
+  photo?: string;
 };
 
 export type PlanInput = {
@@ -284,5 +287,6 @@ export function parseStory(raw: unknown, parseAttrs: (r: unknown) => AdAttribute
   const layouts = Array.isArray(o.layouts) ? o.layouts.filter((l): l is PhotoLayout => (PHOTO_LAYOUTS as readonly string[]).includes(l as string)) : [];
   const attributes = parseAttrs(o.attributes);
   if (!attributes) return null;
-  return { angle: o.angle as StoryAngle, format: o.format, telling: o.telling as Telling, look: o.look as StillsLook, layouts, attributes };
+  const photo = isLibraryPhotoId(o.photo) ? { photo: o.photo } : {};
+  return { angle: o.angle as StoryAngle, format: o.format, telling: o.telling as Telling, look: o.look as StillsLook, layouts, attributes, ...photo };
 }

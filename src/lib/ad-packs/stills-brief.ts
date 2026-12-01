@@ -107,7 +107,7 @@ export function stillsPath(ownerId: string, packId: string, version: number, fil
 
 export type StillsBrief = {
   version: 3;
-  /** 1 Dec 2026: `photo`, optional, the customer's own photo (assets/photo) for the kit's photo-led frames. Never Stayful's. */
+  /** 1 Dec 2026: `photo`, optional, the photo for the kit's photo-led frames (assets/photo): the customer's own, else the library's. */
   brand: { company: string; colour: string; logo: string | null; photo?: string | null };
   label: string;
   stamp: string;

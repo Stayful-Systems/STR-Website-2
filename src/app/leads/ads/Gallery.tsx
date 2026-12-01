@@ -7,7 +7,7 @@ import { DownloadAll, DownloadMenu } from "./Downloads";
 import { EXAMPLE_NOTE, FEED_LABEL, formatLine, MORE_WORDINGS, mockupProps, STORY_LABEL, voiceLine, type PageIdentity } from "./review-copy";
 import { VideoBlock, VideoPlayer, VideoVoice } from "./VideoBlock";
 import { btnSecondary, INK, SOFT, Spinner } from "./ui";
-import { PICTURES_PENDING, type AdCardVm, type AdVm, type CopyItem, type VideoVm, type VoiceVm } from "./view";
+import { LIBRARY_PHOTO_LINE, PICTURES_PENDING, type AdCardVm, type AdVm, type CopyItem, type VideoVm, type VoiceVm } from "./view";
 
 /**
  * Batch 38c: the three ads, one card each: its name, the picture or the video,
@@ -97,6 +97,8 @@ export function AdCard({ ad, pack, voice }: { ad: AdVm; pack: { id: string; vers
       ) : ad.cards.length > 0 ? (
         <PictureStrip ad={ad} cards={ad.cards} />
       ) : null}
+
+      {ad.libraryPhoto ? <p className={`text-sm leading-snug ${SOFT}`}>{LIBRARY_PHOTO_LINE}</p> : null}
 
       {ad.video && ad.voice ? <VideoVoice key={`${pack.version}:${ad.voice.current ?? ""}`} packId={pack.id} version={pack.version} voice={ad.voice} ready={ad.video.card.state === "ready"} /> : null}
 
