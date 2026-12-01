@@ -3,6 +3,8 @@ import { cache } from "react";
 import { after } from "next/server";
 import { notFound } from "next/navigation";
 import EstimatePage from "@/app/estimate/page";
+import ContactOnlyForm from "./ContactOnlyForm";
+import { funnelAdMode } from "@/lib/ad-reports/contact-only-server";
 import { funnelPageByToken, ownPublicFunnelByToken, type PublicFunnel } from "@/lib/funnels";
 import { raiseFunnelAlertById } from "@/lib/funnels/alerts";
 import { firstPausedHit } from "@/lib/funnels/caps";
@@ -182,6 +184,23 @@ export default async function FunnelPage({
   // here rather than in the browser so nothing unvalidated reaches the form,
   // and never including consent.
   const prefill = parseFunnelPrefill(query);
+  // Batch 69: the ad code and utm_*/fbclid from the landing link, strings only.
+  const sources: Record<string, string> = {};
+  for (const key of ["ad", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"]) {
+    const v = query[key];
+    const one = Array.isArray(v) ? v[0] : v;
+    if (typeof one === "string" && one) sources[key] = one.slice(0, 200);
+  }
+
+  // Batch 69: an ad landlord of a member whose reports are not running gets the
+  // short contact form. Live views only; fails open to the full form.
+  if (resolved.view === "live" && sources.ad && (await funnelAdMode(resolved.funnel, sources.ad)) === "contact_only") {
+    return (
+      <div style={style}>
+        <ContactOnlyForm token={token} brand={resolved.funnel.brand} name={brandName(resolved.funnel.brand)} sources={sources} />
+      </div>
+    );
+  }
 
   return (
     <div style={style}>
@@ -209,6 +228,7 @@ export default async function FunnelPage({
       <EstimatePage
         funnel={funnelMode}
         prefill={prefill}
+        sources={sources}
         initialResult={previewReport ? DEMO_MAP.manchester : undefined}
       />
     </div>

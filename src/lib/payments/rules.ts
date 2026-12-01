@@ -18,7 +18,7 @@
  */
 import { monthlyPence } from '../billing/churn.ts';
 
-export type PaymentKind = 'starter_pack' | 'topup' | 'auto_topup' | 'subscription';
+export type PaymentKind = 'starter_pack' | 'topup' | 'auto_topup' | 'subscription' | 'ad_report_block';
 
 export interface PaymentRecord {
   /** 'pi:<payment intent>' or 'inv:<invoice>': the row's key, so a second copy changes nothing. */
@@ -50,6 +50,8 @@ export interface RefundRecord {
 export function paymentKindFor(metadata: { kind?: string | null; auto?: string | null } | null | undefined): Exclude<PaymentKind, 'subscription'> | null {
   if (metadata?.kind === 'starter_pack') return 'starter_pack';
   if (metadata?.kind === 'topup') return metadata.auto === '1' ? 'auto_topup' : 'topup';
+  // Batch 69: a prepaid block of ad reports.
+  if (metadata?.kind === 'ad_report_block') return 'ad_report_block';
   return null;
 }
 

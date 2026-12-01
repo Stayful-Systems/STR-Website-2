@@ -13,7 +13,7 @@ import type { PaymentRecord, RefundRecord } from './rules';
  * each refund queues the member for Monday (Total paid, First payment).
  */
 
-const REASON: Record<PaymentRecord['kind'], FunnelReason> = { starter_pack: 'starter_pack', topup: 'topup', auto_topup: 'topup', subscription: 'plan' };
+const REASON: Record<PaymentRecord['kind'], FunnelReason> = { starter_pack: 'starter_pack', topup: 'topup', auto_topup: 'topup', subscription: 'plan', ad_report_block: 'topup' };
 
 const warnedAt = new Map<string, number>();
 function warn(message: string): void {

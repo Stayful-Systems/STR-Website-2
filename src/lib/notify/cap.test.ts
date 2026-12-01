@@ -87,3 +87,35 @@ test('Batch 35: the ad sheet quiet email takes the daily slot and has no switch 
   assert.equal(slotFor('ad_sheet_quiet'), 'daily');
   assert.deepEqual(SWITCHES_BEHIND.ad_sheet_quiet, []);
 });
+
+test('Batch 69: the billing class exempts nothing that is capped, and takes no slot', async () => {
+  const { capExempt, BILLING_KINDS, SLOT_FOR: slots } = await import('./cap.ts');
+  assert.deepEqual([...BILLING_KINDS], ['ad_report_billing']);
+  assert.equal(capExempt('ad_report_billing'), true);
+  assert.equal(capExempt('nonsense'), false);
+  // No existing SendKind is exempt, and the billing kind is not a SendKind (no slot).
+  for (const k of Object.keys(slots)) assert.equal(capExempt(k), false, k);
+  assert.equal((slots as Record<string, unknown>)['ad_report_billing'], undefined);
+});
+
+test('Batch 69: the cap exemption is reachable only from cap.ts, its test and the ad report alerts', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const { join, relative, sep } = await import('node:path');
+  const root = join(process.cwd(), 'src');
+  const hits: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== 'node_modules') walk(p);
+      } else if (/\.(ts|tsx)$/.test(e.name)) {
+        const text = readFileSync(p, 'utf8');
+        if (text.includes('capExempt') || text.includes('ad_report_billing')) hits.push(relative(root, p).split(sep).join('/'));
+      }
+    }
+  };
+  walk(root);
+  const allowed = (f: string) => f === 'lib/notify/cap.ts' || f === 'lib/notify/cap.test.ts' || /^lib\/ad-reports\/alerts[^/]*\.ts$/.test(f);
+  assert.deepEqual(hits.filter((f) => !allowed(f)), []);
+  assert.ok(hits.includes('lib/ad-reports/alerts.ts'), 'the alerts use it');
+});

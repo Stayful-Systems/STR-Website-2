@@ -163,7 +163,23 @@ export interface WebhookDeps {
    * treated as a top-up, nor its customer written to a profile).
    */
   academy?: AcademyWebhookDeps;
+  /** Batch 69: ad reports (src/lib/ad-reports/stripe-server.ts). Optional: without it the ad_report_* kinds are left alone. */
+  adReports?: AdReportWebhookDeps;
   log?: (msg: string) => void;
+}
+
+/** Batch 69: what the webhook needs for the ad_report_card and ad_report_block kinds. Implementations must not throw. */
+export interface AdReportWebhookDeps {
+  /** The payment method a setup intent saved, or null. */
+  setupPaymentMethod(setupIntentId: string): Promise<string | null>;
+  /** A block's payment succeeded: block paid, Total paid, one receipt (all once only). */
+  blockPaid(p: { userId: string; blockId: string; pi: Stripe.PaymentIntent; size: number }): Promise<unknown>;
+  /** A block's payment failed or was disputed: the block failed, and the decline alerts on the first failure (a dispute also emails the admins). */
+  blockFailed(p: { userId: string; blockId: string; blockNo: number; code: string; disputed: boolean; paymentIntentId?: string }): Promise<unknown>;
+  /** A card was saved: pay any outstanding block. */
+  cardUpdated(userId: string): Promise<unknown>;
+  /** The member's ad reports are on payment_failed or contact_only. */
+  accountNeedsCard(userId: string): Promise<boolean>;
 }
 
 /** Batch 31a: one Academy purchase as the webhook records it (academy_purchases). */
@@ -628,6 +644,28 @@ async function restorePlanDispute(piId: string, pi: Stripe.PaymentIntent | null,
   return { handled: true, note: `plan invoice ${invoice.invoiceId}: ${granted ? `${removedPence}p restored` : 'already restored'}` };
 }
 
+const AD_BLOCK = 'ad_report_block';
+
+function adBlockFacts(pi: Stripe.PaymentIntent | null | undefined): { userId: string; blockId: string; blockNo: number; size: number } | null {
+  if (pi?.metadata?.kind !== AD_BLOCK) return null;
+  const userId = pi.metadata.user_id;
+  const blockId = pi.metadata.block_id;
+  if (!userId || !blockId) return null;
+  return { userId, blockId, blockNo: Number(pi.metadata.block_no) || 0, size: Number(pi.metadata.size) || 0 };
+}
+
+/** Batch 69: a disputed ad report block payment. Null when the charge is not one. */
+async function adReportDispute(dispute: Stripe.Dispute, deps: WebhookDeps): Promise<HandleResult | null> {
+  if (!deps.adReports) return null;
+  const piId = id(dispute.payment_intent);
+  if (!piId) return null;
+  const pi = deps.retrievePaymentIntentStrict ? await deps.retrievePaymentIntentStrict(piId) : await deps.retrievePaymentIntent(piId);
+  const facts = adBlockFacts(pi);
+  if (!facts) return null;
+  await deps.adReports.blockFailed({ userId: facts.userId, blockId: facts.blockId, blockNo: facts.blockNo, code: 'disputed', disputed: true });
+  return { handled: true, note: 'ad report block disputed' };
+}
+
 export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps): Promise<HandleResult> {
   const env = deps.env ?? process.env;
   const log = deps.log ?? ((m: string) => console.log(`[stripe/webhook] ${m}`));
@@ -648,6 +686,18 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
       if (!user && customerId) user = await deps.findUserByCustomer(customerId);
       if (!user && email) user = await deps.findUserByEmail(email);
       if (!user) return { handled: false, note: 'no user for checkout session' };
+
+      // Batch 69: a card saved for ad reports (Checkout in setup mode). Only this kind; everything else falls through unchanged.
+      if (session.mode === 'setup' && session.metadata?.kind === 'ad_report_card') {
+        if (!deps.adReports) return { handled: false, note: 'ad reports not configured' };
+        const siId = id(session.setup_intent);
+        const pm = siId ? await deps.adReports.setupPaymentMethod(siId) : null;
+        if (!pm) return { handled: false, note: 'no payment method on the setup' };
+        await deps.savePaymentMethod(user.id, customerId, pm);
+        await deps.logActivity?.({ userId: user.id, kind: 'ad_report_card_added', dedupeKey: `ad_report_card:${siId}` });
+        await deps.adReports.cardUpdated(user.id);
+        return { handled: true, note: 'ad report card saved' };
+      }
 
       const patch: Record<string, unknown> = {};
       if (customerId) patch.stripe_customer_id = customerId;
@@ -734,6 +784,12 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
 
     case 'payment_intent.succeeded': {
       const pi = event.data.object as Stripe.PaymentIntent;
+      if (pi.metadata?.kind === AD_BLOCK) {
+        const facts = adBlockFacts(pi);
+        if (!deps.adReports || !facts) return { handled: false, note: 'ad report block not configured' };
+        await deps.adReports.blockPaid({ ...facts, pi });
+        return { handled: true, note: 'ad report block paid' };
+      }
       if (pi.metadata?.kind === 'starter_pack') return handleStarterPackPaid(pi, deps);
       if (pi.metadata?.kind !== 'topup') return { handled: false, note: 'not a top-up' };
       const userId = pi.metadata.user_id;
@@ -751,6 +807,16 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
       // Batch 20: what was charged, for Total paid.
       await recordPaymentRow(deps, paymentFromIntent(pi, user.id));
       return { handled: true, note: granted ? 'top-up granted' : 'already granted' };
+    }
+
+    // Batch 69: only an ad report block's payment; no other payment failure is handled here.
+    case 'payment_intent.payment_failed': {
+      const pi = event.data.object as Stripe.PaymentIntent;
+      const facts = adBlockFacts(pi);
+      if (!facts) return { handled: false, note: 'not an ad report block' };
+      if (!deps.adReports) return { handled: false, note: 'ad reports not configured' };
+      await deps.adReports.blockFailed({ userId: facts.userId, blockId: facts.blockId, blockNo: facts.blockNo, code: pi.last_payment_error?.code ?? pi.last_payment_error?.decline_code ?? 'card_declined', disputed: false, paymentIntentId: pi.id });
+      return { handled: true, note: 'ad report block failed' };
     }
 
     case 'invoice.paid': {
@@ -1004,6 +1070,8 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
       const user = await deps.findUserByCustomer(customerId);
       if (!user) return { handled: false, note: 'no user for customer' };
       await deps.savePaymentMethod(user.id, customerId, pm.id);
+      // Batch 69: a new card for a member whose ad reports are waiting on one.
+      if (deps.adReports && (await deps.adReports.accountNeedsCard(user.id))) await deps.adReports.cardUpdated(user.id);
       return { handled: true };
     }
 
@@ -1017,6 +1085,11 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
       // Batch 20: every refund comes off Total paid, whatever the charge was for.
       if (event.type === 'charge.refunded') await recordChargeRefund(deps, event.data.object as Stripe.Charge);
       else await recordDisputeMark(deps, event.data.object as Stripe.Dispute, true);
+      // Batch 69: an ad report block's dispute (other kinds go on below, unchanged).
+      if (event.type === 'charge.dispute.created') {
+        const adBlock = await adReportDispute(event.data.object as Stripe.Dispute, deps);
+        if (adBlock) return adBlock;
+      }
       // Batch 20: a starter pack's credit comes back in the same share as its payment.
       const packClawback = await clawbackPackIfPack(event, deps);
       if (packClawback) return packClawback;

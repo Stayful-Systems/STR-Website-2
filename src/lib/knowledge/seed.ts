@@ -1611,6 +1611,37 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['Why is a deal I saw on Rightmove not listed twice?', 'Does Deals show the same property twice?'],
     answer: 'When the same property is listed on more than one portal we show it once, from the listing we saw first. A deal you have already opened stays yours either way.',
   },
+  // ── Batch 69: ad reports on funnels, card-billed blocks (drafts for Zac to approve; every figure is a setting) ──
+  {
+    slug: 'ad_reports_what',
+    from: 'Batch 69 (SI member ads, Part A): ad reports on a funnel for paid plan members; a landlord who arrives from the member’s own ad gets the report paid from the member’s card, not from credit; switched on at Ads, Reports',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What are ad reports on my funnel?',
+    variants: ['Who can use ad reports?', 'How do I pay for the reports my ads bring in?', 'Why are my ad leads not charged to my credit?'],
+    answer: 'If you run your own Facebook ads to your funnel, you can switch on ad reports. A landlord who arrives from one of your ads, with the code in your link, gets their income report, and you pay for it from your card in prepaid blocks instead of from your credit. Ad reports are for members on a paid plan who own a funnel. Every other lead on your funnel is charged exactly as before.',
+  },
+  {
+    slug: 'ad_reports_blocks',
+    from: 'Batch 69 (SI member ads, Part A): blocks of ad_report_block_size reports at ad_report_price_pence each charged to the saved card; the next block when ad_report_recharge_left are left; a daily limit of ad_report_daily_cap reports; unused reports carry over; no refunds',
+    category: 'credit_billing',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'How are ad reports charged?',
+    variants: ['How much does a block of ad reports cost?', 'When is my card charged for ad reports?', 'Do unused ad reports run out?', 'Are failed ad reports charged?', 'Is there a limit on ad reports a day?'],
+    answer: 'Ad reports are bought in blocks of {ad_report_block_size} reports at {ad_report_cost} each, charged to the card you save. The next block is charged when {ad_report_recharge_left} reports are left, so your ads never stop for lack of one. Reports you have not used stay for later, and paid blocks are not refunded. A report that fails, comes back with too little data or is a repeat of the same landlord is free and does not use one of your reports. Up to {ad_report_daily_cap} ad reports can start in a UK day.',
+  },
+  {
+    slug: 'ad_reports_declines',
+    from: 'Batch 69 (SI member ads, Part A): a declined block payment; reports keep running while some are left, then held; after ad_report_grace_hours hours landlords from ads see a short contact form; alerts by email and text; the card is updated at /account/billing',
+    category: 'credit_billing',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What happens if my card is declined for ad reports?',
+    variants: ['My ad report payment failed, what now?', 'Why are my ad leads only leaving their details?', 'How do I fix my card for ad reports?', 'Will I be told if the card fails?'],
+    answer: 'If a block payment is declined, reports keep running while you still have some left, and landlords from your ads wait for their report once you have none. We email and text you at once and again before {ad_report_grace_hours} hours are up. After {ad_report_grace_hours} hours, landlords who arrive from your ads see a short contact form instead of a report, so you still get their details. Update your card at /account/billing and the payment is taken, the held reports are sent, and everything goes back to normal. Pause your ads in Meta meanwhile, as they keep spending.',
+  },
 ];
 
 /**

@@ -12,6 +12,7 @@ import { WELCOME_WITHHELD_COPY } from "@/lib/credit/welcome";
 import { getBillingSettings } from "@/lib/credit/unit-costs";
 import { isPackAccount } from "@/lib/lifecycle/settings";
 import { recordPackShown, starterPackStateFor } from "@/lib/starter-pack/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { BillingClient } from "./BillingClient";
 import { packStateForPayer } from "@/lib/credit/pack-server";
 import { bonusLineFor } from "@/lib/credit/pack-rules";
@@ -50,6 +51,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     getBillingSettings(),
     packStateForPayer(user.id),
   ]);
+  // Batch 69: a member with ad reports gets one link to update the card they pay for them with.
+  const { count: adReportRows } = await createAdminClient().from("ad_report_accounts").select("owner_id", { count: "exact", head: true }).eq("owner_id", user.id);
   // Batch 29: how much of the balance is the starter pack's bonus, and when it expires.
   const bonusLine = bonusLineFor(packState);
   // Batch 21 (B24): a pack-era account was never due the welcome credit, so it
@@ -75,6 +78,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       pack={packLine ? pack.copy : null}
       packBought={!pack.offer.eligible && pack.offer.reason === "bought"}
       bonusLine={bonusLine}
+      hasAdReports={(adReportRows ?? 0) > 0}
     />
   );
 }

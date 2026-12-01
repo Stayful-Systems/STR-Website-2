@@ -81,6 +81,21 @@ export const SWITCHES_BEHIND: Readonly<Record<SendKind, readonly NotificationKey
   ad_sheet_quiet: [],
 };
 
+/**
+ * Batch 69: the billing message class. A card-payment alert for ad reports
+ * (src/lib/ad-reports/alerts.ts) goes out beside the cap, not through it: it
+ * claims no slot and counts toward nothing, because the member's money is
+ * moving. It is deliberately NOT a SendKind (so it has no SLOT_FOR entry and
+ * can never be claimed by mistake), and only the ad report alerts may use it.
+ */
+export const BILLING_KINDS = ['ad_report_billing'] as const;
+export type BillingKind = (typeof BILLING_KINDS)[number];
+
+/** True only for a billing kind. Every SendKind is capped, so this is false for all of them. */
+export function capExempt(kind: string): boolean {
+  return (BILLING_KINDS as readonly string[]).includes(kind);
+}
+
 /** The day a send counts against: the UTC date, as the picks' "sent today" guard counts it. */
 export function capDay(now: Date = new Date()): string {
   return now.toISOString().slice(0, 10);

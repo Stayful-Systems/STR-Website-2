@@ -110,3 +110,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/website-transfers-smoke.sql
       - name: Lead database ad route tables, columns and seed checks (Batch 55 Part A)
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/batch55-smoke.sql
+      - name: Batch 69 ad reports smoke test
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/batch-69-ad-reports-smoke.sql

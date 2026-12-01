@@ -31,6 +31,8 @@ interface Props {
   packBought?: boolean;
   /** Batch 29: "£X of your balance is bonus credit for … It expires on …" (pack-only members with bonus left). */
   bonusLine?: string | null;
+  /** Batch 69: the member has an ad reports account (shows the card link). */
+  hasAdReports?: boolean;
 }
 
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null);
@@ -157,6 +159,7 @@ export function BillingClient(props: Props) {
         <div className="space-y-4">
           <TopupCard presets={summary.topupPresetsPence} hasSavedCard={summary.hasSavedCard} topupRate={summary.rates.topup} />
           {props.card && <p className="-mt-2 text-xs text-muted-foreground">Saved card: {props.card.brand} ending {props.card.last4} (exp {String(props.card.expMonth).padStart(2, "0")}/{String(props.card.expYear).slice(-2)}). <button type="button" className="underline" onClick={() => void openPortal()}>Update card</button></p>}
+          {props.hasAdReports && <p className="-mt-2 text-xs text-muted-foreground">Card for ad reports: <Link href="/leads/ads/reports" className="underline">update</Link></p>}
           {/* #auto-topup: the target of Stayful Intelligence's "Turn on auto top-up" (the chip and the chat). */}
           <div id="auto-topup" className="scroll-mt-20">
             <AutoTopup presets={summary.topupPresetsPence} hasSavedCard={summary.hasSavedCard} current={summary.autoTopup} />

@@ -11,6 +11,8 @@ import { raiseFunnelAlert } from '@/lib/funnels/alerts';
 import { captureLead, completeLead, leaseQueuedLead } from '@/lib/leads/store';
 import { isDisposableEmail } from '@/lib/credit/abuse';
 import { verifyTurnstile } from '@/lib/turnstile/verify';
+import { runAdLead } from '@/lib/ad-reports/funnel-branch';
+import { liveAdRunDeps, stampAdLead } from '@/lib/ad-reports/funnel-server';
 
 /**
  * A prospect completing someone's white-label funnel.
@@ -165,6 +167,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     return sseOnce({ stage: 'error', progress: 0, message: 'We could not start your report just now. Please try again shortly.' });
   }
   const leadId = captured.id;
+
+  // Batch 69: save the landing link's sources and, for a pack code that is THIS
+  // owner's own ad, stamp the lead as an ad lead (awaited: before any report
+  // runs). A reused lead that already has its report is never stamped.
+  const tag = await stampAdLead({ leadId, funnel, body, stamp: !(captured.reused && captured.result) });
+
   if (captured.reused) {
     // The report already ran: it is theirs, resent for nothing.
     if (captured.result) {
@@ -175,6 +183,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     if (!(await leaseQueuedLead(leadId))) {
       return sseOnce({ stage: 'queued', progress: 100, message: QUEUED_MESSAGE });
     }
+  }
+
+  // Batch 69: an ad lead is paid by the owner's card blocks, never from credit:
+  // no quote, balance check, spend claim or tier charge. Held leads run nothing.
+  if (tag.adLead) {
+    const adDeps = liveAdRunDeps({ leadId, funnel, runInput, queuedMessage: QUEUED_MESSAGE });
+    const adStream = new ReadableStream({
+      async start(controller) {
+        const send = (data: Record<string, unknown>) => controller.enqueue(new TextEncoder().encode(sse(data)));
+        try {
+          await runAdLead(adDeps, send);
+        } catch {
+          send({ stage: 'error', progress: 0, message: "We couldn't produce a report for this property." });
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(adStream, { headers: SSE_HEADERS });
   }
 
   const quote = await quoteFunnelLead(funnel);

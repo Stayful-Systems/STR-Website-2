@@ -60,3 +60,11 @@ test('Review R4 (R4-18): a payment row carries Stripe\'s time for it, so a webho
   assert.equal(stripeTimeIso(now.getTime() / 1000 + 3600, now), now.toISOString(), 'never in the future');
   assert.equal(stripeTimeIso(null), undefined);
 });
+
+test('Batch 69: an ad report block payment is a payment of its own kind', () => {
+  assert.equal(paymentKindFor({ kind: 'ad_report_block' }), 'ad_report_block');
+  const p = paymentFromIntent({ id: 'pi_b', amount_received: 3500, currency: 'gbp', metadata: { kind: 'ad_report_block' } }, 'u1');
+  assert.equal(p?.kind, 'ad_report_block');
+  assert.equal(p?.amountPence, 3500);
+  assert.equal(p?.id, 'pi:pi_b');
+});
