@@ -1416,7 +1416,7 @@ export const SEED: readonly SeedEntry[] = [
     showWhen: null,
     question: 'How do I connect my Facebook lead form?',
     variants: ['How do I switch to lead forms?', 'How do I share my Google Sheet with you?', 'Why does it say Lead form link not available yet?', 'How do I send a test lead?', 'Why has my lead form stopped bringing leads?', 'Why did I get an email saying no leads have come in?'],
-    answer: 'In Leads, open Your ad pack and choose Switch to lead forms, then follow the steps one at a time: create the instant form, save its answers to a Google Sheet, share that sheet with our service account, paste its link and send a test lead from Meta. Your ads stay in website mode until a lead has been read from the sheet. If you see “Lead form link not available yet”, it isn’t switched on at our end yet and nothing is wrong with your sheet. If no lead arrives for {ad_sheet_quiet_days} days we send you one email to check it is still connected. Only the account owner can connect or disconnect.',
+    answer: 'On your ads page, follow the lead form steps one at a time: create the instant form, save its answers to a Google Sheet, set the sheet so anyone with the link can view it, paste its link and send a test lead from Meta. Keep that link private, because the sheet holds landlords’ details. If you see “Lead form link not available yet”, it isn’t switched on at our end yet. If no lead arrives for {ad_sheet_quiet_days} days we send you one email to check it is still connected. Only the account owner can connect or disconnect.',
   },
   {
     slug: 'adsheet_ld_reports',
@@ -1432,7 +1432,7 @@ export const SEED: readonly SeedEntry[] = [
       'Why does the lead form ask for bedrooms?',
       'What link goes on the last screen of my form?',
     ],
-    answer: 'Your form asks for the postcode and number of bedrooms, and its last screen has a button to your calculator. Landlords who tap it see their report straight away, and the lead goes into your lead database. For anyone who does not, we run the report for them the next day from their form answers and send that lead in too. You are charged the same way as any other lead: only when a report runs with figures, and a repeat landlord is handled the same way. A lead with no bedrooms answer comes in without a report and is not charged.',
+    answer: 'You connect your lead form sheet before making ads; if it stops working, your calculator pauses and new ads lock until you reconnect. The form asks the postcode and bedrooms and ends with a button to your calculator. Landlords who tap it see their report at once. For anyone who does not, we run the report the next day from their answers and send the lead in. You are charged as for any lead: only when a report runs with figures. A lead with no bedrooms answer comes in without a report and is not charged.',
   },
   {
     slug: 'adsheet_attribution',

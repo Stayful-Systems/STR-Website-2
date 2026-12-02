@@ -38,6 +38,7 @@
  *
  * Pure: no network, no database, no server-only.
  */
+import { adsOpen, SHEET_DOWNLOAD_MESSAGE, SHEET_LOST_MESSAGE, SHEET_NEEDED_MESSAGE, type SheetGuard } from '../../../lib/ad-sheets/sheet-guard.ts';
 import type { ApproveResult, ChangeVoiceResult, GenerateRequest, GenerateResult, PackView, RetryVideoResult } from '../../../lib/ad-packs/generate-core.ts';
 import { busiestArea, parseAreaKey, type AreaOption } from '../../../lib/ad-packs/area.ts';
 import { MAX_COVERAGE_AREAS, makeCoverage, type Coverage } from '../../../lib/ad-packs/coverage.ts';
@@ -123,6 +124,11 @@ export interface AdsDeps {
   /** Records activity. Resolves when written; never rejects. */
   record(ownerId: string, kind: 'ad_pack_approved' | 'ad_text_copied', opts: { extras: Record<string, string | number>; dedupeKey?: string }): Promise<void>;
   newId(): string;
+  /**
+   * 2 Dec 2026: the lead form sheet guard (sheet-guard.ts). Optional: absent, no rule applies (as before). On a lead
+   * database customer: 'needed' and 'lost' refuse making ads and every file link; 'off' and 'active' allow them.
+   */
+  sheetGuard?(ownerId: string): Promise<SheetGuard>;
   /**
    * Batch 55 step 5 (55c A1), the lead database route only: the bedroom count the pack prefers (the lowest in the
    * customer's pushed range, or null) and the pick-list key of their main area (the first of their calculator areas,
@@ -231,6 +237,12 @@ export async function generateOp(deps: AdsDeps, input: GenerateInput): Promise<A
   // The lead database route needs the calculator site's slug as well; everything else about the Academy route is as it was.
   const leadDbRoute = elig.route === 'leaddb';
   if (leadDbRoute && !elig.sitePath) return { error: MESSAGES.not_eligible };
+  // 2 Dec 2026: a lead database customer connects their lead form sheet before making ads; a lost sheet locks new ads.
+  if (leadDbRoute && deps.sheetGuard) {
+    const g = await deps.sheetGuard(s.ownerId);
+    if (g === 'needed') return { error: SHEET_NEEDED_MESSAGE };
+    if (g === 'lost') return { error: SHEET_LOST_MESSAGE };
+  }
 
   const mine = await ownPack(deps, s.ownerId, input.packId);
   if (!mine.ok) return { error: MESSAGES.not_found };
@@ -348,6 +360,7 @@ export async function downloadOp(deps: AdsDeps, input: { adId?: unknown; fileNam
   const s = await deps.session();
   if (!s.ok) return { ok: false, error: sessionError(s) };
   if (typeof input.adId !== 'string' || input.adId === '' || typeof input.fileName !== 'string' || input.fileName === '') return { ok: false, error: MESSAGES.download };
+  if (deps.sheetGuard && !adsOpen(await deps.sheetGuard(s.ownerId))) return { ok: false, error: SHEET_DOWNLOAD_MESSAGE };
   const url = await deps.signDownload(s.ownerId, input.adId, input.fileName);
   return url ? { ok: true, url } : { ok: false, error: MESSAGES.download };
 }
@@ -497,6 +510,7 @@ export async function videoUrlOp(deps: AdsDeps, input: { adId?: unknown; fileNam
   if (!s.ok) return { ok: false, error: sessionError(s) };
   if (typeof input.adId !== 'string' || input.adId === '' || typeof input.fileName !== 'string') return { ok: false, error: MESSAGES.download };
   if (!isVideoFileName(input.fileName) && !isVideoPosterName(input.fileName)) return { ok: false, error: MESSAGES.download };
+  if (deps.sheetGuard && !adsOpen(await deps.sheetGuard(s.ownerId))) return { ok: false, error: SHEET_DOWNLOAD_MESSAGE };
   const ad = await deps.getAd(s.ownerId, input.adId);
   if (!ad || ad.ownerId !== s.ownerId || !ad.files.video || ad.files.video.status !== 'ready') return { ok: false, error: MESSAGES.download };
   const file = [...ad.files.video.videos, ad.files.video.poster].find((f) => f.name === input.fileName);

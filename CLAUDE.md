@@ -498,3 +498,26 @@ daily check runs the report for anyone who never used it; charged exactly like c
 - **Never.** `leads.status` / `crm_pushed_at` are not written; logs carry ids and codes only.
 - **Knowledge.** Draft `adsheet_ld_reports` and a "Lead database customers (forms)" line in `service-facts.ts`.
 
+# Public lead form sheets and the sheet guard (lead database route, Zac 2 Dec 2026)
+
+Zac: customers will use Facebook lead forms anyway, Meta access is impossible, so the sheet comes first and is guarded.
+
+- **Public sheets.** `src/lib/ad-sheets/public-sheets.ts` reads a sheet set to "Anyone with the link" through
+  `/export?format=csv&gid=<n>` (one fetch per tab per client, `parseCsv`); a sign-in page, 401 or 403 is `not_shared`, 404
+  `not_found`, 429 `rate_limited`. Tabs are titled `gid:<n>` (`import.ts resolveTab` uses them directly). Wired into
+  `sheet-actions.ts` (connect, `isPublic: true`, so no service account is needed) and `import-server.ts googleImportClient`.
+  Step 3 of the setup is "Make the sheet viewable by link" with `PUBLIC_LINK_WARNING` (keep it private).
+- **Guard.** `sheet-guard.ts sheetGuard`: `off` (ad_sheets_enabled off or not a lead database customer), `needed` (never
+  connected), `active`, `lost` (`ad_sheet_links.ever_active` and not active). `sheet-guard-server.ts readSheetGuard` (a link
+  read error is `needed`). Applied in: `generateOp` (refuses `needed`/`lost` on the lead database route), `downloadOp`,
+  `videoUrlOp`, `/leads/ads/download-all`, `/leads/ads/guide` (redirect), `calculatorStopped` (`lost` pauses the calculator;
+  a running report still finishes), and `page.tsx` (sheet steps first on the start screen with one standard form
+  `LD_FORM_QUESTIONS` and the calculator's main link; the lost notice and steps above the ads). `sheet-actions packApproved`
+  lets a lead database customer connect before any pack exists.
+- **Lost email.** `lost-notify-server.ts runLostNotices`, from the hourly `/api/internal/ad-sheets` route: one email per loss
+  (`lostEmailCopy`), claimed by `lost_notified_at`, released on a failed send, reset when the sheet is active again
+  (`activateLink` also sets `ever_active`).
+- **Schema.** Block "public lead form sheets and the sheet guard": `ad_sheet_links.ever_active`, `lost_notified_at`.
+- **Gaps (told to Zac):** a second, unconnected form can't be seen; previews can be screenshotted; files already downloaded
+  stay with the customer; a public sheet's link must be kept private.
+

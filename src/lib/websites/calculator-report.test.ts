@@ -137,7 +137,9 @@ test('address-autocomplete: a stopped calculator site gets no suggestions, as an
 test('the stop check: only calculator sites, through calculatorServes and the real account read, failing closed', () => {
   assert.match(gate, /if \(!isCalculatorMode\(site\.mode\)\) return false;/);
   assert.match(gate, /readAdAccount\(site\.userId\)/);
-  assert.match(gate, /return !calculatorServes\(site, account, new Date\(\)\);/);
+  assert.match(gate, /if \(!calculatorServes\(site, account, new Date\(\)\)\) return true;/);
+  // 2 Dec 2026: a lead database customer's lost lead form sheet pauses the calculator too (sheet-guard.ts).
+  assert.match(gate, /readSheetGuard\(site\.userId\)\) === 'lost'/);
   assert.ok(gate.indexOf('isCalculatorMode(') < gate.indexOf('readAdAccount('), 'a normal site never reads the ad account');
 });
 

@@ -1,6 +1,8 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ownerIdOrNull } from "@/lib/leads/scope";
+import { readSheetGuard } from "@/lib/ad-sheets/sheet-guard-server";
+import { adsOpen } from "@/lib/ad-sheets/sheet-guard";
 import { listPackForOwner } from "@/lib/ad-packs/generate-server";
 import { createLiveStore } from "@/lib/ad-packs/store-server";
 import { planZipFiles, zipStream, type ZipSource } from "@/lib/ad-packs/download";
@@ -24,6 +26,8 @@ export async function GET(request: Request): Promise<Response> {
   if (!user) return plain(401);
   const ownerId = await ownerIdOrNull(user);
   if (!ownerId) return plain(404);
+  // 2 Dec 2026: no files while a lead database customer's lead form sheet is not connected (sheet-guard.ts).
+  if (!adsOpen(await readSheetGuard(ownerId))) return plain(403);
 
   const view = await listPackForOwner(ownerId);
   const wanted = new URL(request.url).searchParams.get("set");

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ownerIdOrNull } from "@/lib/leads/scope";
+import { readSheetGuard } from "@/lib/ad-sheets/sheet-guard-server";
+import { adsOpen } from "@/lib/ad-sheets/sheet-guard";
 import { isAdminEmail } from "@/lib/admin";
 import { packEligibility } from "@/lib/ad-packs/eligibility-server";
 import { listPackForOwner } from "@/lib/ad-packs/generate-server";
@@ -33,6 +35,8 @@ export default async function GuidePage() {
   if (!user) return null;
   const ownerId = await ownerIdOrNull(user);
   if (!ownerId) redirect("/leads");
+  // 2 Dec 2026: the Facebook guide (and its copy-ready links) opens only once a lead database customer's sheet is connected.
+  if (!adsOpen(await readSheetGuard(ownerId))) redirect("/leads/ads");
   const admin = isAdminEmail(user.email);
 
   const elig = await packEligibility(user.id, { admin });

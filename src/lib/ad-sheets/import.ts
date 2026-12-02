@@ -227,6 +227,8 @@ function isGoogleCode(code: string): code is GoogleCode {
 
 async function resolveTab(client: SheetClient, link: ImportLink): Promise<string> {
   if (link.tabTitle && !link.tabGid) return link.tabTitle;
+  // 2 Dec 2026: a public sheet's tab is named by its gid (public-sheets.ts); no lookup needed.
+  if (link.tabTitle && /^gid:\d{1,12}$/.test(link.tabTitle)) return link.tabTitle;
   const tabs = await client.sheetMeta(link.spreadsheetId);
   if (link.tabGid) {
     const hit = tabs.find((t) => String(t.gid) === link.tabGid);

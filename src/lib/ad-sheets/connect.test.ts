@@ -161,7 +161,8 @@ test('not shared, not found, rate limited and other Google trouble each say the 
     assert.equal(out.error, want, fail);
     assert.equal(w.calls.saves.length, 0, fail);
   }
-  assert.match(SHEET_MESSAGES.not_shared, /Share it with the email address/);
+  // 2 Dec 2026: sheets are read by their public link.
+  assert.match(SHEET_MESSAGES.not_shared, /Anyone with the link/);
   assert.match(SHEET_MESSAGES.rate_limited, /try again/);
 });
 
@@ -326,4 +327,13 @@ test('the six steps: one action each, a Stuck line, a screenshot name, UK plain 
     assert.ok(!/£|\d+%/.test(`${s.action}${s.detail}${s.stuck}`), `figure in step ${s.n}`);
   }
   assert.equal(sheetShotUrl(3), '/ad-packs/guide/sheet-3.png');
+});
+
+test('a public-link sheet connects with no service account of ours, and the screen is told it is public', async () => {
+  const w = setup({ email: null });
+  w.deps.google.isPublic = true;
+  const out = await connectSheetOp(w.deps, { link: urlOf(ID_A) });
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(out.status?.publicLink, true);
+  assert.equal(w.calls.saves.length, 1);
 });
