@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { LeadFormQuestion } from "@/lib/ad-packs/angles";
 import type { SheetState, SheetStatus } from "@/lib/ad-sheets/connect";
-import { NOT_AVAILABLE, SHEET_STEPS, sheetShotUrl } from "@/lib/ad-sheets/messages";
+import { NOT_AVAILABLE, SHEET_STEPS, sheetShotUrl, FORM_LEADS_LD_1, FORM_LEADS_LD_2, THANK_YOU_BUTTON, THANK_YOU_HOW, THANK_YOU_TITLE, THANK_YOU_WHY } from "@/lib/ad-sheets/messages";
 import { connectSheetAction, disconnectSheetAction, loadSheetCardAction, pollSheetAction, readSheetNowAction } from "./sheet-actions";
 
 /**
@@ -18,7 +18,8 @@ import { connectSheetAction, disconnectSheetAction, loadSheetCardAction, pollShe
  * the ads and the guide above stay in website mode.
  */
 
-export type SheetFormAd = { id: string; title: string; questions: LeadFormQuestion[] };
+/** `calculatorLink` (lead database customers, 2 Dec 2026): the ad's calculator link, for the form's thank-you button. */
+export type SheetFormAd = { id: string; title: string; questions: LeadFormQuestion[]; calculatorLink?: string };
 
 const card = "rounded-xl border border-border bg-card p-4 sm:p-5";
 const POLL_MS = 8000;
@@ -224,8 +225,17 @@ export function ConnectSheet({ forms }: { forms: SheetFormAd[] }) {
           <p className="font-medium">What happens to your leads</p>
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
             <li>Meta adds each lead to your sheet. We read it about once an hour.</li>
-            <li>Each new lead appears in your leads list against the ad that brought it, and you get the same new-lead email as for website leads.</li>
-            <li>A lead from a form has no report yet, because we only have the details the form asked for.</li>
+            {forms.some((f) => f.calculatorLink) ? (
+              <>
+                <li>{FORM_LEADS_LD_1}</li>
+                <li>{FORM_LEADS_LD_2}</li>
+              </>
+            ) : (
+              <>
+                <li>Each new lead appears in your leads list against the ad that brought it, and you get the same new-lead email as for website leads.</li>
+                <li>A lead from a form has no report yet, because we only have the details the form asked for.</li>
+              </>
+            )}
           </ul>
         </div>
         {problem ? <Alert>{problem}</Alert> : null}
@@ -298,6 +308,27 @@ export function ConnectSheet({ forms }: { forms: SheetFormAd[] }) {
                 </li>
               ))}
             </ul>
+            {form.calculatorLink ? (
+              <div className="mt-4 rounded-lg border border-border p-3">
+                <p className="text-sm font-semibold text-foreground">{THANK_YOU_TITLE}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{THANK_YOU_HOW}</p>
+                <div className="mt-2 flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-muted-foreground">Button text</p>
+                    <p className="mt-1 text-sm text-foreground">{THANK_YOU_BUTTON}</p>
+                  </div>
+                  <CopyButton text={THANK_YOU_BUTTON} />
+                </div>
+                <div className="mt-2 flex items-start justify-between gap-3 border-t border-border pt-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-muted-foreground">This ad’s link</p>
+                    <p className="mt-1 break-all text-sm text-foreground">{form.calculatorLink}</p>
+                  </div>
+                  <CopyButton text={form.calculatorLink} />
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">{THANK_YOU_WHY}</p>
+              </div>
+            ) : null}
           </div>
         ) : null}
 

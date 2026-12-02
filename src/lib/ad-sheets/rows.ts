@@ -149,7 +149,7 @@ export function rowKey(row: Row, hm: HeaderMap): string {
 }
 
 const CODE_IN_TEXT =
-  /(?<![0-9A-Za-z])SI[ \t]*[-‐-―−][ \t]*[0-9A-F]{6}[ \t]*[-‐-―−][ \t]*(?:5B|3A|17)[ \t]*[-‐-―−][ \t]*[1-9][0-9]{0,3}(?![0-9A-Za-z])/gi;
+  /(?<![0-9A-Za-z])SI[ \t]*[-‐-―−][ \t]*[0-9A-F]{6}[ \t]*[-‐-―−][ \t]*(?:5B|3A|3B|1[0-8]|[1-9])[ \t]*[-‐-―−][ \t]*[1-9][0-9]{0,3}(?![0-9A-Za-z])/gi;
 
 /** The pack code inside free text ("SI-3F9A2C-5B-1 · Tenant notice"), normalised, or null. */
 export function findCodeInText(text: unknown): string | null {

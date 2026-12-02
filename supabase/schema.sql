@@ -10387,7 +10387,7 @@ create table if not exists public.ad_sheet_rows (
 );
 alter table public.ad_sheet_rows drop constraint if exists ad_sheet_rows_state_check;
 alter table public.ad_sheet_rows add constraint ad_sheet_rows_state_check
-  check (state in ('imported', 'merged', 'incomplete', 'test', 'foreign'));
+  check (state in ('imported', 'merged', 'incomplete', 'test', 'foreign', 'awaiting_calculator', 'used_calculator', 'report_run', 'report_skipped'));
 create index if not exists ad_sheet_rows_owner_state_idx on public.ad_sheet_rows (owner_id, state);
 alter table public.ad_sheet_rows enable row level security;
 revoke all on public.ad_sheet_rows from anon, authenticated;
@@ -11090,5 +11090,21 @@ revoke all on function public.reports_page(uuid, text, text, int, int) from publ
 grant execute on function public.reports_page(uuid, text, text, int, int) to service_role;
 revoke all on function public.reports_resolve(uuid, uuid[], text[], text, int) from public, anon, authenticated;
 grant execute on function public.reports_resolve(uuid, uuid[], text[], text, int) to service_role;
+
+-- Batch (2 Dec 2026): Facebook lead-form leads of lead database customers
+-- The hourly sheet import saves a calculator customer's new form lead as awaiting_calculator (nothing sent). A daily check
+-- (/api/internal/ad-sheet-reports) marks it used_calculator when the landlord used the calculator, else runs the report from
+-- the form's answers (report_run) or records why it could not (report_skipped, report_code). Additive: older code never
+-- writes the new states.
+alter table public.ad_sheet_rows add column if not exists checked_at timestamptz;
+alter table public.ad_sheet_rows add column if not exists report_code text;
+alter table public.ad_sheet_rows drop constraint if exists ad_sheet_rows_state_check;
+alter table public.ad_sheet_rows add constraint ad_sheet_rows_state_check
+  check (state in ('imported', 'merged', 'incomplete', 'test', 'foreign', 'awaiting_calculator', 'used_calculator', 'report_run', 'report_skipped'));
+create index if not exists ad_sheet_rows_awaiting_idx on public.ad_sheet_rows (created_at) where state = 'awaiting_calculator';
+insert into public.billing_settings (key, value) values
+  ('ad_sheet_report_wait_hours', '24'::jsonb),
+  ('ad_sheet_reports_per_run', '6'::jsonb)
+on conflict (key) do nothing;
 
 notify pgrst, 'reload schema';

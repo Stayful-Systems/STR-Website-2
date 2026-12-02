@@ -1419,6 +1419,22 @@ export const SEED: readonly SeedEntry[] = [
     answer: 'In Leads, open Your ad pack and choose Switch to lead forms, then follow the steps one at a time: create the instant form, save its answers to a Google Sheet, share that sheet with our service account, paste its link and send a test lead from Meta. Your ads stay in website mode until a lead has been read from the sheet. If you see “Lead form link not available yet”, it isn’t switched on at our end yet and nothing is wrong with your sheet. If no lead arrives for {ad_sheet_quiet_days} days we send you one email to check it is still connected. Only the account owner can connect or disconnect.',
   },
   {
+    slug: 'adsheet_ld_reports',
+    from: 'Facebook lead forms for lead database customers (2 Dec 2026): the form asks postcode and bedrooms and its last screen has a button to the customer’s calculator; landlords who tap it get their report at once; for the rest a daily check runs the report from the form answers and sends the lead into the lead database; charged like any calculator lead (only when a report runs with figures; repeats handled the same way); a lead with no bedrooms answer goes in without a report and is not charged',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'How do my Facebook lead form leads reach my lead database?',
+    variants: [
+      'Do lead form leads get a report?',
+      'What happens if a landlord fills in my form but never uses the calculator?',
+      'Will I be charged for lead form leads?',
+      'Why does the lead form ask for bedrooms?',
+      'What link goes on the last screen of my form?',
+    ],
+    answer: 'Your form asks for the postcode and number of bedrooms, and its last screen has a button to your calculator. Landlords who tap it see their report straight away, and the lead goes into your lead database. For anyone who does not, we run the report for them the next day from their form answers and send that lead in too. You are charged the same way as any other lead: only when a report runs with figures, and a repeat landlord is handled the same way. A lead with no bedrooms answer comes in without a report and is not charged.',
+  },
+  {
     slug: 'adsheet_attribution',
     from: 'Batch 35, which ad a lead form lead came from (pack code in the ad name first, then Meta ad id, otherwise Ad unknown; the same landlord inside ad_sheet_dedupe_days joins the lead)',
     category: 'how_it_works',

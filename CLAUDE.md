@@ -470,3 +470,31 @@ L5 the CTA bars. 0.25 s cross-fade per scene. Frames are kitdesigns' `9x16v` siz
 - **Tests.** `ad-render/tests/test_v2_kit_video.py`; `video-v2-step.test.ts` (story pack → kit video brief; older pack →
   phone recording). Knowledge: draft `adpack_ld_video`, a "Video" line in `service-facts.ts`.
 
+# Facebook lead-form leads of lead database customers (Zac, 2 Dec 2026)
+
+Lead database customers are told to run Facebook lead forms. Zac: the form's thank-you button goes to the calculator, and a
+daily check runs the report for anyone who never used it; charged exactly like calculator leads.
+
+- **Form.** On the lead database route `ConnectSheet` step 1 shows each ad's questions with bedrooms added
+  (`questionsForCalculator`, `src/lib/ad-sheets/messages.ts`) and a "Last screen" block: button "Get your free income report",
+  that ad's calculator link (`ads[i].link`) to copy. The lead-forms-on panel says the reports come the next day.
+- **Import.** `ImportLink.calculator` (set in `import-server.ts` from `websites.mode`): a new lead's row is saved
+  `awaiting_calculator`, tied to its ad, with no push and no "no report" email. Merged rows and Academy owners are unchanged.
+  `CODE_IN_TEXT` (`rows.ts`) now reads every code `codes.ts` accepts (story angles too).
+- **Daily check.** `/api/internal/ad-sheet-reports` (`43 9 * * *`, off while `ad_sheets_enabled` is off, `?dry=1` decides
+  only). `report-check.ts` (pure `decideRow`, `bedroomsFromAnswers`, `formInput`), `report-check-run.ts` (the runner),
+  `report-check-server.ts` (live). For rows older than `ad_sheet_report_wait_hours`:
+  - the lead has a `website_reports` row, or the owner has a calculator lead with the same email or phone made since six
+    hours before the row: `used_calculator`, nothing else;
+  - otherwise `prepareReport` writes `leads.input` ("Property in <postcode>", form bedrooms) only while `address is null`,
+    inserts `website_reports` (`awaiting_address`, calculator site), marks `report_run`, then `runWebsiteReport`. Its own hooks
+    send the `si_ad` lead (billing `adBilling`) and email the operator and the landlord;
+  - no bedrooms or postcode: `report_skipped` with `report_code`, a `failed` report row, `enqueueAdLeadPush` (report_failed,
+    never charged) and the sheet-lead email;
+  - stopped calculator or today's `ad_calc_reports_per_day` reached (report rows of the site today): waits.
+  - At most `ad_sheet_reports_per_run` reports a run, inside a 240 s budget; a report is prepared only right before it runs.
+- **Schema.** Block "Facebook lead-form leads of lead database customers": `ad_sheet_rows.checked_at`, `report_code`, the wider
+  state check (also in the Batch 35 block, so a re-run never narrows it), a partial index, two seeded settings.
+- **Never.** `leads.status` / `crm_pushed_at` are not written; logs carry ids and codes only.
+- **Knowledge.** Draft `adsheet_ld_reports` and a "Lead database customers (forms)" line in `service-facts.ts`.
+
