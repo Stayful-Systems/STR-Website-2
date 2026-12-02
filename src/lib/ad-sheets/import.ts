@@ -46,7 +46,7 @@ import type { Candidate } from './rows.ts';
 // ── Types ──────────────────────────────────────────────────────────────────
 
 export type ImportLinkState = 'waiting_test_row' | 'active';
-export type RowState = 'imported' | 'merged' | 'incomplete' | 'test' | 'foreign';
+export type RowState = 'imported' | 'merged' | 'incomplete' | 'test' | 'foreign' | 'awaiting_calculator';
 
 /** One ad_sheet_links row, as far as the import needs it. */
 export interface ImportLink {
@@ -60,6 +60,11 @@ export interface ImportLink {
   lastRowRead: number;
   rowsImported: number;
   untaggedCount: number;
+  /**
+   * 2 Dec 2026: the owner's site is a calculator (a lead database customer). Their new form leads wait for the daily check
+   * (report-check.ts): no push and no "no report" email at import; the check finds the calculator lead or runs the report.
+   */
+  calculator?: boolean;
 }
 
 /** What the engine knows of one owner's pack: loaded once per link per run. */
@@ -542,18 +547,22 @@ async function importLink(
       }
 
       // From here a lead exists (or the row joined one): the row stays whatever happens.
-      await store.updateRow(rowId, { state: rowState, leadId });
+      // 2 Dec 2026: a calculator owner's new form lead waits for the daily check (report-check.ts), sent nowhere yet.
+      const waits = isNew && link.calculator === true;
+      await store.updateRow(rowId, { state: waits ? 'awaiting_calculator' : rowState, leadId });
       if (isNew) {
         res.imported += 1;
         if (!d.attr.packAdId) res.untagged += 1;
         await store.upsertPackLink(d.attr.link(leadId));
+      }
+      if (isNew && !waits) {
         void Promise.resolve()
           .then(() => store.pushToLeadDb(leadId))
           .catch(() => {});
         void Promise.resolve()
           .then(() => store.notifyNewLead(leadId))
           .catch(() => {});
-      } else {
+      } else if (!isNew) {
         res.merged += 1;
         // The lead may already be tied to an ad (a website lead): that stays. Only an untied lead takes this row's.
         if (!(await store.hasPackLink(leadId))) await store.upsertPackLink(d.attr.link(leadId));

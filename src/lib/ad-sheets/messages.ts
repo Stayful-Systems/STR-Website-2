@@ -120,3 +120,35 @@ export const SHEET_STEPS: readonly SheetStep[] = [
     shotAlt: 'Ads Manager ad editor with Instant form chosen as the destination',
   },
 ];
+
+// ── 2 Dec 2026: lead database customers. The form ends with a button to their calculator, and every form asks bedrooms ──
+
+/** Shown in step 1 for a lead database customer: the thank-you screen's button sends the landlord to their calculator. */
+export const THANK_YOU_TITLE = 'Last screen: a button to your calculator';
+export const THANK_YOU_HOW =
+  'In the form editor open the last screen (Meta calls it the ending or thank-you screen). Set the button to View website, write "Get your free income report" on it, and paste this ad’s link below.';
+export const THANK_YOU_BUTTON = 'Get your free income report';
+export const THANK_YOU_WHY =
+  'Most landlords tap it and see their report straight away. For anyone who does not, we run the report for them the next day from their form answers, and the lead still reaches your lead database.';
+
+/** The bedrooms question every lead database form asks (the report needs it). Same shape as angles.ts LeadFormQuestion. */
+export const BEDROOMS_QUESTION: { id: string; label: string; kind: 'choice' | 'text'; options?: string[]; required: boolean } = {
+  id: 'bedrooms',
+  label: 'How many bedrooms does it have?',
+  kind: 'choice',
+  options: ['1', '2', '3', '4', '5 or more'],
+  required: true,
+};
+
+/** A lead database customer's form questions: the ad's own, with the bedrooms question added before the postcode when missing. */
+export function questionsForCalculator<Q extends { id: string; label: string; kind: 'choice' | 'text'; options?: string[]; required: boolean }>(questions: readonly Q[]): (Q | typeof BEDROOMS_QUESTION)[] {
+  if (questions.some((q) => q.id === 'bedrooms')) return [...questions];
+  const at = questions.findIndex((q) => q.id === 'postcode');
+  const out: (Q | typeof BEDROOMS_QUESTION)[] = [...questions];
+  out.splice(at < 0 ? out.length : at, 0, { ...BEDROOMS_QUESTION, options: [...(BEDROOMS_QUESTION.options ?? [])] });
+  return out;
+}
+
+/** "What happens to your leads" for a lead database customer. */
+export const FORM_LEADS_LD_1 = 'Landlords who tap the button on the last screen get their report straight away, and the lead goes into your lead database.';
+export const FORM_LEADS_LD_2 = 'For anyone who does not, we run the report for them the next day from their form answers and send it to your lead database too. You are charged the same way as for any other lead.';

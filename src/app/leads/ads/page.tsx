@@ -15,6 +15,7 @@ import { CannotUseScreen, GalleryScreen, MoreOptions, NewSetSection, ProblemScre
 import { StartForm, type PhotoItem } from "./StartForm";
 import { Calm } from "./ui";
 import { ConnectSheet } from "./ConnectSheet";
+import { questionsForCalculator } from "@/lib/ad-sheets/messages";
 import { YourAds } from "./YourAds";
 import { newSetView, packScreen, regenView } from "./state";
 import { adVoiceVm, adViewModel, approvalVm, profileHint, areaPreviewView, brandOfSettings, brandProblemText, eligibilityView, figureCallout, previewPathsOf, problemView, regenIntro, stageOf, voiceVm, type AreaPreviewView } from "./view";
@@ -174,7 +175,14 @@ export default async function AdsPage() {
       {stage === "making" ? null : newSetSection}
       {previewNotice}
       {hintNotice}
-      {stage === "approved" ? <ConnectSheet forms={adVms.map((a, i) => ({ id: a.id, title: a.heading, questions: ads[i].leadForm }))} /> : null}
+      {stage === "approved" ? (
+        <ConnectSheet
+          forms={adVms.map((a, i) =>
+            // 2 Dec 2026: a lead database customer's form asks bedrooms and ends with a button to that ad's calculator link.
+            pack.route === "leaddb" ? { id: a.id, title: a.heading, questions: questionsForCalculator(ads[i].leadForm), calculatorLink: ads[i].link } : { id: a.id, title: a.heading, questions: ads[i].leadForm },
+          )}
+        />
+      ) : null}
       {stage === "approved" ? <YourAds ownerId={ownerId} ads={ads.map((a) => ({ id: a.id, ownerId: a.ownerId, code: a.code, angle: a.angle }))} /> : null}
     </LiveActions>
   );
