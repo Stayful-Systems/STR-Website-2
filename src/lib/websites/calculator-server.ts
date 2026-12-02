@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { readAdAccount } from '../leaddb/ad-account-server';
+import { readSheetGuard } from '../ad-sheets/sheet-guard-server';
 import { calculatorServes, isCalculatorMode } from './calculator';
 import type { WebsiteRow } from './store-server';
 
@@ -22,5 +23,7 @@ import type { WebsiteRow } from './store-server';
 export async function calculatorStopped(site: Pick<WebsiteRow, 'mode' | 'userId'>): Promise<boolean> {
   if (!isCalculatorMode(site.mode)) return false;
   const account = await readAdAccount(site.userId);
-  return !calculatorServes(site, account, new Date());
+  if (!calculatorServes(site, account, new Date())) return true;
+  // 2 Dec 2026: a lead database customer whose lead form sheet was connected and is now lost is paused too (sheet-guard.ts).
+  return (await readSheetGuard(site.userId)) === 'lost';
 }

@@ -1,5 +1,6 @@
 'use server';
 
+import { readAdAccount } from '@/lib/leaddb/ad-account-server';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { revalidatePath } from 'next/cache';
@@ -10,7 +11,7 @@ import { isAdminEmail } from '@/lib/admin';
 import { recordActivity } from '@/lib/activity/log';
 import { readAdPacksEnabled } from '@/lib/ad-packs/eligibility-server';
 import { listPackForOwner } from '@/lib/ad-packs/generate-server';
-import { createGoogleSheets } from '@/lib/ad-sheets/google';
+import { createPublicSheets } from '@/lib/ad-sheets/public-sheets';
 import { runAdSheetImport } from '@/lib/ad-sheets/import-server';
 import { checkSheetOp, connectSheetOp, disconnectSheetOp, readNowOp, type ConnectDeps, type ConnectStore, type SheetLinkRecord, type SheetState, type SheetStatus } from '@/lib/ad-sheets/connect';
 import { sheetShotFile } from '@/lib/ad-sheets/messages';
@@ -121,7 +122,8 @@ function liveStore(): ConnectStore {
 }
 
 async function liveDeps(): Promise<ConnectDeps> {
-  const google = createGoogleSheets();
+  // 2 Dec 2026: lead form sheets are read by their public link (public-sheets.ts); no Google account of ours.
+  const google = createPublicSheets();
   return {
     async session() {
       const supabase = await createSupabaseServerClient();
@@ -142,11 +144,13 @@ async function liveDeps(): Promise<ConnectDeps> {
       return { adPacksEnabled, sheetsEnabled: parseSheetSettings((data ?? []) as { key: string; value: unknown }[]).enabled };
     },
     async packApproved(ownerId) {
+      // 2 Dec 2026: a lead database customer connects their lead form sheet BEFORE making ads (sheet-guard.ts).
+      if (await readAdAccount(ownerId).catch(() => null)) return true;
       const view = await listPackForOwner(ownerId);
       return view?.pack.status === 'approved';
     },
     store: liveStore(),
-    google: { sheetMeta: google.sheetMeta, readRange: google.readRange, serviceAccountEmail: google.serviceAccountEmail },
+    google: { sheetMeta: google.sheetMeta, readRange: google.readRange, serviceAccountEmail: google.serviceAccountEmail, isPublic: true },
     async importNow(linkId) {
       await runAdSheetImport({ linkId }); // never throws; the link is the owner's own (it came from their own row)
     },

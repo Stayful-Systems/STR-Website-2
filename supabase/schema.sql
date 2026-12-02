@@ -11107,4 +11107,12 @@ insert into public.billing_settings (key, value) values
   ('ad_sheet_reports_per_run', '6'::jsonb)
 on conflict (key) do nothing;
 
+-- Batch (2 Dec 2026): public lead form sheets and the sheet guard
+-- A lead database customer connects their public lead form sheet before making ads. ever_active marks a sheet that was
+-- connected once (so a later loss pauses the calculator and locks new ads: sheet-guard.ts); lost_notified_at claims the one
+-- email per loss (reset when the sheet is active again). Additive: older code never reads them.
+alter table public.ad_sheet_links add column if not exists ever_active boolean not null default false;
+alter table public.ad_sheet_links add column if not exists lost_notified_at timestamptz;
+update public.ad_sheet_links set ever_active = true where activated_at is not null and ever_active = false;
+
 notify pgrst, 'reload schema';

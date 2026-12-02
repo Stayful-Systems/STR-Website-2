@@ -5,7 +5,7 @@ import { createAdminClient, hasServiceRole } from '../supabase/admin';
 import { supabaseAttributionStore } from '../ad-packs/attribution-server';
 import { enqueueLeadDbPush } from '../leaddb/deliver.ts';
 import { captureLead, findSameLandlordLead } from '../leads/store';
-import { createGoogleSheets } from './google.ts';
+import { createPublicSheets } from './public-sheets.ts';
 import { runImport } from './import.ts';
 import type { ImportLink, ImportResult, ImportStore, LinkPatch, SheetClient } from './import.ts';
 import { notifySheetLead } from './notify-server';
@@ -188,7 +188,8 @@ export function supabaseImportStore(pending: Promise<unknown>[] = []): ImportSto
     async activateLink(linkId, atIso) {
       const { error } = await db()
         .from('ad_sheet_links')
-        .update({ state: 'active', activated_at: atIso, updated_at: atIso })
+        // 2 Dec 2026: ever_active marks a sheet that was connected once (sheet-guard.ts); a new loss may email again.
+        .update({ state: 'active', activated_at: atIso, updated_at: atIso, ever_active: true, lost_notified_at: null })
         .eq('id', linkId)
         .eq('state', 'waiting_test_row');
       if (error) fail('ad_sheet_links', error.code);
@@ -220,10 +221,10 @@ export function supabaseImportStore(pending: Promise<unknown>[] = []): ImportSto
   };
 }
 
-/** The read-only Google client (the service account's key and email come from the environment). */
+/** 2 Dec 2026: lead form sheets are read by their public link (public-sheets.ts), one fetch per sheet per run. */
 export function googleImportClient(): SheetClient {
-  const g = createGoogleSheets();
-  return { sheetMeta: g.sheetMeta, readRange: g.readRange };
+  const g = createPublicSheets();
+  return { sheetMeta: (id) => g.sheetMeta(id), readRange: g.readRange };
 }
 
 /**

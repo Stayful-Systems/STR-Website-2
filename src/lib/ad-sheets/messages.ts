@@ -28,7 +28,7 @@ export const SHEET_MESSAGES: Record<string, string> = {
   not_configured: NOT_AVAILABLE,
   no_pack: 'Approve your ad pack first, then you can switch to lead forms.',
   bad_link: 'That does not look like a Google Sheets link. Open the sheet, copy the address from your browser and paste it here.',
-  not_shared: 'We cannot open that sheet yet. Share it with the email address shown above, as a viewer, then check again.',
+  not_shared: 'We cannot open that sheet. In Google Sheets press Share, set General access to "Anyone with the link" as a viewer, then check again.',
   not_found: 'We could not find that sheet. Check the link and try again.',
   tab_not_found: 'We could not find that tab in the sheet. Open the tab Meta fills in, copy the address again and try again.',
   taken: 'That sheet is already connected to another account. Use the sheet Meta created for your own form.',
@@ -89,18 +89,18 @@ export const SHEET_STEPS: readonly SheetStep[] = [
   },
   {
     n: 3,
-    title: 'Share the sheet with us',
-    action: 'In Google Sheets, share your sheet with this email address as a viewer.',
-    detail: 'Open the sheet Meta made, press Share, paste the address below and choose Viewer. We only ever read it. We never change it, and we never look at any other sheet.',
-    stuck: 'Press the green Share button at the top right of the sheet, paste the address and make sure the role says Viewer, not Editor. If Google asks whether to send a notification, you can untick it.',
-    shotAlt: 'The Google Sheets Share box with the address pasted and Viewer chosen',
+    title: 'Make the sheet viewable by link',
+    action: 'In Google Sheets, set the sheet so anyone with the link can view it.',
+    detail: 'Open the sheet Meta made, press Share, and under General access choose "Anyone with the link" with the role Viewer. We only ever read it, and never change it. The sheet holds your landlords’ contact details, so keep the link private: never post it anywhere or send it to anyone else.',
+    stuck: 'Press the green Share button at the top right of the sheet. At the bottom, under General access, change "Restricted" to "Anyone with the link" and make sure the role says Viewer, not Editor. Then press Done.',
+    shotAlt: 'The Google Sheets Share box with General access set to Anyone with the link, Viewer',
   },
   {
     n: 4,
     title: 'Paste the sheet link',
     action: 'Paste the link to your sheet and we will check it.',
     detail: 'Copy the address from your browser while the sheet is open. We check that we can read it and that it has a name, a phone number or email, and a postcode.',
-    stuck: 'Open the sheet in your browser, click the address bar, copy everything and paste it here. If we cannot open it, check step 3 again: the sheet must be shared with the address shown there.',
+    stuck: 'Open the sheet in your browser, click the address bar, copy everything and paste it here. If we cannot open it, check step 3 again: General access must say "Anyone with the link".',
     shotAlt: 'A Google Sheet open with its address highlighted in the browser bar',
   },
   {
@@ -152,3 +152,15 @@ export function questionsForCalculator<Q extends { id: string; label: string; ki
 /** "What happens to your leads" for a lead database customer. */
 export const FORM_LEADS_LD_1 = 'Landlords who tap the button on the last screen get their report straight away, and the lead goes into your lead database.';
 export const FORM_LEADS_LD_2 = 'For anyone who does not, we run the report for them the next day from their form answers and send it to your lead database too. You are charged the same way as for any other lead.';
+
+/** Step 3 for a public-link sheet: the one warning that matters. */
+export const PUBLIC_LINK_WARNING = 'Your sheet will hold landlords’ names, phone numbers and emails. Anyone with the link can open it, so keep the link private: paste it only here, never post it or send it to anyone.';
+
+/** 2 Dec 2026: the one form a lead database customer makes before their ads exist (sheet first). */
+export const LD_FORM_QUESTIONS = [
+  { id: 'ownership', label: 'Do you own the property?', kind: 'choice' as const, options: ['Yes, I own it outright', 'Yes, with a mortgage', 'It is owned jointly', 'No'], required: true },
+  { id: 'bedrooms', label: 'How many bedrooms does it have?', kind: 'choice' as const, options: ['1', '2', '3', '4', '5 or more'], required: true },
+  { id: 'postcode', label: 'What is the property postcode?', kind: 'text' as const, required: true },
+];
+export const SHEET_FIRST_TITLE = 'First, connect your lead form';
+export const SHEET_FIRST_INTRO = 'Your ads collect landlords with a Facebook lead form. Set it up and connect its sheet first: it takes about ten minutes, and as soon as we read your test lead you can make your ads.';

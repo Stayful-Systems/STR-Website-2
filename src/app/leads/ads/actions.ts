@@ -1,5 +1,6 @@
 'use server';
 
+import { readSheetGuard } from '@/lib/ad-sheets/sheet-guard-server';
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -37,6 +38,7 @@ async function session(): Promise<Session> {
 function liveDeps(): AdsDeps {
   return {
     session,
+    sheetGuard: (ownerId) => readSheetGuard(ownerId),
     eligibility: (userId, opts) => packEligibility(userId, opts),
     areaPreview: (areaKey, opts) => areaPreview(typeof opts?.bedrooms === 'number' ? { areaKey, bedrooms: opts.bedrooms } : { areaKey }),
     listPack: listPackForOwner,

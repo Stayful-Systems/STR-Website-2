@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { LeadFormQuestion } from "@/lib/ad-packs/angles";
 import type { SheetState, SheetStatus } from "@/lib/ad-sheets/connect";
-import { NOT_AVAILABLE, SHEET_STEPS, sheetShotUrl, FORM_LEADS_LD_1, FORM_LEADS_LD_2, THANK_YOU_BUTTON, THANK_YOU_HOW, THANK_YOU_TITLE, THANK_YOU_WHY } from "@/lib/ad-sheets/messages";
+import { NOT_AVAILABLE, SHEET_STEPS, sheetShotUrl, FORM_LEADS_LD_1, FORM_LEADS_LD_2, PUBLIC_LINK_WARNING, THANK_YOU_BUTTON, THANK_YOU_HOW, THANK_YOU_TITLE, THANK_YOU_WHY } from "@/lib/ad-sheets/messages";
 import { connectSheetAction, disconnectSheetAction, loadSheetCardAction, pollSheetAction, readSheetNowAction } from "./sheet-actions";
 
 /**
@@ -168,7 +168,7 @@ export function ConnectSheet({ forms }: { forms: SheetFormAd[] }) {
 
   if (!status || !status.available) return null;
 
-  const stuckEmail = status.serviceEmail === null;
+  const stuckEmail = status.serviceEmail === null && !status.publicLink;
   const active = status.mode === "lead_form";
   const i = Math.min(Math.max(index, 0), LAST - 1);
   const step = SHEET_STEPS[i];
@@ -334,7 +334,9 @@ export function ConnectSheet({ forms }: { forms: SheetFormAd[] }) {
 
         {i === 2 ? (
           <div className="mt-5">
-            {stuckEmail ? (
+            {status.publicLink ? (
+              <p role="status" className="rounded-md border border-border bg-muted/40 p-3 text-sm text-foreground">{PUBLIC_LINK_WARNING}</p>
+            ) : stuckEmail ? (
               <p role="status" className="rounded-md border border-border bg-muted/40 p-3 text-sm text-foreground">{NOT_AVAILABLE}</p>
             ) : (
               <div className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">

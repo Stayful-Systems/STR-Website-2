@@ -66,9 +66,12 @@ export interface ConnectStore {
 }
 
 export interface SheetGoogle {
-  sheetMeta(spreadsheetId: string): Promise<SheetTab[]>;
+  /** `gid`: the tab the pasted link points at (a public sheet reads only that tab). */
+  sheetMeta(spreadsheetId: string, gid?: number | null): Promise<SheetTab[]>;
   readRange(spreadsheetId: string, tab: string, fromRow: number, toRow: number): Promise<string[][]>;
   serviceAccountEmail(): string | null;
+  /** 2 Dec 2026: true for public-link sheets (public-sheets.ts): no service account is needed or shown. */
+  isPublic?: boolean;
 }
 
 export type Session = { ok: true; ownerId: string; email: string | null; admin: boolean } | { ok: false; reason: 'signed_out' | 'member' };
@@ -104,6 +107,8 @@ export interface SheetStatus {
   missing: string[];
   /** A sentence about what is wrong now, or null. */
   problem: string | null;
+  /** 2 Dec 2026: the sheet is read by its public link (no address to share with). */
+  publicLink?: boolean;
 }
 
 export type SheetState = { ok?: boolean; error?: string; notice?: string; status?: SheetStatus };
@@ -116,7 +121,7 @@ export function adMode(state: 'none' | LinkState): AdMode {
 const CLOSED: SheetStatus = { available: false, serviceEmail: null, state: 'none', mode: 'website', shared: false, headersFound: false, testRowRead: false, missing: [], problem: null };
 
 /** The screen's view of a stored link (or none). */
-export function statusOfLink(link: SheetLinkRecord | null, serviceEmail: string | null): SheetStatus {
+export function statusOfLink(link: SheetLinkRecord | null, serviceEmail: string | null, publicLink = false): SheetStatus {
   const state: SheetStatus['state'] = link ? link.state : 'none';
   const live = link !== null && link.state !== 'disconnected';
   const unreadable = live && (link.lastErrorCode === 'not_shared' || link.lastErrorCode === 'not_found');
@@ -130,6 +135,7 @@ export function statusOfLink(link: SheetLinkRecord | null, serviceEmail: string 
     testRowRead: state === 'active',
     missing: [],
     problem: state === 'error' ? sheetMessage(link?.lastErrorCode ?? 'error') : null,
+    ...(publicLink ? { publicLink: true } : {}),
   };
 }
 
@@ -156,7 +162,7 @@ const codeOf = (err: unknown): string => (err instanceof GoogleSheetsError ? err
 async function inspect(google: SheetGoogle, spreadsheetId: string, gid: number | null): Promise<Inspected> {
   let tabs: SheetTab[];
   try {
-    tabs = await google.sheetMeta(spreadsheetId);
+    tabs = await google.sheetMeta(spreadsheetId, gid);
   } catch (err) {
     return { ok: false, code: codeOf(err) };
   }
@@ -187,7 +193,7 @@ export async function connectSheetOp(deps: ConnectDeps, input: { link?: unknown 
   const g = await gate(deps);
   if (!g.ok) return { error: sheetMessage(g.code) };
   const email = deps.google.serviceAccountEmail();
-  if (email === null) return { error: sheetMessage('not_configured') };
+  if (email === null && !deps.google.isPublic) return { error: sheetMessage('not_configured') };
 
   const parsed = typeof input.link === 'string' ? parseSheetLink(input.link) : null;
   if (!parsed) return { error: sheetMessage('bad_link') };
@@ -211,7 +217,7 @@ export async function connectSheetOp(deps: ConnectDeps, input: { link?: unknown 
   return {
     ok: true,
     notice: 'We can read your sheet. Now send a test lead from Meta.',
-    status: { ...statusOfLink(saved.link, email), headersFound: true, shared: true },
+    status: { ...statusOfLink(saved.link, email, deps.google.isPublic === true), headersFound: true, shared: true },
   };
 }
 
@@ -227,7 +233,7 @@ export async function checkSheetOp(deps: ConnectDeps, input: { watching?: boolea
   const g = await gate(deps);
   if (!g.ok) return CLOSED;
   const link = await deps.store.getByOwner(g.ownerId);
-  const status = statusOfLink(link, deps.google.serviceAccountEmail());
+  const status = statusOfLink(link, deps.google.serviceAccountEmail(), deps.google.isPublic === true);
   if (input.watching === true && link && link.state === 'active') {
     await deps.record(g.ownerId, 'ad_sheet_connected', { extras: { link: link.id }, dedupeKey: `ad_sheet_connected:${link.id}:${link.activatedAt ?? 'active'}` });
   }
@@ -239,7 +245,7 @@ export async function readNowOp(deps: ConnectDeps): Promise<SheetState> {
   const g = await gate(deps);
   if (!g.ok) return { error: sheetMessage(g.code) };
   const link = await deps.store.getByOwner(g.ownerId);
-  if (!link || (link.state !== 'waiting_test_row' && link.state !== 'active')) return { error: sheetMessage('error'), status: statusOfLink(link, deps.google.serviceAccountEmail()) };
+  if (!link || (link.state !== 'waiting_test_row' && link.state !== 'active')) return { error: sheetMessage('error'), status: statusOfLink(link, deps.google.serviceAccountEmail(), deps.google.isPublic === true) };
   await deps.importNow(link.id);
   const status = await checkSheetOp(deps, { watching: true });
   return status.testRowRead ? { ok: true, notice: 'We read your test lead. You are connected.', status } : { ok: true, notice: 'No test lead yet. Send one from Meta, wait a minute and check again.', status };
@@ -255,5 +261,5 @@ export async function disconnectSheetOp(deps: ConnectDeps): Promise<SheetState> 
   const ok = await deps.store.disconnect(s.ownerId);
   if (!ok) return { error: sheetMessage('db') };
   const link = await deps.store.getByOwner(s.ownerId);
-  return { ok: true, notice: 'Disconnected. Your ads go back to your website link.', status: statusOfLink(link, deps.google.serviceAccountEmail()) };
+  return { ok: true, notice: 'Disconnected. Your ads go back to your website link.', status: statusOfLink(link, deps.google.serviceAccountEmail(), deps.google.isPublic === true) };
 }
