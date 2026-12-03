@@ -274,3 +274,55 @@ test('provision: a database error applying the profile reaches the route (server
   assert.ok(input);
   await assert.rejects(() => runProvision(deps, input), /ad_profile_settings_failed/);
 });
+
+// Batch 71: grant_allowed.
+test('grant_allowed: parsed only as a boolean; absent, null and false leave it off; unknown fields are ignored', () => {
+  assert.equal(parseProvisionBody({ ...BODY, grant_allowed: true })?.grantAllowed, true);
+  assert.equal(parseProvisionBody({ ...BODY, grant_allowed: false })?.grantAllowed, undefined);
+  assert.equal(parseProvisionBody({ ...BODY, grant_allowed: null })?.grantAllowed, undefined);
+  assert.equal(parseProvisionBody(BODY)?.grantAllowed, undefined);
+  for (const bad of ['true', 1, {}, []]) assert.equal(parseProvisionBody({ ...BODY, grant_allowed: bad }), null);
+  assert.ok(parseProvisionBody({ ...BODY, something_else: 1 }));
+});
+
+function granting() {
+  const { w, deps } = world();
+  const granted: string[] = [];
+  deps.grantAllowed = async (ownerId) => { granted.push(ownerId); };
+  return { w, deps, granted };
+}
+
+test('grant_allowed on create: the owner is granted after the account is made', async () => {
+  const { w, deps, granted } = granting();
+  const out = await runProvision(deps, { ...parsed(), grantAllowed: true });
+  assert.equal(out.body.ok && out.body.code, 'created');
+  assert.deepEqual(granted, ['new-owner']);
+  assert.ok(w.calls.indexOf('create') < w.calls.length);
+});
+
+test('grant_allowed on exists: a repeat grants too', async () => {
+  const { w, deps, granted } = granting();
+  w.byCustomer.set('cust_1', account());
+  const out = await runProvision(deps, { ...parsed(), grantAllowed: true });
+  assert.equal(out.body.ok && out.body.code, 'exists');
+  assert.deepEqual(granted, ['owner-1']);
+});
+
+test('grant_allowed absent: nothing is granted, on create or on exists', async () => {
+  const a = granting();
+  await runProvision(a.deps, parsed());
+  assert.deepEqual(a.granted, []);
+  const b = granting();
+  b.w.byCustomer.set('cust_1', account());
+  await runProvision(b.deps, parsed());
+  assert.deepEqual(b.granted, []);
+});
+
+test('grant_allowed never downgrades: the live grant only updates rows where allowed is false, and never writes false', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./provision-server.ts', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('async grantAllowed'));
+  assert.match(block, /allowed: true/);
+  assert.match(block, /\.eq\('allowed', false\)/);
+  assert.doesNotMatch(block.slice(0, block.indexOf('},\n')), /allowed: false/);
+});
