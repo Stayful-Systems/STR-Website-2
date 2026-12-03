@@ -8,7 +8,7 @@ import type { LinkResult } from "./link.ts";
  * previous user on THIS device only, sign the linked profile in, land on the
  * feeds page. A NEW link or account needs an academy email the member PROVED
  * (needs_proof -> ?intelligence=prove_email, nothing signed in); an existing
- * link still signs in; an Intelligence admin is never auto-linked (refused ->
+ * link still signs in; an Intelligence admin, an unconfirmed Intelligence account, or a profile already linked to another academy user is never auto-linked (refused ->
  * ?intelligence=contact_us). Every failure is a redirect URL; the token never appears in one.
  */
 
@@ -20,7 +20,7 @@ export interface HandoverDeps {
   askAcademy: (sub: string) => Promise<AcademyAnswer>;
   link: (input: { academyUserId: string; status: "active" | "paused" | "none"; email: string | null; firstName: string | null; emailProved: boolean }) => Promise<LinkResult>;
   signOut: (opts: { scope: "local" }) => Promise<void>;
-  /** Returns true when the linked profile is now signed in. */
+  /** Email is the linked AUTH user's (from link), never profiles.email. Returns true when signed in. */
   signIn: (email: string) => Promise<boolean>;
 }
 

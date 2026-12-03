@@ -4,7 +4,7 @@ import { claimHandover, ilikeExact, linkAcademyUser, planLink } from "./link.ts"
 
 test("an existing link wins even when the email differs", () => {
   assert.deepEqual(
-    planLink({ existingLinkProfileId: "p1", status: "active", email: "new@x.co", emailProved: true, profileIdForEmail: "p2" }),
+    planLink({ existingLinkProfileId: "p1", status: "active", email: "new@x.co", emailProved: true, profileIdForEmail: "p2", profileEmailConfirmed: true }),
     { kind: "use_link", profileId: "p1" },
   );
 });
@@ -15,7 +15,7 @@ test("an existing link is used even when the member is no longer active", () => 
 
 test("no link, active, existing email: link the existing profile", () => {
   assert.deepEqual(
-    planLink({ existingLinkProfileId: null, status: "active", email: "a@x.co", emailProved: true, profileIdForEmail: "p2" }),
+    planLink({ existingLinkProfileId: null, status: "active", email: "a@x.co", emailProved: true, profileIdForEmail: "p2", profileEmailConfirmed: true }),
     { kind: "link_existing", profileId: "p2" },
   );
 });
@@ -76,7 +76,8 @@ test("proven + match that is an admin email: refused, no link row", async () => 
     };
     return api;
   };
-  const r = await linkAcademyUser({ from: q } as never, { academyUserId: "a1", status: "active", email: "zac@stayful.co.uk", firstName: null, emailProved: true });
+  const auth = { admin: { getUserById: async () => ({ data: { user: { email: "zac@stayful.co.uk", email_confirmed_at: "x" } } }) } };
+  const r = await linkAcademyUser({ from: q, auth } as never, { academyUserId: "a1", status: "active", email: "zac@stayful.co.uk", firstName: null, emailProved: true });
   assert.deepEqual(r, { ok: false, reason: "refused" });
   assert.equal(inserted.length, 0);
 });
@@ -121,7 +122,66 @@ test("a mixed-case stored email is found and linked (case-insensitive lookup)", 
     };
     return api;
   };
-  const r = await linkAcademyUser({ from: q } as never, { academyUserId: "a1", status: "active", email: "zac@example.com", firstName: null, emailProved: true });
+  const auth = { admin: { getUserById: async () => ({ data: { user: { email: "Zac@Example.com", email_confirmed_at: "2026-01-01" } } }) } };
+  const r = await linkAcademyUser({ from: q, auth } as never, { academyUserId: "a1", status: "active", email: "zac@example.com", firstName: null, emailProved: true });
   assert.deepEqual(r, { ok: true, profileId: "p9", email: "Zac@Example.com" });
   assert.equal(inserted.length, 1);
+});
+
+test("planner: matched profile unconfirmed -> refused; confirmed -> link_existing; existing link wins", () => {
+  const base = { existingLinkProfileId: null, status: "active" as const, email: "a@x.co", emailProved: true, profileIdForEmail: "p2" };
+  assert.deepEqual(planLink({ ...base, profileEmailConfirmed: false }), { kind: "refused" });
+  assert.deepEqual(planLink({ ...base }), { kind: "refused" });
+  assert.deepEqual(planLink({ ...base, profileEmailConfirmed: true }), { kind: "link_existing", profileId: "p2" });
+  assert.deepEqual(planLink({ ...base, existingLinkProfileId: "p1", profileEmailConfirmed: false }), { kind: "use_link", profileId: "p1" });
+});
+
+function matchDb(opts: { user: { email: string | null; email_confirmed_at: string | null }; insertError?: { code: string } }) {
+  const inserted: unknown[] = [];
+  const q = (table: string) => {
+    const api = {
+      select: () => api, eq: () => api, ilike: () => api,
+      limit: async () => ({ data: [{ id: "p9", email: "zac@example.com" }] }),
+      maybeSingle: async () => ({ data: null }),
+      insert: async (row: unknown) => { if (table === "academy_links") inserted.push(row); return { error: opts.insertError ?? null }; },
+      update: () => api,
+    };
+    return api;
+  };
+  const auth = { admin: { getUserById: async () => ({ data: { user: opts.user } }) } };
+  return { db: { from: q, auth } as never, inserted };
+}
+const IN = { academyUserId: "a1", status: "active" as const, email: "zac@example.com", firstName: null, emailProved: true };
+
+test("unconfirmed matched account: refused, no link row; confirmed one links (control)", async () => {
+  const bad = matchDb({ user: { email: "zac@example.com", email_confirmed_at: null } });
+  assert.deepEqual(await linkAcademyUser(bad.db, IN), { ok: false, reason: "refused" });
+  assert.equal(bad.inserted.length, 0);
+  const wrong = matchDb({ user: { email: "other@example.com", email_confirmed_at: "2026-01-01" } });
+  assert.deepEqual(await linkAcademyUser(wrong.db, IN), { ok: false, reason: "refused" });
+  const good = matchDb({ user: { email: "ZAC@example.com", email_confirmed_at: "2026-01-01" } });
+  assert.deepEqual(await linkAcademyUser(good.db, IN), { ok: true, profileId: "p9", email: "ZAC@example.com" });
+  assert.equal(good.inserted.length, 1);
+});
+
+test("link insert unique clash on profile_id (other academy user) -> refused, not failed", async () => {
+  const m = matchDb({ user: { email: "zac@example.com", email_confirmed_at: "2026-01-01" }, insertError: { code: "23505" } });
+  assert.deepEqual(await linkAcademyUser(m.db, IN), { ok: false, reason: "refused" });
+  const other = matchDb({ user: { email: "zac@example.com", email_confirmed_at: "2026-01-01" }, insertError: { code: "XX000" } });
+  assert.deepEqual(await linkAcademyUser(other.db, IN), { ok: false, reason: "failed" });
+});
+
+test("insert race for the same academy user re-reads and succeeds", async () => {
+  const q = (table: string) => {
+    const api = {
+      select: () => api, eq: () => api, ilike: () => api,
+      limit: async () => ({ data: [{ id: "p9", email: "zac@example.com" }] }),
+      maybeSingle: async () => ({ data: table === "academy_links" ? { profile_id: "p9" } : null }),
+      insert: async () => ({ error: { code: "23505" } }),
+      update: () => api,
+    };
+    return api;
+  };
+  const auth = { admin: { getUserById: async () => ({ data: { user: { email: "zac@example.com", email_confirmed_at: "x" } } }) } };
+  assert.deepEqual(await linkAcademyUser({ from: q, auth } as never, IN), { ok: true, profileId: "p9", email: "zac@example.com" });
 });

@@ -81,3 +81,13 @@ test("refused: contact_us redirect, no signIn", async () => {
   assert.equal(await runHandover(deps, ctx), "https://academy.test/home?intelligence=contact_us");
   assert.ok(!calls.includes("signIn"));
 });
+
+test("signs in with the email the link step returned (the auth user's), not the academy's", async () => {
+  let used = "";
+  const { deps } = make({
+    link: async () => ({ ok: true, profileId: "p1", email: "auth@x.co" }),
+    signIn: async (e) => { used = e; return true; },
+  });
+  await runHandover(deps, ctx);
+  assert.equal(used, "auth@x.co");
+});

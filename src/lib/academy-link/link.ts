@@ -16,7 +16,7 @@ export type LinkPlan =
   | { kind: "nothing" }
   /** Active member whose email the academy has not proven: nothing is created or linked. */
   | { kind: "needs_proof" }
-  /** The matching profile is an Intelligence admin: never auto-linked. */
+  /** The matching profile is an Intelligence admin or has an unconfirmed email: never auto-linked. */
   | { kind: "refused" };
 
 export interface PlanInput {
@@ -29,6 +29,12 @@ export interface PlanInput {
   profileIdForEmail: string | null;
   /** The profile holding this email is an Intelligence admin. */
   profileIsAdmin?: boolean;
+  /**
+   * The matched profile's auth user has a confirmed email equal to the academy email.
+   * Sign-up creates the profile BEFORE confirmation, so an unconfirmed match may be
+   * a pre-registration by someone who does not own the address: never link to it.
+   */
+  profileEmailConfirmed?: boolean;
 }
 
 export function planLink(i: PlanInput): LinkPlan {
@@ -38,6 +44,8 @@ export function planLink(i: PlanInput): LinkPlan {
   // Owner rule: no link row yet, so the email must be PROVEN before it can match or create anything.
   if (!i.emailProved || !i.email) return { kind: "needs_proof" };
   if (i.profileIdForEmail && i.profileIsAdmin) return { kind: "refused" };
+  // Unconfirmed (or mismatched) Intelligence account: refuse, and leave it untouched.
+  if (i.profileIdForEmail && !i.profileEmailConfirmed) return { kind: "refused" };
   if (i.profileIdForEmail) return { kind: "link_existing", profileId: i.profileIdForEmail };
   return { kind: "create", email: i.email };
 }
@@ -68,15 +76,22 @@ export async function linkAcademyUser(
 
   let profileIdForEmail: string | null = null;
   let profileIsAdmin = false;
+  let profileEmailConfirmed = false;
   if (!existingLinkProfileId && input.status === "active" && input.emailProved && input.email) {
     // ILIKE so a stored mixed-case address still matches; wildcards are escaped.
     const { data } = await admin.from("profiles").select("id, email").ilike("email", ilikeExact(input.email)).limit(1);
     const hit = (data ?? [])[0] as { id: string; email?: string | null } | undefined;
     profileIdForEmail = hit?.id ?? null;
     profileIsAdmin = isAdminEmail(hit?.email ?? input.email);
+    if (profileIdForEmail) {
+      // profiles.id is the auth user id. The auth user must have confirmed this very address.
+      const { data: au } = await admin.auth.admin.getUserById(profileIdForEmail);
+      const u = au?.user;
+      profileEmailConfirmed = !!u?.email_confirmed_at && !!u.email && emailKey(u.email) === emailKey(input.email);
+    }
   }
 
-  const plan = planLink({ existingLinkProfileId, status: input.status, email: input.email, emailProved: input.emailProved, profileIdForEmail, profileIsAdmin });
+  const plan = planLink({ existingLinkProfileId, status: input.status, email: input.email, emailProved: input.emailProved, profileIdForEmail, profileIsAdmin, profileEmailConfirmed });
   if (plan.kind === "nothing") return { ok: false, reason: "not_member" };
   if (plan.kind === "needs_proof" || plan.kind === "refused") return { ok: false, reason: plan.kind };
 
@@ -118,17 +133,19 @@ export async function linkAcademyUser(
   } else {
     const { error } = await admin.from("academy_links").insert({ academy_user_id: input.academyUserId, profile_id: profileId, member_status: input.status, checked_at: now });
     if (error) {
-      // Two tabs racing (unique on both columns): re-read and use whatever won.
+      // Two tabs racing (same academy user): re-read and use whatever won.
       const { data: won } = await admin.from("academy_links").select("profile_id").eq("academy_user_id", input.academyUserId).maybeSingle();
       const wonId = (won as { profile_id: string } | null)?.profile_id;
-      if (!wonId) return { ok: false, reason: "failed" };
+      // No row for this academy user but a unique clash: the profile is already linked to a different academy user.
+      if (!wonId) return { ok: false, reason: error.code === "23505" ? "refused" : "failed" };
       profileId = wonId;
       await admin.from("academy_links").update({ member_status: input.status, checked_at: now }).eq("academy_user_id", input.academyUserId);
     }
   }
 
-  const { data: prof } = await admin.from("profiles").select("email").eq("id", profileId).maybeSingle();
-  const email = (prof as { email: string | null } | null)?.email;
+  // The sign-in link is generated for the auth user's own email, not profiles.email.
+  const { data: authData } = await admin.auth.admin.getUserById(profileId);
+  const email = authData?.user?.email;
   if (!email) return { ok: false, reason: "failed" };
   return { ok: true, profileId, email };
 }
