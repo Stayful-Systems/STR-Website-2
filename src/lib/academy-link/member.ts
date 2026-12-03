@@ -8,6 +8,11 @@ import { SIGNATURE_HEADER, TIMESTAMP_HEADER, signatureHeader } from "../crm/sign
  * x-stayful-signature "t=<unix>,v1=<hex hmac-sha256(secret, '<t>.<rawBody>')>".
  * A 3 second timeout; the answer is zod-checked. The email and the first name
  * in the answer are never logged.
+ *
+ * Owner rule (3 Dec): the academy only returns an email when the member PROVED
+ * it (signed in to the academy with an emailed code at least once). An active
+ * member with an unproven email comes back as email: null, email_proved: false.
+ * Intelligence must never link or create an account from an unproven email.
  */
 
 export const MEMBER_PATH = "/api/internal/intelligence/member";
@@ -17,7 +22,7 @@ export const MIN_SECRET_LENGTH = 32;
 export type MemberStatus = "active" | "paused" | "none";
 
 export type AcademyAnswer =
-  | { ok: true; status: MemberStatus; email: string | null; firstName: string | null }
+  | { ok: true; status: MemberStatus; email: string | null; firstName: string | null; emailProved: boolean }
   | { ok: false; reason: "not_configured" | "timeout" | "server_error" | "bad_signature" | "bad_answer" };
 
 const answerSchema = z
@@ -25,6 +30,7 @@ const answerSchema = z
     status: z.enum(["active", "paused", "none"]),
     email: z.string().nullable(),
     first_name: z.string().nullable(),
+    email_proved: z.boolean(),
   })
   .strict();
 
@@ -69,7 +75,7 @@ export async function askAcademy(academyUserId: string, opts: AskOptions = {}): 
     const parsed = answerSchema.safeParse(json);
     if (!parsed.success) return { ok: false, reason: "bad_answer" };
     const a = parsed.data;
-    return { ok: true, status: a.status, email: a.email, firstName: a.first_name };
+    return { ok: true, status: a.status, email: a.email, firstName: a.first_name, emailProved: a.email_proved };
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") return { ok: false, reason: "timeout" };
     return { ok: false, reason: "server_error" };

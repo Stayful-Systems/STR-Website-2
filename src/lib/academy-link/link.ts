@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MemberStatus } from "./member.ts";
+import { isAdminEmail } from "../admin.ts";
 
 /**
  * Linking an academy account to one Intelligence profile (Batch 3).
@@ -12,20 +13,31 @@ export type LinkPlan =
   | { kind: "use_link"; profileId: string }
   | { kind: "link_existing"; profileId: string }
   | { kind: "create"; email: string }
-  | { kind: "nothing" };
+  | { kind: "nothing" }
+  /** Active member whose email the academy has not proven: nothing is created or linked. */
+  | { kind: "needs_proof" }
+  /** The matching profile is an Intelligence admin: never auto-linked. */
+  | { kind: "refused" };
 
 export interface PlanInput {
   existingLinkProfileId: string | null;
   status: MemberStatus;
   email: string | null;
+  /** True only when the member signed in to the academy with an emailed code. */
+  emailProved: boolean;
   /** The profile that already holds this email (case-insensitive), if any. */
   profileIdForEmail: string | null;
+  /** The profile holding this email is an Intelligence admin. */
+  profileIsAdmin?: boolean;
 }
 
 export function planLink(i: PlanInput): LinkPlan {
   // An existing link always wins: an email change on the academy side must not matter.
   if (i.existingLinkProfileId) return { kind: "use_link", profileId: i.existingLinkProfileId };
-  if (i.status !== "active" || !i.email) return { kind: "nothing" };
+  if (i.status !== "active") return { kind: "nothing" };
+  // Owner rule: no link row yet, so the email must be PROVEN before it can match or create anything.
+  if (!i.emailProved || !i.email) return { kind: "needs_proof" };
+  if (i.profileIdForEmail && i.profileIsAdmin) return { kind: "refused" };
   if (i.profileIdForEmail) return { kind: "link_existing", profileId: i.profileIdForEmail };
   return { kind: "create", email: i.email };
 }
@@ -45,24 +57,28 @@ export async function claimHandover(admin: Pick<SupabaseClient, "from">, jti: st
 
 export type LinkResult =
   | { ok: true; profileId: string; email: string }
-  | { ok: false; reason: "not_member" | "failed" };
+  | { ok: false; reason: "not_member" | "needs_proof" | "refused" | "failed" };
 
 export async function linkAcademyUser(
   admin: SupabaseClient,
-  input: { academyUserId: string; status: MemberStatus; email: string | null; firstName: string | null },
+  input: { academyUserId: string; status: MemberStatus; email: string | null; firstName: string | null; emailProved: boolean },
 ): Promise<LinkResult> {
   const { data: linkRow } = await admin.from("academy_links").select("profile_id").eq("academy_user_id", input.academyUserId).maybeSingle();
   const existingLinkProfileId = (linkRow as { profile_id: string } | null)?.profile_id ?? null;
 
   let profileIdForEmail: string | null = null;
-  if (!existingLinkProfileId && input.status === "active" && input.email) {
+  let profileIsAdmin = false;
+  if (!existingLinkProfileId && input.status === "active" && input.emailProved && input.email) {
     // ILIKE so a stored mixed-case address still matches; wildcards are escaped.
-    const { data } = await admin.from("profiles").select("id").ilike("email", ilikeExact(input.email)).limit(1);
-    profileIdForEmail = ((data ?? [])[0] as { id: string } | undefined)?.id ?? null;
+    const { data } = await admin.from("profiles").select("id, email").ilike("email", ilikeExact(input.email)).limit(1);
+    const hit = (data ?? [])[0] as { id: string; email?: string | null } | undefined;
+    profileIdForEmail = hit?.id ?? null;
+    profileIsAdmin = isAdminEmail(hit?.email ?? input.email);
   }
 
-  const plan = planLink({ existingLinkProfileId, status: input.status, email: input.email, profileIdForEmail });
+  const plan = planLink({ existingLinkProfileId, status: input.status, email: input.email, emailProved: input.emailProved, profileIdForEmail, profileIsAdmin });
   if (plan.kind === "nothing") return { ok: false, reason: "not_member" };
+  if (plan.kind === "needs_proof" || plan.kind === "refused") return { ok: false, reason: plan.kind };
 
   let profileId: string;
   if (plan.kind === "create") {

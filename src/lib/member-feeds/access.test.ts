@@ -7,7 +7,7 @@ const now = new Date("2026-12-03T12:00:00Z");
 const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
 const MIN = 60_000;
 const H = 3_600_000;
-const ok = (status: "active" | "paused" | "none"): AcademyAnswer => ({ ok: true, status, email: null, firstName: null });
+const ok = (status: "active" | "paused" | "none"): AcademyAnswer => ({ ok: true, status, email: null, firstName: null, emailProved: false });
 const fail: AcademyAnswer = { ok: false, reason: "timeout" };
 
 test("no row: none, nothing to write", () => {

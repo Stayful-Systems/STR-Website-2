@@ -6,7 +6,7 @@ const SECRET = "s".repeat(40);
 const T = 1_800_000_000;
 const KAT = "27535a454d8a2554b0f3ddb5c4a297778e6574afa15147770e505fc9153165b0";
 const base = { secret: SECRET, baseUrl: "https://academy.test", nowSeconds: T };
-const answer = { status: "active", email: "a@b.co", first_name: "Ann" };
+const answer = { status: "active", email: "a@b.co", first_name: "Ann", email_proved: true };
 
 function fake(status: number, body: unknown, capture?: { init?: RequestInit; url?: string }): typeof fetch {
   return (async (url: string, init: RequestInit) => {
@@ -18,7 +18,7 @@ function fake(status: number, body: unknown, capture?: { init?: RequestInit; url
 test("signs exactly as the contract (known-answer vector) and parses a good answer", async () => {
   const cap: { init?: RequestInit; url?: string } = {};
   const r = await askAcademy("u1", { ...base, fetchImpl: fake(200, answer, cap) });
-  assert.deepEqual(r, { ok: true, status: "active", email: "a@b.co", firstName: "Ann" });
+  assert.deepEqual(r, { ok: true, status: "active", email: "a@b.co", firstName: "Ann", emailProved: true });
   assert.equal(cap.url, "https://academy.test/api/internal/intelligence/member");
   assert.equal(cap.init?.body, '{"academy_user_id":"u1"}');
   const h = cap.init?.headers as Record<string, string>;
@@ -42,7 +42,7 @@ test("5xx is server_error", async () => {
 
 test("malformed JSON or a wrong shape is bad_answer", async () => {
   assert.deepEqual(await askAcademy("u1", { ...base, fetchImpl: fake(200, "not json") }), { ok: false, reason: "bad_answer" });
-  assert.deepEqual(await askAcademy("u1", { ...base, fetchImpl: fake(200, { status: "vip", email: null, first_name: null }) }), { ok: false, reason: "bad_answer" });
+  assert.deepEqual(await askAcademy("u1", { ...base, fetchImpl: fake(200, { status: "vip", email: null, first_name: null, email_proved: false }) }), { ok: false, reason: "bad_answer" });
 });
 
 test("a short secret or missing address is not_configured and nothing is sent", async () => {
@@ -51,4 +51,8 @@ test("a short secret or missing address is not_configured and nothing is sent", 
   assert.deepEqual(await askAcademy("u1", { ...base, secret: "short", fetchImpl: f }), { ok: false, reason: "not_configured" });
   assert.deepEqual(await askAcademy("u1", { ...base, baseUrl: null, fetchImpl: f }), { ok: false, reason: "not_configured" });
   assert.equal(called, false);
+});
+
+test("an answer missing email_proved is a bad_answer", async () => {
+  assert.deepEqual(await askAcademy("u1", { ...base, fetchImpl: fake(200, { status: "active", email: "a@b.co", first_name: "Ann" }) }), { ok: false, reason: "bad_answer" });
 });

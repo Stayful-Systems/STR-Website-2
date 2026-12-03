@@ -10,7 +10,7 @@ function make(over: Partial<HandoverDeps> = {}) {
   const deps: HandoverDeps = {
     verify: async () => (calls.push("verify"), { ok: true, sub: "u1", jti: "j1" }),
     claim: async () => (calls.push("claim"), true),
-    askAcademy: async () => (calls.push("ask"), { ok: true, status: "active", email: "a@x.co", firstName: "A" }),
+    askAcademy: async () => (calls.push("ask"), { ok: true, status: "active", email: "a@x.co", firstName: "A", emailProved: true }),
     link: async () => (calls.push("link"), { ok: true, profileId: "p1", email: "a@x.co" }),
     signOut: async (o) => void calls.push(`signOut:${o.scope}`),
     signIn: async () => (calls.push("signIn"), true),
@@ -67,4 +67,17 @@ test("no token or no service role: back, nothing called", async () => {
   assert.equal(await runHandover(deps, { ...ctx, token: null }), "https://academy.test/home?intelligence=expired");
   assert.equal(await runHandover(deps, { ...ctx, hasServiceRole: false }), "https://academy.test/home?intelligence=expired");
   assert.deepEqual(calls, []);
+});
+
+test("needs_proof: prove_email redirect, token spent, no signIn", async () => {
+  const { deps, calls } = make({ link: async () => (calls.push("link"), { ok: false, reason: "needs_proof" }) });
+  assert.equal(await runHandover(deps, ctx), "https://academy.test/home?intelligence=prove_email");
+  assert.deepEqual(calls, ["verify", "claim", "ask", "link"]);
+  assert.equal(await runHandover(deps, { ...ctx, academyUrl: undefined }), "https://intel.test/login");
+});
+
+test("refused: contact_us redirect, no signIn", async () => {
+  const { deps, calls } = make({ link: async () => (calls.push("link"), { ok: false, reason: "refused" }) });
+  assert.equal(await runHandover(deps, ctx), "https://academy.test/home?intelligence=contact_us");
+  assert.ok(!calls.includes("signIn"));
 });
