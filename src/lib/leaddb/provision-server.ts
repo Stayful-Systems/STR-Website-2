@@ -95,6 +95,21 @@ export function liveProvisionDeps(): ProvisionDeps {
 
     ensureSite: (input) => ensureCalculatorSite(input),
 
+    // Batch 71: the customer said yes to the ads offer, so the switch /admin/ad-packs shows is turned on. Only ever on:
+    // an already-allowed row is left as it is (its allowed_by and allowed_at stay). allowed_by is null: no admin did it.
+    async grantAllowed(ownerId) {
+      const nowIso = new Date().toISOString();
+      const { error } = await db()
+        .from('leaddb_ad_accounts')
+        .update({ allowed: true, allowed_by: null, allowed_at: nowIso, updated_at: nowIso })
+        .eq('owner_id', ownerId)
+        .eq('allowed', false);
+      if (error) {
+        console.error('[leaddb-ad-route] grant allowed failed:', error.code ?? 'error');
+        throw new Error(`grant_allowed_failed:${error.code ?? 'error'}`);
+      }
+    },
+
     // Batch 55 step 5: the profile inside provision fills the calculator exactly as the profile call does.
     applyProfile: (ownerId, profile) => applyAdProfile(ownerId, profile),
 
