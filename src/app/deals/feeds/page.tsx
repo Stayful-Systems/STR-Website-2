@@ -6,14 +6,11 @@ import { feedAccess } from "@/lib/member-feeds/access";
 import { listFeeds } from "@/lib/member-feeds/store";
 import { filtersToSearchParams, summariseFilters } from "@/lib/member-feeds/filters";
 import { FeedsManager } from "./FeedsManager";
+import { NOT_ACTIVE } from "./not-active";
 
 export const metadata: Metadata = { title: "My deal feeds — Stayful Intelligence", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-const NOT_ACTIVE = {
-  paused: "Your academy membership is paused, so your saved feeds are hidden for now. They will come back when your membership is active again.",
-  none: "Custom deal feeds are for Stayful Academy members.",
-} as const;
 
 /** My deal feeds. Hidden, never deleted, when the academy membership is not active. */
 export default async function FeedsPage() {
