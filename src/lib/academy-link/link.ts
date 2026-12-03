@@ -1,0 +1,118 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { MemberStatus } from "./member.ts";
+
+/**
+ * Linking an academy account to one Intelligence profile (Batch 3).
+ * planLink is pure; linkAcademyUser does the database work with the admin
+ * client passed in. claimHandover makes a token id single-use.
+ * Never log an email or a token.
+ */
+
+export type LinkPlan =
+  | { kind: "use_link"; profileId: string }
+  | { kind: "link_existing"; profileId: string }
+  | { kind: "create"; email: string }
+  | { kind: "nothing" };
+
+export interface PlanInput {
+  existingLinkProfileId: string | null;
+  status: MemberStatus;
+  email: string | null;
+  /** The profile that already holds this email (case-insensitive), if any. */
+  profileIdForEmail: string | null;
+}
+
+export function planLink(i: PlanInput): LinkPlan {
+  // An existing link always wins: an email change on the academy side must not matter.
+  if (i.existingLinkProfileId) return { kind: "use_link", profileId: i.existingLinkProfileId };
+  if (i.status !== "active" || !i.email) return { kind: "nothing" };
+  if (i.profileIdForEmail) return { kind: "link_existing", profileId: i.profileIdForEmail };
+  return { kind: "create", email: i.email };
+}
+
+const emailKey = (v: string) => v.trim().toLowerCase();
+
+/** Exact, case-insensitive ILIKE pattern: \\, % and _ escaped so the address matches only itself. */
+export function ilikeExact(v: string): string {
+  return v.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/** Claims a token id once. false = already used (or the claim could not be made). */
+export async function claimHandover(admin: Pick<SupabaseClient, "from">, jti: string): Promise<boolean> {
+  const { error } = await admin.from("academy_handover_claims").insert({ jti });
+  return !error;
+}
+
+export type LinkResult =
+  | { ok: true; profileId: string; email: string }
+  | { ok: false; reason: "not_member" | "failed" };
+
+export async function linkAcademyUser(
+  admin: SupabaseClient,
+  input: { academyUserId: string; status: MemberStatus; email: string | null; firstName: string | null },
+): Promise<LinkResult> {
+  const { data: linkRow } = await admin.from("academy_links").select("profile_id").eq("academy_user_id", input.academyUserId).maybeSingle();
+  const existingLinkProfileId = (linkRow as { profile_id: string } | null)?.profile_id ?? null;
+
+  let profileIdForEmail: string | null = null;
+  if (!existingLinkProfileId && input.status === "active" && input.email) {
+    // ILIKE so a stored mixed-case address still matches; wildcards are escaped.
+    const { data } = await admin.from("profiles").select("id").ilike("email", ilikeExact(input.email)).limit(1);
+    profileIdForEmail = ((data ?? [])[0] as { id: string } | undefined)?.id ?? null;
+  }
+
+  const plan = planLink({ existingLinkProfileId, status: input.status, email: input.email, profileIdForEmail });
+  if (plan.kind === "nothing") return { ok: false, reason: "not_member" };
+
+  let profileId: string;
+  if (plan.kind === "create") {
+    const email = emailKey(plan.email);
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      email_confirm: true,
+      user_metadata: { full_name: input.firstName ?? undefined, source: "academy" },
+    });
+    if (error || !data.user) {
+      // A race (another tab made the account) or an auth user without a profile: look once more.
+      const { data: again } = await admin.from("profiles").select("id").ilike("email", ilikeExact(email)).limit(1);
+      const id = ((again ?? [])[0] as { id: string } | undefined)?.id;
+      if (!id) return { ok: false, reason: "failed" };
+      profileId = id;
+    } else {
+      profileId = data.user.id;
+      // The trigger creates the profile; it may lag a moment.
+      let ok = false;
+      for (let n = 0; n < 3 && !ok; n += 1) {
+        const { data: prof } = await admin.from("profiles").select("id").eq("id", profileId).maybeSingle();
+        if (prof) ok = true;
+        else await new Promise((r) => setTimeout(r, 400));
+      }
+      if (!ok) {
+        const { error: insErr } = await admin.from("profiles").insert({ id: profileId, email, full_name: input.firstName });
+        if (insErr && insErr.code !== "23505") return { ok: false, reason: "failed" };
+      }
+    }
+  } else {
+    profileId = plan.profileId;
+  }
+
+  const now = new Date().toISOString();
+  if (plan.kind === "use_link") {
+    await admin.from("academy_links").update({ member_status: input.status, checked_at: now }).eq("academy_user_id", input.academyUserId);
+  } else {
+    const { error } = await admin.from("academy_links").insert({ academy_user_id: input.academyUserId, profile_id: profileId, member_status: input.status, checked_at: now });
+    if (error) {
+      // Two tabs racing (unique on both columns): re-read and use whatever won.
+      const { data: won } = await admin.from("academy_links").select("profile_id").eq("academy_user_id", input.academyUserId).maybeSingle();
+      const wonId = (won as { profile_id: string } | null)?.profile_id;
+      if (!wonId) return { ok: false, reason: "failed" };
+      profileId = wonId;
+      await admin.from("academy_links").update({ member_status: input.status, checked_at: now }).eq("academy_user_id", input.academyUserId);
+    }
+  }
+
+  const { data: prof } = await admin.from("profiles").select("email").eq("id", profileId).maybeSingle();
+  const email = (prof as { email: string | null } | null)?.email;
+  if (!email) return { ok: false, reason: "failed" };
+  return { ok: true, profileId, email };
+}
