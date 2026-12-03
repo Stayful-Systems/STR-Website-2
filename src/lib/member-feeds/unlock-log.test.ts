@@ -58,3 +58,16 @@ test("log throws: the original result is unchanged", async () => {
   assert.equal(r.logged, 1);
   assert.equal(r.out, err);
 });
+
+test("insertUnlockEvent: a duplicate (23505) is silent and the result is unchanged; other errors throw", async () => {
+  const { insertUnlockEvent } = await import("./unlock-log.ts");
+  const mk = (error: { code?: string; message: string } | null) => ({ from: () => ({ insert: async () => ({ error }) }) });
+  const row = { profileId: "p", feedId: "f", dealId: ID };
+  assert.equal(await insertUnlockEvent(mk(null), row), undefined);
+  assert.equal(await insertUnlockEvent(mk({ code: "23505", message: "duplicate key" }), row), undefined);
+  await assert.rejects(() => insertUnlockEvent(mk({ code: "42501", message: "denied" }), row), /denied/);
+  // end to end: a second success for the same feed+deal rethrows the same redirect and does not throw from the log
+  const err = redirect(`/deals/${ID}?msg=opened`);
+  const r = await run(async () => { throw err; }, async () => insertUnlockEvent(mk({ code: "23505", message: "dup" }), row));
+  assert.equal(r.out, err);
+});

@@ -11166,6 +11166,11 @@ create table if not exists public.member_feed_events (
   created_at timestamptz not null default now()
 );
 alter table public.member_feed_events enable row level security;  -- no policies: service role only
+-- One unlock event per feed and deal: a re-click on a deal already opened logs nothing more.
+-- Re-runnable: duplicates from before this index are removed first (oldest kept).
+delete from public.member_feed_events a using public.member_feed_events b
+  where a.kind = 'unlock' and b.kind = 'unlock' and a.feed_id = b.feed_id and a.deal_id = b.deal_id and a.id > b.id;
+create unique index if not exists member_feed_events_unlock_once on public.member_feed_events (feed_id, deal_id) where kind = 'unlock';
 
 create or replace function public.create_member_feed(p_profile uuid, p_name text, p_filters jsonb)
 returns uuid

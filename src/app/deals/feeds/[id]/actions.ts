@@ -3,7 +3,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getFeed } from "@/lib/member-feeds/store";
-import { openAndLog } from "@/lib/member-feeds/unlock-log";
+import { insertUnlockEvent, openAndLog } from "@/lib/member-feeds/unlock-log";
 import { openDealAction } from "../../actions";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -18,8 +18,7 @@ export async function openFromFeedAction(feedId: string, formData: FormData): Pr
       const supabase = await createSupabaseServerClient();
       const { data: { user } } = await supabase.auth.getUser();
       if (!user || !(await getFeed(user.id, feedId))) return;
-      const { error } = await createAdminClient().from("member_feed_events").insert({ profile_id: user.id, feed_id: feedId, kind: "unlock", deal_id: dealId });
-      if (error) throw new Error(error.message);
+      await insertUnlockEvent(createAdminClient(), { profileId: user.id, feedId, dealId });
     },
   );
 }

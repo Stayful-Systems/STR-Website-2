@@ -37,3 +37,17 @@ export async function openAndLog(open: () => Promise<void>, log: () => Promise<v
   }
   if (thrown !== undefined) throw thrown;
 }
+
+/**
+ * Inserts the 'unlock' event. A partial unique index on (feed_id, deal_id)
+ * where kind = 'unlock' means a re-click on a deal already opened hits a
+ * unique violation (23505): that is silently fine, the first event stands.
+ * (supabase-js upsert cannot target a partial index, so the violation is caught.)
+ */
+export async function insertUnlockEvent(
+  admin: { from: (t: string) => { insert: (row: Record<string, unknown>) => PromiseLike<{ error: { code?: string; message: string } | null }> } },
+  row: { profileId: string; feedId: string; dealId: string },
+): Promise<void> {
+  const { error } = await admin.from("member_feed_events").insert({ profile_id: row.profileId, feed_id: row.feedId, kind: "unlock", deal_id: row.dealId });
+  if (error && error.code !== "23505") throw new Error(error.message);
+}
