@@ -22,7 +22,19 @@ export interface HandoverDeps {
   signOut: (opts: { scope: "local" }) => Promise<void>;
   /** Email is the linked AUTH user's (from link), never profiles.email. Returns true when signed in. */
   signIn: (email: string) => Promise<boolean>;
+  /** Told ONE short code per handover (never the token, email or any id), so the route can log why it ended. */
+  onOutcome?: (code: HandoverOutcome) => void;
 }
+
+export type HandoverOutcome =
+  | "ok"
+  | "not_configured"
+  | "bad_token"
+  | "claim_failed"
+  | `ask_${"not_configured" | "timeout" | "server_error" | "bad_signature" | "bad_answer"}`
+  | `link_${"not_member" | "needs_proof" | "refused" | "failed"}`
+  | "signin_failed"
+  | "error";
 
 export interface HandoverContext {
   token: string | null;
@@ -36,28 +48,36 @@ export async function runHandover(deps: HandoverDeps, ctx: HandoverContext): Pro
   const login = new URL("/login", ctx.origin).toString();
   // Not configured: fall back to our own login rather than a broken address.
   const back = academy ? `${academy}/home?intelligence=expired` : login;
-  if (!ctx.token || !ctx.hasServiceRole) return back;
+  const end = (code: HandoverOutcome, url: string): string => {
+    try {
+      deps.onOutcome?.(code);
+    } catch {
+      // Reporting must never change where the member goes.
+    }
+    return url;
+  };
+  if (!ctx.token || !ctx.hasServiceRole) return end("not_configured", back);
   try {
     const verified = await deps.verify(ctx.token);
-    if (!verified.ok) return back;
-    if (!(await deps.claim(verified.jti))) return back;
+    if (!verified.ok) return end("bad_token", back);
+    if (!(await deps.claim(verified.jti))) return end("claim_failed", back);
 
     const answer = await deps.askAcademy(verified.sub);
-    if (!answer.ok) return back;
+    if (!answer.ok) return end(`ask_${answer.reason}`, back);
 
     const linked = await deps.link({ academyUserId: verified.sub, status: answer.status, email: answer.email, firstName: answer.firstName, emailProved: answer.emailProved });
     if (!linked.ok) {
-      if (linked.reason === "not_member") return login;
+      if (linked.reason === "not_member") return end("link_not_member", login);
       // Spent token, no sign-in: send them back to the academy to prove the email / contact us.
-      if (linked.reason === "needs_proof") return academy ? `${academy}/home?intelligence=prove_email` : login;
-      if (linked.reason === "refused") return academy ? `${academy}/home?intelligence=contact_us` : login;
-      return back;
+      if (linked.reason === "needs_proof") return end("link_needs_proof", academy ? `${academy}/home?intelligence=prove_email` : login);
+      if (linked.reason === "refused") return end("link_refused", academy ? `${academy}/home?intelligence=contact_us` : login);
+      return end("link_failed", back);
     }
 
     await deps.signOut({ scope: "local" });
-    if (!(await deps.signIn(linked.email))) return back;
-    return new URL(LANDING, ctx.origin).toString();
+    if (!(await deps.signIn(linked.email))) return end("signin_failed", back);
+    return end("ok", new URL(LANDING, ctx.origin).toString());
   } catch {
-    return back;
+    return end("error", back);
   }
 }
