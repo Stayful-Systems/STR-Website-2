@@ -56,6 +56,10 @@ export interface DealCardProps {
   emailedOn?: string | null;
   /** Batch 22e: a near miss on Browse, what it misses ("Misses: Budget, Location"). */
   misses?: string[] | null;
+  /** Saved feeds: a "New" badge for a deal first seen since the member's last visit. Default off. */
+  isNew?: boolean;
+  /** The Quick look form's action. Default openDealAction; a saved feed passes a wrapper that also counts the unlock. */
+  openAction?: (formData: FormData) => Promise<void>;
 }
 
 /**
@@ -64,7 +68,7 @@ export interface DealCardProps {
  * Never the address, the postcode or the listing link. Reused by the /deals
  * grid and, later, the Today screen and My deals.
  */
-export function DealCard({ card, photoUrl, ladder, now, opened = false, reaction = null, earlyAccess = null, actions = true, share, view, emailedOn = null, misses = null }: DealCardProps) {
+export function DealCard({ card, photoUrl, ladder, now, opened = false, reaction = null, earlyAccess = null, actions = true, share, view, emailedOn = null, misses = null, isNew = false, openAction = openDealAction }: DealCardProps) {
   const area = card.postcode_area ? areaMetaForCode(card.postcode_area) : null;
   const badges = badgesFor(card, now);
   const figure = headlineFigure(card);
@@ -96,6 +100,7 @@ export function DealCard({ card, photoUrl, ladder, now, opened = false, reaction
             <span key={t} className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">{t}</span>
           ))}
           {view?.explanation?.elsewhere && <span className="rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-semibold text-white">Best elsewhere</span>}
+          {isNew && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">New</span>}
           {emailedOn && <span className="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-foreground">{emailedLabel(emailedOn)}</span>}
         </div>
       </div>
@@ -192,7 +197,7 @@ export function DealCard({ card, photoUrl, ladder, now, opened = false, reaction
     </Link>
   );
   // The buttons sit outside the card's link: a button inside a link is not one.
-  const buyButtons = view ? <PriceButtons dealId={card.id} live={card.status === "live"} view={view} /> : null;
+  const buyButtons = view ? <PriceButtons dealId={card.id} live={card.status === "live"} view={view} openAction={openAction} /> : null;
   // Batch 30: the rate in the figures, with "change", outside the card's link.
   const rateNote = view?.rateLine ? <RateNote line={view.rateLine} rateSet={view.rateSet ?? false} className="px-3 pb-2" /> : null;
   if (!actions)
@@ -219,7 +224,7 @@ export function DealCard({ card, photoUrl, ladder, now, opened = false, reaction
  * and the analysis together. Opened: the Full analysis at the difference.
  * Analysed: the analysis itself.
  */
-function PriceButtons({ dealId, live, view }: { dealId: string; live: boolean; view: CardView }) {
+function PriceButtons({ dealId, live, view, openAction }: { dealId: string; live: boolean; view: CardView; openAction: (formData: FormData) => Promise<void> }) {
   const btn = "rounded-md px-2.5 py-1.5 text-xs font-semibold";
   if (view.analysed && view.reportId) {
     return (
@@ -230,7 +235,7 @@ function PriceButtons({ dealId, live, view }: { dealId: string; live: boolean; v
   }
   const full = view.fullAnalysis ? priceText(view.fullAnalysis) : "";
   const quick = !view.opened && live && view.quickLook ? (
-    <form action={openDealAction}>
+    <form action={openAction}>
       <input type="hidden" name="id" value={dealId} />
       <button type="submit" className={`${btn} border border-border text-foreground hover:bg-muted`}>Quick look{priceText(view.quickLook) ? ` · ${priceText(view.quickLook)}` : ""}</button>
     </form>

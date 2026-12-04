@@ -11115,4 +11115,147 @@ alter table public.ad_sheet_links add column if not exists ever_active boolean n
 alter table public.ad_sheet_links add column if not exists lost_notified_at timestamptz;
 update public.ad_sheet_links set ever_active = true where activated_at is not null and ever_active = false;
 
+-- Batch 3 member feeds (academy members' custom deal feeds)
+-- A Stayful Academy member opens Intelligence through a signed handover. academy_links ties the academy account to one
+-- profile (unique on both sides) and caches the membership answer (member_status, checked_at). academy_handover_claims
+-- holds each handover token id once (server only). member_feeds are up to 3 saved filter sets per member; every write
+-- goes through the functions below (service role only: the server checks the signed-in user itself).
+-- member_feed_events feeds the success measure. deal_id matches marketplace_deals.id (uuid). Additive: older code never
+-- reads any of it.
+create table if not exists public.academy_links (
+  academy_user_id uuid not null unique,
+  profile_id uuid not null unique references public.profiles(id) on delete cascade,
+  member_status text not null default 'none' check (member_status in ('active', 'paused', 'none')),
+  checked_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.academy_links enable row level security;
+drop policy if exists "Members read own academy link" on public.academy_links;
+create policy "Members read own academy link" on public.academy_links
+  for select to authenticated using (profile_id = auth.uid());
+
+create table if not exists public.academy_handover_claims (
+  jti text primary key,
+  used_at timestamptz not null default now()
+);
+alter table public.academy_handover_claims enable row level security;  -- no policies: service role only
+create index if not exists academy_handover_claims_used_idx on public.academy_handover_claims (used_at);
+
+create table if not exists public.member_feeds (
+  id uuid primary key default gen_random_uuid(),
+  profile_id uuid not null references public.profiles(id) on delete cascade,
+  name text not null check (char_length(btrim(name)) between 1 and 60),
+  filters jsonb not null default '{}'::jsonb,
+  last_opened_at timestamptz,
+  previous_opened_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.member_feeds enable row level security;
+drop policy if exists "Members read own feeds" on public.member_feeds;
+create policy "Members read own feeds" on public.member_feeds
+  for select to authenticated using (profile_id = auth.uid());
+create index if not exists member_feeds_profile_idx on public.member_feeds (profile_id);
+
+create table if not exists public.member_feed_events (
+  id bigint generated always as identity primary key,
+  profile_id uuid not null references public.profiles(id) on delete cascade,
+  feed_id uuid references public.member_feeds(id) on delete set null,
+  kind text not null check (kind in ('created', 'opened', 'unlock')),
+  deal_id uuid,
+  created_at timestamptz not null default now()
+);
+alter table public.member_feed_events enable row level security;  -- no policies: service role only
+-- One unlock event per feed and deal: a re-click on a deal already opened logs nothing more.
+-- Re-runnable: duplicates from before this index are removed first (oldest kept).
+delete from public.member_feed_events a using public.member_feed_events b
+  where a.kind = 'unlock' and b.kind = 'unlock' and a.feed_id = b.feed_id and a.deal_id = b.deal_id and a.id > b.id;
+create unique index if not exists member_feed_events_unlock_once on public.member_feed_events (feed_id, deal_id) where kind = 'unlock';
+
+create or replace function public.create_member_feed(p_profile uuid, p_name text, p_filters jsonb)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext('member_feeds:' || p_profile::text));
+  if (select count(*) from public.member_feeds where profile_id = p_profile) >= 3 then
+    raise exception 'feed_limit';
+  end if;
+  insert into public.member_feeds (profile_id, name, filters)
+  values (p_profile, btrim(p_name), coalesce(p_filters, '{}'::jsonb))
+  returning id into v_id;
+  insert into public.member_feed_events (profile_id, feed_id, kind) values (p_profile, v_id, 'created');
+  return v_id;
+end;
+$$;
+
+create or replace function public.update_member_feed(p_profile uuid, p_feed uuid, p_name text, p_filters jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.member_feeds
+     set name = btrim(p_name), filters = coalesce(p_filters, '{}'::jsonb), updated_at = now()
+   where id = p_feed and profile_id = p_profile;
+  if not found then
+    raise exception 'not_found';
+  end if;
+end;
+$$;
+
+create or replace function public.delete_member_feed(p_profile uuid, p_feed uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.member_feeds where id = p_feed and profile_id = p_profile;
+  if not found then
+    raise exception 'not_found';
+  end if;
+end;
+$$;
+
+-- Returns the previous_opened_at the "New" badge compares against. A visit inside 30 minutes of the last one changes
+-- nothing, so a refresh does not wipe the badge.
+create or replace function public.mark_member_feed_opened(p_profile uuid, p_feed uuid)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_last timestamptz;
+  v_prev timestamptz;
+begin
+  select last_opened_at, previous_opened_at into v_last, v_prev
+    from public.member_feeds where id = p_feed and profile_id = p_profile for update;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  if v_last is null or v_last < now() - interval '30 minutes' then
+    update public.member_feeds set previous_opened_at = v_last, last_opened_at = now() where id = p_feed;
+    insert into public.member_feed_events (profile_id, feed_id, kind) values (p_profile, p_feed, 'opened');
+    return v_last;
+  end if;
+  return v_prev;
+end;
+$$;
+
+revoke all on function public.create_member_feed(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.create_member_feed(uuid, text, jsonb) to service_role;
+revoke all on function public.update_member_feed(uuid, uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.update_member_feed(uuid, uuid, text, jsonb) to service_role;
+revoke all on function public.delete_member_feed(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.delete_member_feed(uuid, uuid) to service_role;
+revoke all on function public.mark_member_feed_opened(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.mark_member_feed_opened(uuid, uuid) to service_role;
+
 notify pgrst, 'reload schema';

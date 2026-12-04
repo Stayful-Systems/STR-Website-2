@@ -29,6 +29,26 @@ update `src/lib/knowledge/service-facts.ts` too. See
   placeholder resolves against the schema's seeds and no answer types a
   figure).
 
+# Batch 3 member feeds: academy members' saved deal feeds
+
+A full Stayful Academy member taps "My deal feeds" in the academy and lands here signed in, with up to 3
+saved feeds (saved `/deals` filters). Feeds are free; unlocking uses the normal credit path. Contract:
+academy repo `docs/build/batch-3-CONTRACT.md`. Code: `src/lib/academy-link/`, `src/lib/member-feeds/`,
+`src/app/auth/academy/route.ts`, `src/app/deals/feeds/`.
+
+- **Handover.** `GET /auth/academy?t=` takes an Ed25519 token (`ACADEMY_HANDOVER_PUBLIC_KEY`, aud `intelligence`,
+  60 s, jti claimed once in `academy_handover_claims` before anything else). Every failure goes back to
+  `${ACADEMY_URL}/home?intelligence=expired|prove_email|contact_us`. Never log the token.
+- **Who is a member.** Only the academy decides: a signed POST to `${ACADEMY_API_URL}/api/internal/intelligence/member`
+  (`ACADEMY_INTELLIGENCE_SECRET`). Cached on `academy_links` 10 minutes, 24 h grace if the academy is down.
+  Not active: feeds hidden, never deleted.
+- **Linking (security).** An existing `academy_links` row always wins. With no link: the academy must say
+  `email_proved`, and an existing profile is linked only if its auth user has a CONFIRMED email equal to it
+  and it is not an admin. Sign-up creates the profile before confirmation, so never relax this.
+- **Writes.** `member_feeds` changes only through `create_/update_/delete_member_feed` (service role; 4th feed
+  refused under an advisory lock). Unlocks go through the unchanged `openDealAction`; `member_feed_events`
+  logs one `unlock` per feed and deal.
+
 # Batch 32: website leads go into the operator's lead database account
 
 A landlord's website lead is also pushed, signed, to the operator's own lead

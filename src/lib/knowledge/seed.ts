@@ -1627,6 +1627,16 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['Why is a deal I saw on Rightmove not listed twice?', 'Does Deals show the same property twice?'],
     answer: 'When the same property is listed on more than one portal we show it once, from the listing we saw first. A deal you have already opened stays yours either way.',
   },
+  {
+    slug: 'deal_member_feeds',
+    from: 'Member deal feeds (Batch 3): saved searches for Stayful Academy members, opened from the academy',
+    category: 'deals',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What are custom deal feeds?',
+    variants: ['Can I save a deal search?', 'How do I get my own deal feed?', 'How many deal feeds can I make?'],
+    answer: 'A deal feed is a saved search: you choose the deal types, areas, bedrooms and the price or profit you want, name it, and open it any time to see only the deals that fit. Stayful Academy members can save up to three, free. Unlocking a deal from a feed costs credit exactly as it does anywhere else.',
+  },
 ];
 
 /**
