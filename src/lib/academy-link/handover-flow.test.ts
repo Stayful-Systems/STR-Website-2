@@ -91,3 +91,32 @@ test("signs in with the email the link step returned (the auth user's), not the 
   await runHandover(deps, ctx);
   assert.equal(used, "auth@x.co");
 });
+
+test("reports exactly one outcome code per handover, never the token", async () => {
+  const cases: [Partial<HandoverDeps>, string][] = [
+    [{}, "ok"],
+    [{ verify: async () => ({ ok: false }) }, "bad_token"],
+    [{ claim: async () => false }, "claim_failed"],
+    [{ askAcademy: async () => ({ ok: false, reason: "bad_signature" }) }, "ask_bad_signature"],
+    [{ link: async () => ({ ok: false, reason: "refused" }) }, "link_refused"],
+    [{ link: async () => ({ ok: false, reason: "needs_proof" }) }, "link_needs_proof"],
+    [{ signIn: async () => false }, "signin_failed"],
+    [{ askAcademy: async () => { throw new Error(TOKEN); } }, "error"],
+  ];
+  for (const [over, want] of cases) {
+    const codes: string[] = [];
+    const { deps } = make({ ...over, onOutcome: (c) => void codes.push(c) });
+    await runHandover(deps, ctx);
+    assert.deepEqual(codes, [want]);
+    assert.ok(!codes.join(" ").includes(TOKEN));
+  }
+  const codes: string[] = [];
+  const { deps } = make({ onOutcome: (c) => void codes.push(c) });
+  await runHandover(deps, { ...ctx, token: null });
+  assert.deepEqual(codes, ["not_configured"]);
+});
+
+test("a throwing reporter never changes where the member goes", async () => {
+  const { deps } = make({ onOutcome: () => { throw new Error("log down"); } });
+  assert.equal(await runHandover(deps, ctx), "https://intel.test/deals/feeds");
+});

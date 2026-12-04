@@ -12,7 +12,8 @@ import { runHandover } from "@/lib/academy-link/handover-flow";
 // token id once, ask the academy who they are, link or create the profile,
 // sign out whoever was signed in, sign the linked profile in on the server
 // and land on /deals/feeds. Every failure goes back to the academy with
-// ?intelligence=expired. The token and the email are never logged or echoed.
+// ?intelligence=expired. The token and the email are never logged or echoed;
+// one outcome code per handover is logged ([academy-handover] outcome=...).
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -47,6 +48,8 @@ export async function GET(request: NextRequest) {
         await runSignInHooks(supabase);
         return true;
       },
+      // One code per handover, so a failed click can be traced in the logs. Never the token, email or an id.
+      onOutcome: (code) => console.info(`[academy-handover] outcome=${code}`),
     },
     {
       token: request.nextUrl.searchParams.get("t"),
