@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runHandover, type HandoverDeps } from "./handover-flow.ts";
+import { LANDING, runHandover, safeLanding, type HandoverDeps } from "./handover-flow.ts";
 
 const TOKEN = "secret.jwt.token";
 const ctx = { token: TOKEN, hasServiceRole: true, academyUrl: "https://academy.test/", origin: "https://intel.test" };
@@ -119,4 +119,24 @@ test("reports exactly one outcome code per handover, never the token", async () 
 test("a throwing reporter never changes where the member goes", async () => {
   const { deps } = make({ onOutcome: () => { throw new Error("log down"); } });
   assert.equal(await runHandover(deps, ctx), "https://intel.test/deals/feeds");
+});
+
+const DEAL = "11111111-2222-4333-8444-555555555555";
+
+test("next: an allowed deal or feed path is where a signed-in member lands", async () => {
+  assert.equal(await runHandover(make().deps, { ...ctx, next: `/deals/${DEAL}` }), `https://intel.test/deals/${DEAL}`);
+  assert.equal(await runHandover(make().deps, { ...ctx, next: `/deals/feeds/${DEAL}` }), `https://intel.test/deals/feeds/${DEAL}`);
+});
+
+test("next: anything else lands on the feeds page, never another site", () => {
+  for (const bad of [null, undefined, "", "/", "https://evil.test/deals/" + DEAL, "//evil.test", `/deals/${DEAL}/../../admin`, `/deals/${DEAL}?x=1`, "/admin", `/deals/not-a-uuid`, `/\\evil.test`]) {
+    assert.equal(safeLanding(bad), LANDING, String(bad));
+  }
+  assert.equal(safeLanding(`/deals/${DEAL}`), `/deals/${DEAL}`);
+});
+
+test("next is ignored when the handover fails: still goes back to the academy", async () => {
+  const { deps } = make({ verify: async () => ({ ok: false }) });
+  const url = await runHandover(deps, { ...ctx, next: `/deals/${DEAL}` });
+  assert.equal(url, "https://academy.test/home?intelligence=expired");
 });

@@ -67,6 +67,17 @@ export function updateFeedFiltersWith(deps: FeedDeps, profileId: string, feedId:
   });
 }
 
+/** Rename and change the filters in one step (the academy's edit form sends both). */
+export function editFeedWith(deps: FeedDeps, profileId: string, feedId: string, name: string, raw: Raw): Promise<ActionResult> {
+  return guard(deps, profileId, async () => {
+    const n = validateFeedName(name);
+    if (!n) return { code: "bad_name" as const };
+    const feed = await deps.getFeed(profileId, feedId);
+    if (!feed) return { code: "not_found" as const };
+    return done(deps, await deps.update(profileId, feedId, n, sanitiseFilters(raw)));
+  });
+}
+
 export function deleteFeedWith(deps: FeedDeps, profileId: string, feedId: string): Promise<ActionResult> {
   return guard(deps, profileId, async () => done(deps, await deps.remove(profileId, feedId)));
 }

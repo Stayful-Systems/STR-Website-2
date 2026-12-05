@@ -122,3 +122,17 @@ test('the source never logs, and reads the body once', () => {
   assert.equal((src.match(/\.text\(\)/g) ?? []).length, 1);
   assert.doesNotMatch(src, /\.json\(\)/);
 });
+
+test('secretEnv ACADEMY_INTELLIGENCE_SECRET: the academy secret verifies, the lead database secret does not', async () => {
+  const academy = 'a'.repeat(40);
+  const body = '{"academy_user_id":"x"}';
+  const both = { SI_LEAD_PUSH_SECRET: SECRET, ACADEMY_INTELLIGENCE_SECRET: academy };
+  const good = await verifyInbound(signed(body, { secret: academy }), { env: both, nowSeconds: NOW, secretEnv: 'ACADEMY_INTELLIGENCE_SECRET' });
+  assert.equal(good.ok, true);
+  const wrong = await verifyInbound(signed(body), { env: both, nowSeconds: NOW, secretEnv: 'ACADEMY_INTELLIGENCE_SECRET' });
+  assert.equal(wrong.ok, false);
+  if (!wrong.ok) assert.equal(wrong.response.status, 401);
+  const unset = await verifyInbound(signed(body, { secret: academy }), { env: { SI_LEAD_PUSH_SECRET: SECRET }, nowSeconds: NOW, secretEnv: 'ACADEMY_INTELLIGENCE_SECRET' });
+  assert.equal(unset.ok, false);
+  if (!unset.ok) assert.equal(unset.response.status, 404);
+});
