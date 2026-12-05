@@ -14,6 +14,16 @@ import type { LinkResult } from "./link.ts";
 
 export const LANDING = "/deals/feeds";
 
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+/** The only places the academy may ask to land: one deal, or one feed. Anything else lands on LANDING. */
+const NEXT_ALLOWED = [new RegExp(`^/deals/${UUID}$`, "i"), new RegExp(`^/deals/feeds/${UUID}$`, "i")];
+
+/** The academy's ?next= if it is exactly an allowed path, else LANDING. Never a full URL, never //host. */
+export function safeLanding(next: string | null | undefined): string {
+  if (typeof next !== "string") return LANDING;
+  return NEXT_ALLOWED.some((re) => re.test(next)) ? next : LANDING;
+}
+
 export interface HandoverDeps {
   verify: (token: string) => Promise<{ ok: true; sub: string; jti: string } | { ok: false }>;
   claim: (jti: string) => Promise<boolean>;
@@ -41,6 +51,8 @@ export interface HandoverContext {
   hasServiceRole: boolean;
   academyUrl: string | undefined;
   origin: string;
+  /** The academy's ?next= (one deal or one feed); checked by safeLanding. */
+  next?: string | null;
 }
 
 export async function runHandover(deps: HandoverDeps, ctx: HandoverContext): Promise<string> {
@@ -76,7 +88,7 @@ export async function runHandover(deps: HandoverDeps, ctx: HandoverContext): Pro
 
     await deps.signOut({ scope: "local" });
     if (!(await deps.signIn(linked.email))) return end("signin_failed", back);
-    return end("ok", new URL(LANDING, ctx.origin).toString());
+    return end("ok", new URL(safeLanding(ctx.next), ctx.origin).toString());
   } catch {
     return end("error", back);
   }

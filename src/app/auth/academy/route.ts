@@ -11,7 +11,7 @@ import { runHandover } from "@/lib/academy-link/handover-flow";
 // ("My deal feeds") with a 60 second signed token in ?t=. Verify, claim the
 // token id once, ask the academy who they are, link or create the profile,
 // sign out whoever was signed in, sign the linked profile in on the server
-// and land on /deals/feeds. Every failure goes back to the academy with
+// and land on /deals/feeds (or, with ?next=, one deal or one feed: see safeLanding). Every failure goes back to the academy with
 // ?intelligence=expired. The token and the email are never logged or echoed;
 // one outcome code per handover is logged ([academy-handover] outcome=...).
 export const runtime = "nodejs";
@@ -56,6 +56,7 @@ export async function GET(request: NextRequest) {
       hasServiceRole: admin !== null,
       academyUrl: process.env.ACADEMY_URL,
       origin: request.nextUrl.origin,
+      next: request.nextUrl.searchParams.get("next"),
     },
   );
   return go(url);

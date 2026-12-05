@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFeedWith, deleteFeedWith, renameFeedWith, updateFeedFiltersWith, type FeedDeps } from "./actions-core.ts";
+import { createFeedWith, deleteFeedWith, editFeedWith, renameFeedWith, updateFeedFiltersWith, type FeedDeps } from "./actions-core.ts";
 import { sanitiseFilters } from "./filters.ts";
 import type { MemberStatus } from "../academy-link/member.ts";
 
@@ -65,4 +65,18 @@ test("rename and edit keep the other half, and another member's feed is not_foun
 test("a thrown error becomes a code, never an exception", async () => {
   const { d } = deps("active", { remove: async () => { throw new Error("db down"); } });
   assert.deepEqual(await deleteFeedWith(d, "p", ID), { code: "failed" });
+});
+
+test("edit renames and replaces the filters in one write; bad name, other member and non-member are refused", async () => {
+  let seen: unknown[] = [];
+  const { d, calls } = deps("active", { update: async (...a) => { seen = a; calls.push("update"); return { ok: true }; } });
+  assert.deepEqual(await editFeedWith(d, "p", ID, " Leeds ", { beds: "3" }), { ok: true });
+  assert.equal(seen[2], "Leeds");
+  assert.equal((seen[3] as { beds: string }).beds, "3");
+  assert.deepEqual(calls, ["update", "revalidate"]);
+  assert.deepEqual(await editFeedWith(d, "p", ID, "", {}), { code: "bad_name" });
+  assert.deepEqual(await editFeedWith(deps("active", { getFeed: async () => null }).d, "p", ID, "A", {}), { code: "not_found" });
+  const paused = deps("paused");
+  assert.deepEqual(await editFeedWith(paused.d, "p", ID, "A", {}), { code: "not_member" });
+  assert.deepEqual(paused.calls, []);
 });
