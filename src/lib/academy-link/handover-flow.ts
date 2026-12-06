@@ -1,4 +1,4 @@
-import type { AcademyAnswer } from "./member.ts";
+import type { AcademyAnswer, MemberTier } from "./member.ts";
 import type { LinkResult } from "./link.ts";
 
 /**
@@ -28,7 +28,7 @@ export interface HandoverDeps {
   verify: (token: string) => Promise<{ ok: true; sub: string; jti: string } | { ok: false }>;
   claim: (jti: string) => Promise<boolean>;
   askAcademy: (sub: string) => Promise<AcademyAnswer>;
-  link: (input: { academyUserId: string; status: "active" | "paused" | "none"; email: string | null; firstName: string | null; emailProved: boolean }) => Promise<LinkResult>;
+  link: (input: { academyUserId: string; status: "active" | "paused" | "none"; tier?: MemberTier; email: string | null; firstName: string | null; emailProved: boolean }) => Promise<LinkResult>;
   signOut: (opts: { scope: "local" }) => Promise<void>;
   /** Email is the linked AUTH user's (from link), never profiles.email. Returns true when signed in. */
   signIn: (email: string) => Promise<boolean>;
@@ -77,7 +77,7 @@ export async function runHandover(deps: HandoverDeps, ctx: HandoverContext): Pro
     const answer = await deps.askAcademy(verified.sub);
     if (!answer.ok) return end(`ask_${answer.reason}`, back);
 
-    const linked = await deps.link({ academyUserId: verified.sub, status: answer.status, email: answer.email, firstName: answer.firstName, emailProved: answer.emailProved });
+    const linked = await deps.link({ academyUserId: verified.sub, status: answer.status, tier: answer.tier, email: answer.email, firstName: answer.firstName, emailProved: answer.emailProved });
     if (!linked.ok) {
       if (linked.reason === "not_member") return end("link_not_member", login);
       // Spent token, no sign-in: send them back to the academy to prove the email / contact us.

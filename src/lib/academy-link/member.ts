@@ -21,13 +21,21 @@ export const MIN_SECRET_LENGTH = 32;
 
 export type MemberStatus = "active" | "paused" | "none";
 
+/** Batch 10: what the academy says the person is. A missing or unknown tier reads as "none". */
+export type MemberTier = "full" | "free" | "lead_buyer" | "none";
+
 export type AcademyAnswer =
-  | { ok: true; status: MemberStatus; email: string | null; firstName: string | null; emailProved: boolean }
+  | { ok: true; status: MemberStatus; tier?: MemberTier; email: string | null; firstName: string | null; emailProved: boolean }
   | { ok: false; reason: "not_configured" | "timeout" | "server_error" | "bad_signature" | "bad_answer" };
 
 const answerSchema = z
   .object({
     status: z.enum(["active", "paused", "none"]),
+    // Optional; an unknown string must not fail the whole answer, so it becomes "none".
+    tier: z.preprocess(
+      (v) => (v === undefined || v === null ? "none" : v === "full" || v === "free" || v === "lead_buyer" ? v : "none"),
+      z.enum(["full", "free", "lead_buyer", "none"]),
+    ),
     email: z.string().nullable(),
     first_name: z.string().nullable(),
     email_proved: z.boolean(),
@@ -75,7 +83,7 @@ export async function askAcademy(academyUserId: string, opts: AskOptions = {}): 
     const parsed = answerSchema.safeParse(json);
     if (!parsed.success) return { ok: false, reason: "bad_answer" };
     const a = parsed.data;
-    return { ok: true, status: a.status, email: a.email, firstName: a.first_name, emailProved: a.email_proved };
+    return { ok: true, status: a.status, tier: a.tier, email: a.email, firstName: a.first_name, emailProved: a.email_proved };
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") return { ok: false, reason: "timeout" };
     return { ok: false, reason: "server_error" };
