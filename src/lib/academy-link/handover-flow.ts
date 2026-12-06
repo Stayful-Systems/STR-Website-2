@@ -15,8 +15,13 @@ import type { LinkResult } from "./link.ts";
 export const LANDING = "/deals/feeds";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-/** The only places the academy may ask to land: one deal, or one feed. Anything else lands on LANDING. */
-const NEXT_ALLOWED = [new RegExp(`^/deals/${UUID}$`, "i"), new RegExp(`^/deals/feeds/${UUID}$`, "i")];
+/** The only places the academy may ask to land: one deal, one feed, Market Explorer or the Deal Feed. Anything else lands on LANDING. */
+const NEXT_ALLOWED = [
+  new RegExp(`^/deals/${UUID}$`, "i"),
+  new RegExp(`^/deals/feeds/${UUID}$`, "i"),
+  /^\/markets$/,
+  /^\/deals$/,
+];
 
 /** The academy's ?next= if it is exactly an allowed path, else LANDING. Never a full URL, never //host. */
 export function safeLanding(next: string | null | undefined): string {
