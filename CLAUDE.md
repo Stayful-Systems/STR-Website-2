@@ -29,6 +29,27 @@ update `src/lib/knowledge/service-facts.ts` too. See
   placeholder resolves against the schema's seeds and no answer types a
   figure).
 
+# Batch 3 member feeds: academy members' saved deal feeds
+
+A full Stayful Academy member taps "My deal feeds" in the academy and lands here signed in, with up to 3
+saved feeds (saved `/deals` filters). Feeds are free; unlocking uses the normal credit path. Contract:
+academy repo `docs/build/batch-3-CONTRACT.md`. Code: `src/lib/academy-link/`, `src/lib/member-feeds/`,
+`src/app/auth/academy/route.ts`, `src/app/deals/feeds/`.
+
+- **Handover.** `GET /auth/academy?t=` takes an Ed25519 token (`ACADEMY_HANDOVER_PUBLIC_KEY`, aud `intelligence`,
+  60 s, jti claimed once in `academy_handover_claims` before anything else). Every failure goes back to
+  `${ACADEMY_URL}/home?intelligence=expired|prove_email|contact_us`. Never log the token. Landing paths (`?next=`, exact
+  match only): `/deals/feeds` (default), `/deals/<id>`, `/deals/feeds/<id>`, `/markets`, `/deals`.
+- **Who is a member.** Only the academy decides: a signed POST to `${ACADEMY_API_URL}/api/internal/intelligence/member`
+  (`ACADEMY_INTELLIGENCE_SECRET`). Cached on `academy_links` 10 minutes, 24 h grace if the academy is down.
+  Not active: feeds hidden, never deleted.
+- **Linking (security).** An existing `academy_links` row always wins. With no link: the academy must say
+  `email_proved`, and an existing profile is linked only if its auth user has a CONFIRMED email equal to it
+  and it is not an admin. Sign-up creates the profile before confirmation, so never relax this.
+- **Writes.** `member_feeds` changes only through `create_/update_/delete_member_feed` (service role; 4th feed
+  refused under an advisory lock). Unlocks go through the unchanged `openDealAction`; `member_feed_events`
+  logs one `unlock` per feed and deal.
+
 # Batch 32: website leads go into the operator's lead database account
 
 A landlord's website lead is also pushed, signed, to the operator's own lead
@@ -495,3 +516,69 @@ L5 the CTA bars. 0.25 s cross-fade per scene. Frames are kitdesigns' `9x16v` siz
 - **Tests.** `ad-render/tests/test_v2_kit_video.py`; `video-v2-step.test.ts` (story pack → kit video brief; older pack →
   phone recording). Knowledge: draft `adpack_ld_video`, a "Video" line in `service-facts.ts`.
 
+# Facebook lead-form leads of lead database customers (Zac, 2 Dec 2026)
+
+Lead database customers are told to run Facebook lead forms. Zac: the form's thank-you button goes to the calculator, and a
+daily check runs the report for anyone who never used it; charged exactly like calculator leads.
+
+- **Form.** On the lead database route `ConnectSheet` step 1 shows each ad's questions with bedrooms added
+  (`questionsForCalculator`, `src/lib/ad-sheets/messages.ts`) and a "Last screen" block: button "Get your free income report",
+  that ad's calculator link (`ads[i].link`) to copy. The lead-forms-on panel says the reports come the next day.
+- **Import.** `ImportLink.calculator` (set in `import-server.ts` from `websites.mode`): a new lead's row is saved
+  `awaiting_calculator`, tied to its ad, with no push and no "no report" email. Merged rows and Academy owners are unchanged.
+  `CODE_IN_TEXT` (`rows.ts`) now reads every code `codes.ts` accepts (story angles too).
+- **Daily check.** `/api/internal/ad-sheet-reports` (`43 9 * * *`, off while `ad_sheets_enabled` is off, `?dry=1` decides
+  only). `report-check.ts` (pure `decideRow`, `bedroomsFromAnswers`, `formInput`), `report-check-run.ts` (the runner),
+  `report-check-server.ts` (live). For rows older than `ad_sheet_report_wait_hours`:
+  - the lead has a `website_reports` row, or the owner has a calculator lead with the same email or phone made since six
+    hours before the row: `used_calculator`, nothing else;
+  - otherwise `prepareReport` writes `leads.input` ("Property in <postcode>", form bedrooms) only while `address is null`,
+    inserts `website_reports` (`awaiting_address`, calculator site), marks `report_run`, then `runWebsiteReport`. Its own hooks
+    send the `si_ad` lead (billing `adBilling`) and email the operator and the landlord;
+  - no bedrooms or postcode: `report_skipped` with `report_code`, a `failed` report row, `enqueueAdLeadPush` (report_failed,
+    never charged) and the sheet-lead email;
+  - stopped calculator or today's `ad_calc_reports_per_day` reached (report rows of the site today): waits.
+  - At most `ad_sheet_reports_per_run` reports a run, inside a 240 s budget; a report is prepared only right before it runs.
+- **Schema.** Block "Facebook lead-form leads of lead database customers": `ad_sheet_rows.checked_at`, `report_code`, the wider
+  state check (also in the Batch 35 block, so a re-run never narrows it), a partial index, two seeded settings.
+- **Never.** `leads.status` / `crm_pushed_at` are not written; logs carry ids and codes only.
+- **Knowledge.** Draft `adsheet_ld_reports` and a "Lead database customers (forms)" line in `service-facts.ts`.
+
+# Public lead form sheets and the sheet guard (lead database route, Zac 2 Dec 2026)
+
+Zac: customers will use Facebook lead forms anyway, Meta access is impossible, so the sheet comes first and is guarded.
+
+- **Public sheets.** `src/lib/ad-sheets/public-sheets.ts` reads a sheet set to "Anyone with the link" through
+  `/export?format=csv&gid=<n>` (one fetch per tab per client, `parseCsv`); a sign-in page, 401 or 403 is `not_shared`, 404
+  `not_found`, 429 `rate_limited`. Tabs are titled `gid:<n>` (`import.ts resolveTab` uses them directly). Wired into
+  `sheet-actions.ts` (connect, `isPublic: true`, so no service account is needed) and `import-server.ts googleImportClient`.
+  Step 3 of the setup is "Make the sheet viewable by link" with `PUBLIC_LINK_WARNING` (keep it private).
+- **Guard.** `sheet-guard.ts sheetGuard`: `off` (ad_sheets_enabled off or not a lead database customer), `needed` (never
+  connected), `active`, `lost` (`ad_sheet_links.ever_active` and not active). `sheet-guard-server.ts readSheetGuard` (a link
+  read error is `needed`). Applied in: `generateOp` (refuses `needed`/`lost` on the lead database route), `downloadOp`,
+  `videoUrlOp`, `/leads/ads/download-all`, `/leads/ads/guide` (redirect), `calculatorStopped` (`lost` pauses the calculator;
+  a running report still finishes), and `page.tsx` (sheet steps first on the start screen with one standard form
+  `LD_FORM_QUESTIONS` and the calculator's main link; the lost notice and steps above the ads). `sheet-actions packApproved`
+  lets a lead database customer connect before any pack exists.
+- **Lost email.** `lost-notify-server.ts runLostNotices`, from the hourly `/api/internal/ad-sheets` route: one email per loss
+  (`lostEmailCopy`), claimed by `lost_notified_at`, released on a failed send, reset when the sheet is active again
+  (`activateLink` also sets `ever_active`).
+- **Schema.** Block "public lead form sheets and the sheet guard": `ad_sheet_links.ever_active`, `lost_notified_at`.
+- **Gaps (told to Zac):** a second, unconnected form can't be seen; previews can be screenshotted; files already downloaded
+  stay with the customer; a public sheet's link must be kept private.
+
+# Batch 10: academy links to Market Explorer and the Deal Feed
+
+Academy members of every tier open Market Explorer and the Deal Feed from the academy, signed in. Contract: academy repo
+`docs/build/batch-10-CONTRACT.md`.
+
+- **Tier.** The academy's member answer carries a `tier` field (see the contract). Browsing is free; opening a deal and full
+  reports are charged as normal.
+- **Linking.** `free` and `lead_buyer` members link under the same rules as `active`: the academy must say `email_proved`, an
+  existing link wins, a profile is linked only on a CONFIRMED email and never an admin.
+- **Feeds stay full-only.** `member_status` keeps its meaning, so saved deal feeds are for full academy members only.
+- **`next` allowlist.** `src/lib/academy-link/handover-flow.ts` now also allows exactly `/markets` and `/deals`; anything else
+  lands on `/deals/feeds`.
+- **Health.** `GET /api/health` returns exactly `{ok:true, contract:10}` (`src/lib/academy-link/health.ts`, pinned by a test),
+  no database or env read. The academy reads `contract` to decide whether to send `tier`: never remove or lower it.
+- **Knowledge.** Draft `academy_intelligence_links` in `seed.ts` (no figure) and an "Academy links" line in `service-facts.ts`.

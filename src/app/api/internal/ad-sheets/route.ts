@@ -2,6 +2,7 @@ import { authoriseInternal, internalSecretsConfigured } from '@/lib/internal-aut
 import { hasServiceRole } from '@/lib/supabase/admin';
 import { runAdSheetImport } from '@/lib/ad-sheets/import-server';
 import { adSheetsEnabled, runQuietCheckLive } from '@/lib/ad-sheets/quiet-server';
+import { runLostNotices } from '@/lib/ad-sheets/lost-notify-server';
 
 /**
  * Hourly: reads operators' Facebook lead-form sheets and then checks for quiet
@@ -34,5 +35,7 @@ export async function GET(request: Request) {
   if (imported.code === 'not_configured') return Response.json({ code: 'not_configured', dry, ms: Date.now() - started });
 
   const quiet = await runQuietCheckLive({ dry });
-  return Response.json({ code: imported.code, import: imported, quiet, dry, ms: Date.now() - started });
+  // 2 Dec 2026: one email to a lead database customer whose connected sheet was lost (calculator paused, ads locked).
+  const lost = await runLostNotices({ dry });
+  return Response.json({ code: imported.code, import: imported, quiet, lost, dry, ms: Date.now() - started });
 }

@@ -31,6 +31,8 @@ export interface ProvisionInput {
    * brand changes (as in v1). A bad profile makes the whole body a 400, and nothing is applied.
    */
   profile?: AdProfile | null;
+  /** Optional. True only: the account's allowed switch is turned on (never off). Absent or false changes nothing. */
+  grantAllowed?: boolean;
 }
 
 export type ProvisionCode = 'created' | 'exists' | 'bad_request' | 'has_website' | 'conflict' | 'server_error';
@@ -68,6 +70,8 @@ export interface ProvisionDeps {
    * database repeats it (a repeat is safe: 'exists', and the profile is applied then).
    */
   applyProfile?(ownerId: string, profile: AdProfile): Promise<unknown>;
+  /** Turns the account's allowed switch on (never off), on a create and on a repeat. Called only when grant_allowed was true. A database error throws (server_error, so the caller repeats). */
+  grantAllowed?(ownerId: string): Promise<unknown>;
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -105,7 +109,13 @@ export function parseProvisionBody(raw: unknown): ProvisionInput | null {
     profile = parseAdProfile(r.profile);
     if (!profile) return null;
   }
-  return { ldCustomerId, email, company, phone, state, ...(profile ? { profile } : {}) };
+  // Optional boolean; any other type refuses the body. Unknown fields are ignored.
+  let grantAllowed = false;
+  if (r.grant_allowed !== undefined && r.grant_allowed !== null) {
+    if (typeof r.grant_allowed !== 'boolean') return null;
+    grantAllowed = r.grant_allowed;
+  }
+  return { ldCustomerId, email, company, phone, state, ...(profile ? { profile } : {}), ...(grantAllowed ? { grantAllowed: true } : {}) };
 }
 
 export async function runProvision(deps: ProvisionDeps, input: ProvisionInput): Promise<ProvisionOutcome> {
@@ -133,6 +143,7 @@ export async function runProvision(deps: ProvisionDeps, input: ProvisionInput): 
   if (made === 'conflict') return fail(409, 'conflict');
   if (made === 'exists') return finishExisting(deps, ownerId, input);
   await settle(deps, ownerId, isNew);
+  await grant(deps, ownerId, input);
 
   // 4. The calculator site.
   const site = await deps.ensureSite({ ownerId, company: input.company, email: input.email, phone: input.phone });
@@ -154,6 +165,7 @@ async function settle(deps: ProvisionDeps, ownerId: string, isNew: boolean): Pro
 async function finishExisting(deps: ProvisionDeps, ownerId: string, input: ProvisionInput): Promise<ProvisionOutcome> {
   await deps.applyState(ownerId, input.state);
   await settle(deps, ownerId, false);
+  await grant(deps, ownerId, input);
   const site = await deps.ensureSite({ ownerId, company: input.company, email: input.email, phone: input.phone });
   // A site-mode website that appeared since is not this call's problem: the account exists.
   if (!site.ok && site.reason === 'failed') return fail(500, 'server_error');
@@ -165,4 +177,10 @@ async function finishExisting(deps: ProvisionDeps, ownerId: string, input: Provi
 async function applyProfile(deps: ProvisionDeps, ownerId: string, input: ProvisionInput): Promise<void> {
   if (!input.profile || !deps.applyProfile) return;
   await deps.applyProfile(ownerId, input.profile);
+}
+
+/** Batch 71: grant_allowed true turns the allowed switch on; it is never used to turn it off. */
+async function grant(deps: ProvisionDeps, ownerId: string, input: ProvisionInput): Promise<void> {
+  if (input.grantAllowed !== true || !deps.grantAllowed) return;
+  await deps.grantAllowed(ownerId);
 }

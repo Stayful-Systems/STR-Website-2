@@ -1,10 +1,11 @@
 import 'server-only';
 
+import { isCalculatorMode } from '../websites/calculator';
 import { createAdminClient, hasServiceRole } from '../supabase/admin';
 import { supabaseAttributionStore } from '../ad-packs/attribution-server';
 import { enqueueLeadDbPush } from '../leaddb/deliver.ts';
 import { captureLead, findSameLandlordLead } from '../leads/store';
-import { createGoogleSheets } from './google.ts';
+import { createPublicSheets } from './public-sheets.ts';
 import { runImport } from './import.ts';
 import type { ImportLink, ImportResult, ImportStore, LinkPatch, SheetClient } from './import.ts';
 import { notifySheetLead } from './notify-server';
@@ -58,10 +59,19 @@ export function supabaseImportStore(pending: Promise<unknown>[] = []): ImportSto
       if (linkId) q = q.eq('id', linkId);
       const { data, error } = await q;
       if (error) fail('ad_sheet_links', error.code);
-      return ((data ?? []) as {
+      const rows = ((data ?? []) as {
         id: string; owner_id: string; spreadsheet_id: string; tab_gid: string | null; tab_title: string | null; state: ImportLink['state'];
         header_hash: string | null; last_row_read: number; rows_imported: number; untagged_count: number;
-      }[]).map((r) => ({
+      }[]);
+      // 2 Dec 2026: which owners' sites are calculators (their form leads wait for the daily report check).
+      const owners = [...new Set(rows.map((r) => r.owner_id))];
+      const calc = new Set<string>();
+      if (owners.length > 0) {
+        const { data: sites, error: siteError } = await db().from('websites').select('user_id, mode').in('user_id', owners);
+        if (siteError) fail('websites', siteError.code);
+        for (const s of (sites ?? []) as { user_id: string; mode: unknown }[]) if (isCalculatorMode(s.mode)) calc.add(s.user_id);
+      }
+      return rows.map((r) => ({
         id: r.id,
         ownerId: r.owner_id,
         spreadsheetId: r.spreadsheet_id,
@@ -72,6 +82,7 @@ export function supabaseImportStore(pending: Promise<unknown>[] = []): ImportSto
         lastRowRead: r.last_row_read,
         rowsImported: r.rows_imported,
         untaggedCount: r.untagged_count,
+        ...(calc.has(r.owner_id) ? { calculator: true } : {}),
       }));
     },
 
@@ -177,7 +188,8 @@ export function supabaseImportStore(pending: Promise<unknown>[] = []): ImportSto
     async activateLink(linkId, atIso) {
       const { error } = await db()
         .from('ad_sheet_links')
-        .update({ state: 'active', activated_at: atIso, updated_at: atIso })
+        // 2 Dec 2026: ever_active marks a sheet that was connected once (sheet-guard.ts); a new loss may email again.
+        .update({ state: 'active', activated_at: atIso, updated_at: atIso, ever_active: true, lost_notified_at: null })
         .eq('id', linkId)
         .eq('state', 'waiting_test_row');
       if (error) fail('ad_sheet_links', error.code);
@@ -209,10 +221,10 @@ export function supabaseImportStore(pending: Promise<unknown>[] = []): ImportSto
   };
 }
 
-/** The read-only Google client (the service account's key and email come from the environment). */
+/** 2 Dec 2026: lead form sheets are read by their public link (public-sheets.ts), one fetch per sheet per run. */
 export function googleImportClient(): SheetClient {
-  const g = createGoogleSheets();
-  return { sheetMeta: g.sheetMeta, readRange: g.readRange };
+  const g = createPublicSheets();
+  return { sheetMeta: (id) => g.sheetMeta(id), readRange: g.readRange };
 }
 
 /**

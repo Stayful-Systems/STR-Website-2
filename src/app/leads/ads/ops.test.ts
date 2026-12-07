@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { SHEET_DOWNLOAD_MESSAGE, SHEET_LOST_MESSAGE, SHEET_NEEDED_MESSAGE } from '../../../lib/ad-sheets/sheet-guard.ts';
 import assert from 'node:assert/strict';
 import { harness, type Harness } from '../../../lib/ad-packs/test-store.ts';
 import { signedDownloadUrlWith } from '../../../lib/ad-packs/download.ts';
@@ -931,4 +932,38 @@ test('brand logo: lead database route only, a PNG or JPEG under the limit, store
   assert.deepEqual(await brandLogoOp(s.deps, { bytes: PNG }), { ok: false, error: MESSAGES.logo_failed });
   s.as({ ok: false, reason: 'member' });
   assert.deepEqual(await brandLogoOp(s.deps, { bytes: PNG }), { ok: false, error: MESSAGES.member });
+});
+
+// ── 2 Dec 2026: the lead form sheet guard (sheet-guard.ts) ──
+
+test('sheet guard: a lead database customer cannot make ads until their sheet is connected; a lost sheet locks new ads', async () => {
+  for (const [guard, expected] of [
+    ['needed', { error: SHEET_NEEDED_MESSAGE }],
+    ['lost', { error: SHEET_LOST_MESSAGE }],
+    ['active', { ok: true }],
+    ['off', { ok: true }],
+  ] as const) {
+    const s = setup();
+    s.eligible(LEADDB);
+    s.deps.sheetGuard = async () => guard;
+    assert.deepEqual(await generateOp(s.deps, input), expected, guard);
+    assert.equal(s.calls.generated.length, guard === 'active' || guard === 'off' ? 1 : 0);
+  }
+});
+
+test('sheet guard: the Academy route never asks it', async () => {
+  const s = setup();
+  let asked = false;
+  s.deps.sheetGuard = async () => ((asked = true), 'needed');
+  assert.deepEqual(await generateOp(s.deps, input), { ok: true });
+  assert.equal(asked, false);
+});
+
+test('sheet guard: no download or video link while the sheet is needed or lost', async () => {
+  const s = setup();
+  for (const guard of ['needed', 'lost'] as const) {
+    s.deps.sheetGuard = async () => guard;
+    assert.deepEqual(await downloadOp(s.deps, { adId: 'a1', fileName: 'x.png' }), { ok: false, error: SHEET_DOWNLOAD_MESSAGE });
+    assert.deepEqual(await videoUrlOp(s.deps, { adId: 'a1', fileName: 'phone-9x16.mp4' }), { ok: false, error: SHEET_DOWNLOAD_MESSAGE });
+  }
 });

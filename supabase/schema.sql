@@ -10387,7 +10387,7 @@ create table if not exists public.ad_sheet_rows (
 );
 alter table public.ad_sheet_rows drop constraint if exists ad_sheet_rows_state_check;
 alter table public.ad_sheet_rows add constraint ad_sheet_rows_state_check
-  check (state in ('imported', 'merged', 'incomplete', 'test', 'foreign'));
+  check (state in ('imported', 'merged', 'incomplete', 'test', 'foreign', 'awaiting_calculator', 'used_calculator', 'report_run', 'report_skipped'));
 create index if not exists ad_sheet_rows_owner_state_idx on public.ad_sheet_rows (owner_id, state);
 alter table public.ad_sheet_rows enable row level security;
 revoke all on public.ad_sheet_rows from anon, authenticated;
@@ -10968,6 +10968,298 @@ on conflict (key) do nothing;
 
 notify pgrst, 'reload schema';
 
+-- Batch 70: Reports tab (read-only list functions)
+-- Two read-only functions behind the Reports tab. No table, column or data change; safe to run twice.
+-- Called only through the service role, always with the owner passed in by the server.
+create or replace function public.reports_page(
+  p_owner uuid, p_q text, p_sort text, p_offset int, p_limit int
+) returns table (
+  lead_id uuid, created_at timestamptz, title text, postcode text,
+  funnel_id uuid, website_id uuid, available boolean, poor_data boolean,
+  funnel_pence numeric, website_pence numeric, website_status text,
+  website_refunded boolean, website_billing_mode text, calc_billable boolean,
+  source text, sort_pence numeric, total bigint
+) language plpgsql stable as $$
+begin
+  return query
+  with base as (
+    select
+      l.id as lead_id,
+      l.created_at as created_at,
+      coalesce(nullif(l.address, ''), l.result #>> '{property,address}', l.postcode) as title,
+      l.postcode as postcode,
+      l.funnel_id as funnel_id,
+      wr.website_id as website_id,
+      (l.result #> '{property}' is not null and l.result #> '{property}' <> 'null'::jsonb
+        and l.result #> '{financials}' is not null and l.result #> '{financials}' <> 'null'::jsonb) as available,
+      (l.result is not null and l.result <> 'null'::jsonb) as has_result,
+      (l.result #>> '{dataQuality,level}') as quality_level,
+      (l.result #>> '{dataQuality,comparablesFound}') as comps_found,
+      flc.base_pence as funnel_pence,
+      wrc.pence as website_pence,
+      wrc.status as website_status,
+      (wrc.refunded_at is not null) as website_refunded,
+      wr.billing_mode as website_billing_mode,
+      lad.billable as calc_billable,
+      ws.mode as website_mode,
+      (wr.lead_id is not null) as has_wr
+    from public.leads l
+    left join public.website_reports wr on wr.lead_id = l.id
+    left join public.websites ws on ws.id = wr.website_id
+    left join public.funnel_lead_charges flc on flc.lead_id = l.id
+    left join public.website_report_charges wrc on wrc.lead_id = l.id
+    left join public.leaddb_ad_deliveries lad on lad.lead_id = l.id
+    where l.user_id = p_owner
+      and l.archived_at is null
+      and (
+        (l.result is not null and l.result <> 'null'::jsonb)
+        or wr.state in ('held_cap', 'held_credit', 'held_self', 'failed', 'expired', 'done')
+        or l.status = 'held'
+      )
+  ), shaped as (
+    select
+      b.lead_id, b.created_at, b.title, b.postcode, b.funnel_id, b.website_id, b.available,
+      (b.has_result and (
+        not b.available
+        or b.quality_level = 'low'
+        or (b.comps_found is not null and b.comps_found ~ '^[0-9]+$' and b.comps_found::int <= 0)
+      )) as poor_data,
+      b.funnel_pence, b.website_pence, b.website_status, b.website_refunded,
+      b.website_billing_mode, b.calc_billable,
+      (case
+        when b.funnel_id is not null then 'funnel'
+        when b.website_mode = 'calculator' then 'calculator'
+        when b.has_wr then 'website'
+        else 'other'
+      end)::text as source,
+      (case
+        when coalesce(b.funnel_pence, 0) > 0 then b.funnel_pence
+        when b.website_pence is not null and not b.website_refunded and b.website_status = 'charged' then b.website_pence
+        else 0
+      end)::numeric as sort_pence
+    from base b
+    where coalesce(p_q, '') = ''
+      or b.title ilike '%' || p_q || '%' escape '\'
+      or b.postcode ilike '%' || p_q || '%' escape '\'
+  )
+  select s.lead_id, s.created_at, s.title, s.postcode, s.funnel_id, s.website_id, s.available, s.poor_data,
+    s.funnel_pence, s.website_pence, s.website_status, s.website_refunded, s.website_billing_mode,
+    s.calc_billable, s.source, s.sort_pence, count(*) over () as total
+  from shaped s
+  order by
+    case when p_sort = 'oldest' then s.created_at end asc,
+    case when p_sort = 'address' then lower(s.title) end asc nulls last,
+    case when p_sort = 'cost' then s.sort_pence end desc,
+    case when p_sort is distinct from 'oldest' then s.created_at end desc,
+    s.lead_id
+  offset greatest(p_offset, 0)
+  limit greatest(p_limit, 0);
+end;
+$$;
+
+create or replace function public.reports_resolve(
+  p_owner uuid, p_ids uuid[], p_months text[], p_q text, p_limit int
+) returns table (lead_id uuid, created_at timestamptz, title text)
+language plpgsql stable as $$
+begin
+  return query
+  select l.id, l.created_at,
+    coalesce(nullif(l.address, ''), l.result #>> '{property,address}', l.postcode)
+  from public.leads l
+  where l.user_id = p_owner
+    and l.archived_at is null
+    and l.result #> '{property}' is not null and l.result #> '{property}' <> 'null'::jsonb
+    and l.result #> '{financials}' is not null and l.result #> '{financials}' <> 'null'::jsonb
+    and (
+      l.id = any(coalesce(p_ids, '{}'::uuid[]))
+      or (
+        to_char(l.created_at at time zone 'Europe/London', 'YYYY-MM') = any(coalesce(p_months, '{}'::text[]))
+        and (
+          coalesce(p_q, '') = ''
+          or coalesce(nullif(l.address, ''), l.result #>> '{property,address}', l.postcode) ilike '%' || p_q || '%' escape '\'
+          or l.postcode ilike '%' || p_q || '%' escape '\'
+        )
+      )
+    )
+  order by l.created_at asc, l.id
+  limit greatest(p_limit, 0) + 1;
+end;
+$$;
+
+revoke all on function public.reports_page(uuid, text, text, int, int) from public, anon, authenticated;
+grant execute on function public.reports_page(uuid, text, text, int, int) to service_role;
+revoke all on function public.reports_resolve(uuid, uuid[], text[], text, int) from public, anon, authenticated;
+grant execute on function public.reports_resolve(uuid, uuid[], text[], text, int) to service_role;
+
+-- Batch (2 Dec 2026): Facebook lead-form leads of lead database customers
+-- The hourly sheet import saves a calculator customer's new form lead as awaiting_calculator (nothing sent). A daily check
+-- (/api/internal/ad-sheet-reports) marks it used_calculator when the landlord used the calculator, else runs the report from
+-- the form's answers (report_run) or records why it could not (report_skipped, report_code). Additive: older code never
+-- writes the new states.
+alter table public.ad_sheet_rows add column if not exists checked_at timestamptz;
+alter table public.ad_sheet_rows add column if not exists report_code text;
+alter table public.ad_sheet_rows drop constraint if exists ad_sheet_rows_state_check;
+alter table public.ad_sheet_rows add constraint ad_sheet_rows_state_check
+  check (state in ('imported', 'merged', 'incomplete', 'test', 'foreign', 'awaiting_calculator', 'used_calculator', 'report_run', 'report_skipped'));
+create index if not exists ad_sheet_rows_awaiting_idx on public.ad_sheet_rows (created_at) where state = 'awaiting_calculator';
+insert into public.billing_settings (key, value) values
+  ('ad_sheet_report_wait_hours', '24'::jsonb),
+  ('ad_sheet_reports_per_run', '6'::jsonb)
+on conflict (key) do nothing;
+
+-- Batch (2 Dec 2026): public lead form sheets and the sheet guard
+-- A lead database customer connects their public lead form sheet before making ads. ever_active marks a sheet that was
+-- connected once (so a later loss pauses the calculator and locks new ads: sheet-guard.ts); lost_notified_at claims the one
+-- email per loss (reset when the sheet is active again). Additive: older code never reads them.
+alter table public.ad_sheet_links add column if not exists ever_active boolean not null default false;
+alter table public.ad_sheet_links add column if not exists lost_notified_at timestamptz;
+update public.ad_sheet_links set ever_active = true where activated_at is not null and ever_active = false;
+
+-- Batch 3 member feeds (academy members' custom deal feeds)
+-- A Stayful Academy member opens Intelligence through a signed handover. academy_links ties the academy account to one
+-- profile (unique on both sides) and caches the membership answer (member_status, checked_at). academy_handover_claims
+-- holds each handover token id once (server only). member_feeds are up to 3 saved filter sets per member; every write
+-- goes through the functions below (service role only: the server checks the signed-in user itself).
+-- member_feed_events feeds the success measure. deal_id matches marketplace_deals.id (uuid). Additive: older code never
+-- reads any of it.
+create table if not exists public.academy_links (
+  academy_user_id uuid not null unique,
+  profile_id uuid not null unique references public.profiles(id) on delete cascade,
+  member_status text not null default 'none' check (member_status in ('active', 'paused', 'none')),
+  checked_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.academy_links enable row level security;
+drop policy if exists "Members read own academy link" on public.academy_links;
+create policy "Members read own academy link" on public.academy_links
+  for select to authenticated using (profile_id = auth.uid());
+
+create table if not exists public.academy_handover_claims (
+  jti text primary key,
+  used_at timestamptz not null default now()
+);
+alter table public.academy_handover_claims enable row level security;  -- no policies: service role only
+create index if not exists academy_handover_claims_used_idx on public.academy_handover_claims (used_at);
+
+create table if not exists public.member_feeds (
+  id uuid primary key default gen_random_uuid(),
+  profile_id uuid not null references public.profiles(id) on delete cascade,
+  name text not null check (char_length(btrim(name)) between 1 and 60),
+  filters jsonb not null default '{}'::jsonb,
+  last_opened_at timestamptz,
+  previous_opened_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.member_feeds enable row level security;
+drop policy if exists "Members read own feeds" on public.member_feeds;
+create policy "Members read own feeds" on public.member_feeds
+  for select to authenticated using (profile_id = auth.uid());
+create index if not exists member_feeds_profile_idx on public.member_feeds (profile_id);
+
+create table if not exists public.member_feed_events (
+  id bigint generated always as identity primary key,
+  profile_id uuid not null references public.profiles(id) on delete cascade,
+  feed_id uuid references public.member_feeds(id) on delete set null,
+  kind text not null check (kind in ('created', 'opened', 'unlock')),
+  deal_id uuid,
+  created_at timestamptz not null default now()
+);
+alter table public.member_feed_events enable row level security;  -- no policies: service role only
+-- One unlock event per feed and deal: a re-click on a deal already opened logs nothing more.
+-- Re-runnable: duplicates from before this index are removed first (oldest kept).
+delete from public.member_feed_events a using public.member_feed_events b
+  where a.kind = 'unlock' and b.kind = 'unlock' and a.feed_id = b.feed_id and a.deal_id = b.deal_id and a.id > b.id;
+create unique index if not exists member_feed_events_unlock_once on public.member_feed_events (feed_id, deal_id) where kind = 'unlock';
+
+create or replace function public.create_member_feed(p_profile uuid, p_name text, p_filters jsonb)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext('member_feeds:' || p_profile::text));
+  if (select count(*) from public.member_feeds where profile_id = p_profile) >= 3 then
+    raise exception 'feed_limit';
+  end if;
+  insert into public.member_feeds (profile_id, name, filters)
+  values (p_profile, btrim(p_name), coalesce(p_filters, '{}'::jsonb))
+  returning id into v_id;
+  insert into public.member_feed_events (profile_id, feed_id, kind) values (p_profile, v_id, 'created');
+  return v_id;
+end;
+$$;
+
+create or replace function public.update_member_feed(p_profile uuid, p_feed uuid, p_name text, p_filters jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.member_feeds
+     set name = btrim(p_name), filters = coalesce(p_filters, '{}'::jsonb), updated_at = now()
+   where id = p_feed and profile_id = p_profile;
+  if not found then
+    raise exception 'not_found';
+  end if;
+end;
+$$;
+
+create or replace function public.delete_member_feed(p_profile uuid, p_feed uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.member_feeds where id = p_feed and profile_id = p_profile;
+  if not found then
+    raise exception 'not_found';
+  end if;
+end;
+$$;
+
+-- Returns the previous_opened_at the "New" badge compares against. A visit inside 30 minutes of the last one changes
+-- nothing, so a refresh does not wipe the badge.
+create or replace function public.mark_member_feed_opened(p_profile uuid, p_feed uuid)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_last timestamptz;
+  v_prev timestamptz;
+begin
+  select last_opened_at, previous_opened_at into v_last, v_prev
+    from public.member_feeds where id = p_feed and profile_id = p_profile for update;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  if v_last is null or v_last < now() - interval '30 minutes' then
+    update public.member_feeds set previous_opened_at = v_last, last_opened_at = now() where id = p_feed;
+    insert into public.member_feed_events (profile_id, feed_id, kind) values (p_profile, p_feed, 'opened');
+    return v_last;
+  end if;
+  return v_prev;
+end;
+$$;
+
+revoke all on function public.create_member_feed(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.create_member_feed(uuid, text, jsonb) to service_role;
+revoke all on function public.update_member_feed(uuid, uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.update_member_feed(uuid, uuid, text, jsonb) to service_role;
+revoke all on function public.delete_member_feed(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.delete_member_feed(uuid, uuid) to service_role;
+revoke all on function public.mark_member_feed_opened(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.mark_member_feed_opened(uuid, uuid) to service_role;
+
+notify pgrst, 'reload schema';
+
 
 -- =========================
 -- Batch 69: SI member ads, Part A (ad report accounts, blocks, slots)
@@ -11373,128 +11665,5 @@ begin
   alter table public.member_payments drop constraint if exists member_payments_kind_check;
   alter table public.member_payments add constraint member_payments_kind_check check (kind in ('starter_pack', 'topup', 'auto_topup', 'subscription', 'ad_report_block'));
 end $$;
-
--- Batch 70: Reports tab (read-only list functions)
--- Two read-only functions behind the Reports tab. No table, column or data change; safe to run twice.
--- Called only through the service role, always with the owner passed in by the server.
-create or replace function public.reports_page(
-  p_owner uuid, p_q text, p_sort text, p_offset int, p_limit int
-) returns table (
-  lead_id uuid, created_at timestamptz, title text, postcode text,
-  funnel_id uuid, website_id uuid, available boolean, poor_data boolean,
-  funnel_pence numeric, website_pence numeric, website_status text,
-  website_refunded boolean, website_billing_mode text, calc_billable boolean,
-  source text, sort_pence numeric, total bigint
-) language plpgsql stable as $$
-begin
-  return query
-  with base as (
-    select
-      l.id as lead_id,
-      l.created_at as created_at,
-      coalesce(nullif(l.address, ''), l.result #>> '{property,address}', l.postcode) as title,
-      l.postcode as postcode,
-      l.funnel_id as funnel_id,
-      wr.website_id as website_id,
-      (l.result #> '{property}' is not null and l.result #> '{property}' <> 'null'::jsonb
-        and l.result #> '{financials}' is not null and l.result #> '{financials}' <> 'null'::jsonb) as available,
-      (l.result is not null and l.result <> 'null'::jsonb) as has_result,
-      (l.result #>> '{dataQuality,level}') as quality_level,
-      (l.result #>> '{dataQuality,comparablesFound}') as comps_found,
-      flc.base_pence as funnel_pence,
-      wrc.pence as website_pence,
-      wrc.status as website_status,
-      (wrc.refunded_at is not null) as website_refunded,
-      wr.billing_mode as website_billing_mode,
-      lad.billable as calc_billable,
-      ws.mode as website_mode,
-      (wr.lead_id is not null) as has_wr
-    from public.leads l
-    left join public.website_reports wr on wr.lead_id = l.id
-    left join public.websites ws on ws.id = wr.website_id
-    left join public.funnel_lead_charges flc on flc.lead_id = l.id
-    left join public.website_report_charges wrc on wrc.lead_id = l.id
-    left join public.leaddb_ad_deliveries lad on lad.lead_id = l.id
-    where l.user_id = p_owner
-      and l.archived_at is null
-      and (
-        (l.result is not null and l.result <> 'null'::jsonb)
-        or wr.state in ('held_cap', 'held_credit', 'held_self', 'failed', 'expired', 'done')
-        or l.status = 'held'
-      )
-  ), shaped as (
-    select
-      b.lead_id, b.created_at, b.title, b.postcode, b.funnel_id, b.website_id, b.available,
-      (b.has_result and (
-        not b.available
-        or b.quality_level = 'low'
-        or (b.comps_found is not null and b.comps_found ~ '^[0-9]+$' and b.comps_found::int <= 0)
-      )) as poor_data,
-      b.funnel_pence, b.website_pence, b.website_status, b.website_refunded,
-      b.website_billing_mode, b.calc_billable,
-      (case
-        when b.funnel_id is not null then 'funnel'
-        when b.website_mode = 'calculator' then 'calculator'
-        when b.has_wr then 'website'
-        else 'other'
-      end)::text as source,
-      (case
-        when coalesce(b.funnel_pence, 0) > 0 then b.funnel_pence
-        when b.website_pence is not null and not b.website_refunded and b.website_status = 'charged' then b.website_pence
-        else 0
-      end)::numeric as sort_pence
-    from base b
-    where coalesce(p_q, '') = ''
-      or b.title ilike '%' || p_q || '%' escape '\'
-      or b.postcode ilike '%' || p_q || '%' escape '\'
-  )
-  select s.lead_id, s.created_at, s.title, s.postcode, s.funnel_id, s.website_id, s.available, s.poor_data,
-    s.funnel_pence, s.website_pence, s.website_status, s.website_refunded, s.website_billing_mode,
-    s.calc_billable, s.source, s.sort_pence, count(*) over () as total
-  from shaped s
-  order by
-    case when p_sort = 'oldest' then s.created_at end asc,
-    case when p_sort = 'address' then lower(s.title) end asc nulls last,
-    case when p_sort = 'cost' then s.sort_pence end desc,
-    case when p_sort is distinct from 'oldest' then s.created_at end desc,
-    s.lead_id
-  offset greatest(p_offset, 0)
-  limit greatest(p_limit, 0);
-end;
-$$;
-
-create or replace function public.reports_resolve(
-  p_owner uuid, p_ids uuid[], p_months text[], p_q text, p_limit int
-) returns table (lead_id uuid, created_at timestamptz, title text)
-language plpgsql stable as $$
-begin
-  return query
-  select l.id, l.created_at,
-    coalesce(nullif(l.address, ''), l.result #>> '{property,address}', l.postcode)
-  from public.leads l
-  where l.user_id = p_owner
-    and l.archived_at is null
-    and l.result #> '{property}' is not null and l.result #> '{property}' <> 'null'::jsonb
-    and l.result #> '{financials}' is not null and l.result #> '{financials}' <> 'null'::jsonb
-    and (
-      l.id = any(coalesce(p_ids, '{}'::uuid[]))
-      or (
-        to_char(l.created_at at time zone 'Europe/London', 'YYYY-MM') = any(coalesce(p_months, '{}'::text[]))
-        and (
-          coalesce(p_q, '') = ''
-          or coalesce(nullif(l.address, ''), l.result #>> '{property,address}', l.postcode) ilike '%' || p_q || '%' escape '\'
-          or l.postcode ilike '%' || p_q || '%' escape '\'
-        )
-      )
-    )
-  order by l.created_at asc, l.id
-  limit greatest(p_limit, 0) + 1;
-end;
-$$;
-
-revoke all on function public.reports_page(uuid, text, text, int, int) from public, anon, authenticated;
-grant execute on function public.reports_page(uuid, text, text, int, int) to service_role;
-revoke all on function public.reports_resolve(uuid, uuid[], text[], text, int) from public, anon, authenticated;
-grant execute on function public.reports_resolve(uuid, uuid[], text[], text, int) to service_role;
 
 notify pgrst, 'reload schema';

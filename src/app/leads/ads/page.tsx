@@ -15,6 +15,9 @@ import { CannotUseScreen, GalleryScreen, MoreOptions, NewSetSection, ProblemScre
 import { StartForm, type PhotoItem } from "./StartForm";
 import { Calm } from "./ui";
 import { ConnectSheet } from "./ConnectSheet";
+import { LD_FORM_QUESTIONS, questionsForCalculator, SHEET_FIRST_INTRO, SHEET_FIRST_TITLE } from "@/lib/ad-sheets/messages";
+import { readSheetGuard } from "@/lib/ad-sheets/sheet-guard-server";
+import { adsOpen, SHEET_LOST_MESSAGE } from "@/lib/ad-sheets/sheet-guard";
 import { YourAds } from "./YourAds";
 import { newSetView, packScreen, regenView } from "./state";
 import { adVoiceVm, adViewModel, approvalVm, profileHint, areaPreviewView, brandOfSettings, brandProblemText, eligibilityView, figureCallout, previewPathsOf, problemView, regenIntro, stageOf, voiceVm, type AreaPreviewView } from "./view";
@@ -38,6 +41,10 @@ export default async function AdsPage() {
   if (!elig.eligible || !elig.website || !elig.domain) return <CannotUseScreen view={eligibilityView(elig.reasons)} />;
 
   const { brand, problems } = brandOfSettings(elig.website.settings);
+  // 2 Dec 2026: a lead database customer connects their lead form sheet first (sheet-guard.ts); a lost one locks their ads.
+  const guard = elig.route === "leaddb" ? await readSheetGuard(ownerId) : "off";
+  const calculatorLink = elig.route === "leaddb" && elig.sitePath ? `https://${elig.domain}/s/${elig.sitePath}` : null;
+  const firstForm = [{ id: "form", title: "Your lead form", questions: questionsForCalculator(LD_FORM_QUESTIONS), ...(calculatorLink ? { calculatorLink } : {}) }];
   const view = await listPackForOwner(ownerId);
   const screen = packScreen(view, new Date().getTime());
   const adminNotice = admin && !(await readAdPacksEnabled()) ? <Calm live={false}>Admin preview: the Facebook ads switch is off, so operators cannot see this yet.</Calm> : null;
@@ -73,6 +80,12 @@ export default async function AdsPage() {
     return (
       <LiveActions>
         <StartScreen failed={failedBefore} notice={previewNotice} leadDb={leadDb}>
+          {!adsOpen(guard) ? (
+            <>
+              <Calm live={false}>{guard === "lost" ? SHEET_LOST_MESSAGE : `${SHEET_FIRST_TITLE}. ${SHEET_FIRST_INTRO}`}</Calm>
+              <ConnectSheet forms={firstForm} />
+            </>
+          ) : (
           <StartForm
             mode="start"
             packId={view?.pack.id ?? null}
@@ -86,6 +99,7 @@ export default async function AdsPage() {
             failedBefore={failedBefore}
             {...(leadDb ? { coverage: { options: areas, suggested, initialMode: "uk" as const, initialKeys: [] } } : {})}
           />
+          )}
         </StartScreen>
       </LiveActions>
     );
@@ -174,7 +188,15 @@ export default async function AdsPage() {
       {stage === "making" ? null : newSetSection}
       {previewNotice}
       {hintNotice}
-      {stage === "approved" ? <ConnectSheet forms={adVms.map((a, i) => ({ id: a.id, title: a.heading, questions: ads[i].leadForm }))} /> : null}
+      {guard === "lost" ? <Calm live={false}>{SHEET_LOST_MESSAGE}</Calm> : null}
+      {stage === "approved" || guard === "lost" ? (
+        <ConnectSheet
+          forms={adVms.map((a, i) =>
+            // 2 Dec 2026: a lead database customer's form asks bedrooms and ends with a button to that ad's calculator link.
+            pack.route === "leaddb" ? { id: a.id, title: a.heading, questions: questionsForCalculator(ads[i].leadForm), calculatorLink: ads[i].link } : { id: a.id, title: a.heading, questions: ads[i].leadForm },
+          )}
+        />
+      ) : null}
       {stage === "approved" ? <YourAds ownerId={ownerId} ads={ads.map((a) => ({ id: a.id, ownerId: a.ownerId, code: a.code, angle: a.angle }))} /> : null}
     </LiveActions>
   );

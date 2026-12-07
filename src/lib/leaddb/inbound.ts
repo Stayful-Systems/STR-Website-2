@@ -30,6 +30,8 @@ export type InboundResult =
 export interface VerifyInboundOptions {
   env?: Record<string, string | undefined>;
   nowSeconds?: number;
+  /** Which shared secret signs this caller's requests. Default SI_LEAD_PUSH_SECRET (the lead database); the academy uses ACADEMY_INTELLIGENCE_SECRET. */
+  secretEnv?: 'SI_LEAD_PUSH_SECRET' | 'ACADEMY_INTELLIGENCE_SECRET';
 }
 
 const fail = (status: number, code: string): { ok: false; response: Response } => ({
@@ -39,13 +41,13 @@ const fail = (status: number, code: string): { ok: false; response: Response } =
 
 /**
  * Reads the raw body once, checks the signature, and parses it as JSON.
- * 404 (empty body) when SI_LEAD_PUSH_SECRET is unset or under 32 characters;
+ * 404 (empty body) when the secret (SI_LEAD_PUSH_SECRET unless opts.secretEnv) is unset or under 32 characters;
  * 413 when the body is too large; 401 `unauthorized` on a missing or wrong
  * signature or a timestamp that is old or in the future; 400 `bad_request`
  * when a correctly signed body is not JSON.
  */
 export async function verifyInbound(req: Request, opts: VerifyInboundOptions = {}): Promise<InboundResult> {
-  const secret = (opts.env ?? process.env).SI_LEAD_PUSH_SECRET;
+  const secret = (opts.env ?? process.env)[opts.secretEnv ?? 'SI_LEAD_PUSH_SECRET'];
   if (!secret || secret.length < MIN_SECRET_LENGTH) {
     return { ok: false, response: new Response(null, { status: 404 }) };
   }

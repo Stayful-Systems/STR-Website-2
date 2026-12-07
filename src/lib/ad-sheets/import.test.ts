@@ -604,3 +604,24 @@ test('a test row that arrives while activation had not succeeded still activates
   assert.ok(w.links.get('l1')!.activatedAt);
   assert.equal(w.leads.length, 0);
 });
+
+// ── 2 Dec 2026: a lead database customer's form leads wait for the daily report check ──
+
+test('a calculator owner: the new lead is made and tied to its ad, the row waits (awaiting_calculator), nothing is sent yet', async () => {
+  const w = world({ sheets: { 'sheet-l1': [FIXTURE_HEADERS, row(1), row(2)] }, links: [link('l1', A, { calculator: true })], packs: { [A]: packA } });
+  const r = await w.run();
+  assert.equal(r.links[0].imported, 2);
+  assert.equal(w.leads.length, 2);
+  assert.ok([...w.rows.values()].every((x) => x.state === 'awaiting_calculator' && x.leadId), JSON.stringify([...w.rows.values()]));
+  assert.equal(w.packLinks.size, 2);
+  assert.deepEqual(w.sends.push, []);
+  assert.deepEqual(w.sends.notify, []);
+});
+
+test('an owner whose site is not a calculator is unchanged: imported rows, pushed and announced at once', async () => {
+  const w = world({ sheets: { 'sheet-l1': [FIXTURE_HEADERS, row(1)] }, links: [link('l1', A)], packs: { [A]: packA } });
+  await w.run();
+  assert.ok([...w.rows.values()].every((x) => x.state === 'imported'));
+  assert.equal(w.sends.push.length, 1);
+  assert.equal(w.sends.notify.length, 1);
+});

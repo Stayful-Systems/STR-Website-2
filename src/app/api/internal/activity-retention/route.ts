@@ -1,5 +1,5 @@
 import { authoriseInternal, internalSecretsConfigured } from '@/lib/internal-auth';
-import { hasServiceRole } from '@/lib/supabase/admin';
+import { createAdminClient, hasServiceRole } from '@/lib/supabase/admin';
 import { runRetention } from '@/lib/activity/admin-server';
 
 /**
@@ -23,6 +23,16 @@ export async function GET(request: Request) {
   if (!hasServiceRole()) return Response.json({ error: 'service role not configured' }, { status: 503 });
 
   const dry = new URL(request.url).searchParams.get('dry') === '1';
+  if (!dry) {
+    // Best effort housekeeping: academy handover token ids are single-use for 60 s, so a day-old claim is dead weight.
+    try {
+      const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { error } = await createAdminClient().from('academy_handover_claims').delete().lt('used_at', cutoff);
+      if (error) console.warn('[activity-retention] handover claims purge skipped:', error.message);
+    } catch {
+      console.warn('[activity-retention] handover claims purge skipped');
+    }
+  }
   const outcome = await runRetention({ apply: !dry });
   if (!outcome.ok) {
     console.error('[activity-retention]', outcome.message);

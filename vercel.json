@@ -267,6 +267,10 @@
 			"schedule": "13,43 * * * *"
 		},
 		{
+			"path": "/api/internal/ad-sheet-reports",
+			"schedule": "43 9 * * *"
+		},
+		{
 			"path": "/api/internal/website-transfers",
 			"schedule": "6-59/10 * * * *"
 		}
