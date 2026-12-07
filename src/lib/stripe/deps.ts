@@ -18,6 +18,7 @@ import { recordDispute, recordPayment, recordRefund } from '../payments/server';
 import { clawbackStarterPack, grantStarterPack, settleStarterPack } from '../starter-pack/grant-server';
 import { monthlyPence } from '../billing/churn';
 import { cancelTrialForRefund, linkAcademyPurchase } from '../academy/deps';
+import { liveAdReportWebhookDeps } from '../ad-reports/stripe-server';
 import type { AcademyWebhookDeps, WebhookDeps } from './webhook';
 
 type UserRow = {
@@ -306,6 +307,8 @@ export function liveWebhookDeps(): WebhookDeps {
     clawbackStarterPack: (input) => clawbackStarterPack(input),
     // Batch 31a: the Stayful Academy (src/lib/academy).
     academy: liveAcademyWebhookDeps(),
+    // Batch 69: ad report cards and block payments.
+    adReports: liveAdReportWebhookDeps(),
     recordSubscriptionEvent: async (input) => {
       // The price is resolved HERE rather than in the handler, so the handler
       // stays pure and testable and only this file needs the plan table.

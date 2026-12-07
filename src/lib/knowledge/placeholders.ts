@@ -615,6 +615,28 @@ export const PLACEHOLDERS: Readonly<Record<string, PlaceholderDef>> = {
     const n = whole(g, 'academy_build_target_days', 1);
     return n === null || n > 365 ? null : String(n);
   }),
+  // Batch 69: ad reports on funnels, card-billed blocks (each read strictly from its billing_settings row, seeded in schema.sql's Batch 69 block)
+  ad_report_cost: g_('What one ad report costs a member, charged to their card in a block', 'billing_settings.ad_report_price_pence', (g) => {
+    const n = whole(g, 'ad_report_price_pence', 1);
+    return n === null ? null : formatPence(n);
+  }),
+  ad_report_block_size: g_('Reports in one prepaid ad report block', 'billing_settings.ad_report_block_size', (g) => {
+    const n = whole(g, 'ad_report_block_size', 1);
+    return n === null ? null : String(n);
+  }),
+  ad_report_recharge_left: g_('Reports left in a block when the next block is charged (block size less ad_report_recharge_at)', 'billing_settings.ad_report_block_size and ad_report_recharge_at', (g) => {
+    const size = whole(g, 'ad_report_block_size', 1);
+    const at = whole(g, 'ad_report_recharge_at', 0);
+    return size === null || at === null || at > size ? null : String(size - at);
+  }),
+  ad_report_daily_cap: g_('Ad reports a member may start in a UK day', 'billing_settings.ad_report_daily_cap', (g) => {
+    const n = whole(g, 'ad_report_daily_cap', 1);
+    return n === null ? null : String(n);
+  }),
+  ad_report_grace_hours: g_('Hours after a declined ad report payment before landlords from ads see the contact form', 'billing_settings.ad_report_grace_hours', (g) => {
+    const n = whole(g, 'ad_report_grace_hours', 1);
+    return n === null ? null : String(n);
+  }),
 
   // The member's own (view and chat only, never a call)
   balance: m_('Their exact credit balance', 'the member’s credit', (m) => money(m.balancePence)),
