@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ownerIdOrNull } from "@/lib/leads/scope";
 import { isAdminEmail } from "@/lib/admin";
+import { MarkLive } from "./MarkLive";
+import { adsMarkedLiveAt } from "@/lib/academy-build/stage-server";
 import { packEligibility, readAdPacksEnabled } from "@/lib/ad-packs/eligibility-server";
 import { areaPreview, listDistricts, matchArea } from "@/lib/ad-packs/area-server";
 import { readPushedBedrooms } from "@/lib/leaddb/ad-profile-server";
@@ -197,6 +199,7 @@ export default async function AdsPage() {
           )}
         />
       ) : null}
+      {stage === "approved" && elig.academyBuild ? <MarkLive markedAt={await adsMarkedLiveAt(ownerId)} /> : null}
       {stage === "approved" ? <YourAds ownerId={ownerId} ads={ads.map((a) => ({ id: a.id, ownerId: a.ownerId, code: a.code, angle: a.angle }))} /> : null}
     </LiveActions>
   );

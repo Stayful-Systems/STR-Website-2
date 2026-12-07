@@ -74,7 +74,7 @@ const PLAIN: Record<EligibilityReason, string> = {
 
 /** One plain sentence for the screen, no jargon. An unknown reason gets a safe fallback. */
 export function plainReason(reason: PackEligibilityReason): string {
-  return (PLAIN as Record<string, string>)[reason] ?? (LEADDB_PLAIN as Record<string, string>)[reason] ?? 'The ad pack is not available for this account yet.';
+  return (PLAIN as Record<string, string>)[reason] ?? (LEADDB_PLAIN as Record<string, string>)[reason] ?? (ACADEMY_BUILD_PLAIN as Record<string, string>)[reason] ?? 'The ad pack is not available for this account yet.';
 }
 
 /** A billing_settings switch (jsonb true/false, or the strings "true"/"false"); anything else is OFF. */
@@ -94,7 +94,7 @@ export const LEADDB_ONLY_REASONS = ['has_website', 'no_leaddb_account', 'account
 export const LEADDB_REASONS = ['not_owner', 'has_website', 'no_leaddb_account', 'account_stopped', 'no_card', 'not_allowed', 'switch_off'] as const;
 export type LeadDbEligibilityReason = (typeof LEADDB_REASONS)[number];
 /** A reason from either route. The Academy's own list (ELIGIBILITY_REASONS) is unchanged. */
-export type PackEligibilityReason = EligibilityReason | LeadDbEligibilityReason;
+export type PackEligibilityReason = EligibilityReason | LeadDbEligibilityReason | AcademyBuildOnlyReason;
 
 /** What the database says about a lead database account, nothing more. */
 export type LeadDbEligibilityFacts = {
@@ -180,4 +180,54 @@ const LEADDB_PLAIN: Record<(typeof LEADDB_ONLY_REASONS)[number], string> = {
   account_stopped: 'Your lead database account is not active at the moment, so the ads are on hold. Once it is active again, they will appear here.',
   no_card: 'Your lead database account needs a payment card on file before you can make ads. Add one there, then come back.',
   not_allowed: 'Your ads are not open for your account yet. We will tell you as soon as they are.',
+};
+
+// ── Academy Batch 5: the done-for-you website build (separate from the pinned Academy check above) ──
+
+/** The one reason only the Batch 5 build route can give. */
+export type AcademyBuildOnlyReason = 'build_held';
+
+/** What the database says about a Batch 5 build, nothing more. */
+export type AcademyBuildFacts = {
+  /** The signed-in person owns the account. */
+  isOwner: boolean;
+  /** An academy_builds row exists for the owner. */
+  hasBuildRow: boolean;
+  /** buildUnlocked(): the academy unlocked it, or a lead buyer / free member with a paid plan here. */
+  unlocked: boolean;
+  hasSite: boolean;
+  /** websites.status = 'live'. The /s/<slug> address is enough: no own domain is needed. */
+  siteLive: boolean;
+  /** billing_settings ad_packs_enabled. */
+  switchOn: boolean;
+};
+
+export type AcademyBuildVerdict = { eligible: boolean; reasons: Array<'not_owner' | 'no_academy' | AcademyBuildOnlyReason | 'no_site' | 'site_not_live' | 'switch_off'> };
+
+/**
+ * A Batch 5 build may have its ad pack once the build is unlocked and the site is live, with no domain. Tried by
+ * packEligibility only after the pinned Academy check has failed for a missing purchase or domain, and only when an
+ * academy_builds row exists. `admin: true` skips only 'switch_off'. The route stays 'academy'.
+ */
+export function evaluateAcademyBuildEligibility(facts: AcademyBuildFacts, opts: { admin?: boolean } = {}): AcademyBuildVerdict {
+  const reasons: AcademyBuildVerdict['reasons'] = [];
+  if (!facts.isOwner) return { eligible: false, reasons: ['not_owner'] };
+  if (!facts.hasBuildRow) reasons.push('no_academy');
+  else if (!facts.unlocked) reasons.push('build_held');
+  if (!facts.hasSite) reasons.push('no_site');
+  else if (!facts.siteLive) reasons.push('site_not_live');
+  if (!facts.switchOn && opts.admin !== true) reasons.push('switch_off');
+  return { eligible: reasons.length === 0, reasons };
+}
+
+/** The reasons the pinned Academy check may give for a Batch 5 build to be tried at all. */
+export const ACADEMY_BUILD_RETRY_REASONS: readonly EligibilityReason[] = ['no_academy', 'no_domain', 'domain_not_live', 'switch_off'];
+
+/** True when the pinned verdict failed only for reasons a Batch 5 build can get around. */
+export function tryAcademyBuild(verdict: EligibilityVerdict): boolean {
+  return !verdict.eligible && verdict.reasons.length > 0 && verdict.reasons.every((r) => ACADEMY_BUILD_RETRY_REASONS.includes(r));
+}
+
+const ACADEMY_BUILD_PLAIN: Record<AcademyBuildOnlyReason, string> = {
+  build_held: 'Your website build is not unlocked yet. Unlock it in the Academy, then come back for your ads.',
 };

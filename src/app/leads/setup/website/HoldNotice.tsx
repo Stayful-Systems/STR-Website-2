@@ -21,7 +21,7 @@ export function HoldNotice({ hold }: { hold: BuildHold }) {
           See the plans
         </Link>
       ) : academy ? (
-        <a href={`${academy}/home`} className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
+        <a href={`${academy}/website-ads`} className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
           Unlock it now
         </a>
       ) : null}

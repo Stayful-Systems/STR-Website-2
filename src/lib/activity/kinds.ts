@@ -100,6 +100,8 @@ export const ACTIVITY_KINDS = {
   ad_sheet_connected: recordOnly('Connected their Facebook lead form sheet'),
   // Batch 35: opened "Your ads" (which ad brought the meetings and signings). Record only; extras: counts, never a lead.
   ad_ranking_viewed: recordOnly('Looked at which of their ads brought leads'),
+  // Academy Batch 5: a done-for-you website member tapped "My ads are live". Record only; extras: none.
+  academy_ads_marked_live: recordOnly('Said their Facebook ads are live'),
 
   // Batch 70: the Reports tab. Opening it and downloading from it count as using the app.
   reports_tab_opened: inApp('Opened their Reports tab'),
