@@ -4,6 +4,7 @@ import { createAdminClient, hasServiceRole } from '../supabase/admin';
 import { createSupabaseServerClient } from '../supabase/server';
 import { domainIsLiveFor, domainOfSite } from '../domains/store-server';
 import { ownSite, parseSiteSettings, siteById } from '../websites/store-server';
+import { isBatch5Build } from '../academy-build/hold-server';
 import { readPushedBedrooms } from '../leaddb/ad-profile-server';
 import { linkMissingLeads } from './attribution-server';
 import { generatePack } from './generate-server';
@@ -161,9 +162,37 @@ export async function readRegenSource(packId: string): Promise<RegenSource> {
   }
 
   const domain = await domainOfSite(site.id);
-  if (!domain || domain.status !== 'live' || !(await domainIsLiveFor(site.id, domain.name))) return { ok: false, code: 'no_domain' };
-
+  const domainLive = Boolean(domain && domain.status === 'live' && (await domainIsLiveFor(site.id, domain.name)));
   const s = site.settings;
+
+  // Academy Batch 5: a done-for-you build has no domain; its ads link to this app's own /s/<slug> (as the operator's own
+  // generate does). Tried only when there is no live domain and the owner has an academy_builds row and a live site.
+  if (!domainLive && site.status === 'live' && (await isBatch5Build(pack.ownerId))) {
+    let host: string;
+    try {
+      host = appHost();
+    } catch {
+      return { ok: false, code: 'unreadable' };
+    }
+    return {
+      ok: true,
+      ownerId: pack.ownerId,
+      company: s.companyName,
+      wasApproved: pack.approvedAt !== null,
+      input: {
+        areaKey: pack.areaKey,
+        photos: pack.photos ?? [],
+        brand: { company: s.companyName, logoUrl: s.logoUrl, brandColour: s.brandColour, feePct: s.managementFeePct, areas: s.areas, photoUrl: s.photoUrl },
+        domain: host,
+        websiteId: site.id,
+        sitePath: site.slug,
+        academyBuild: true,
+        typeOnly: s.logoUrl === null,
+      },
+    };
+  }
+  if (!domain || !domainLive) return { ok: false, code: 'no_domain' };
+
   return {
     ok: true,
     ownerId: pack.ownerId,

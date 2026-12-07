@@ -6,6 +6,7 @@ import { LOGO_MAX_BYTES, parseHexColour } from '@/lib/funnels/brand';
 import { deleteLogoIfOurs, uploadLogo } from '@/lib/funnels/storage';
 import { CALCULATOR_FLOW_REFUSAL } from '@/lib/websites/calculator-setup';
 import { isCalculatorMode } from '@/lib/websites/calculator';
+import { alertBuildLive } from '@/lib/academy-build/alerts-server';
 import { goLive, goLiveMessages, type PageFetch } from '@/lib/websites/golive-server';
 import { WEBSITE_REGEN_CAP, generateSiteCopy } from '@/lib/websites/copy-server';
 import { sitePagesOf } from '@/lib/websites/render';
@@ -274,6 +275,8 @@ export async function approveAction(): Promise<WebsiteState> {
   if (!result.ok) {
     const problems = goLiveMessages(result);
     await saveChecks(actor.userId, { at: new Date().toISOString(), ok: false, stage: result.stage, problems });
+    // Academy Batch 5: go-live rolled back, so tell the admins once (claimed per build; a no-op for any other owner).
+    if (result.stage === 'pages') void alertBuildLive('failed', actor.userId).catch(() => {});
     refresh();
     return { error: 'Your website is not live yet.', problems };
   }

@@ -554,6 +554,47 @@ Academy members of every tier open Market Explorer and the Deal Feed from the ac
 - **Feeds stay full-only.** `member_status` keeps its meaning, so saved deal feeds are for full academy members only.
 - **`next` allowlist.** `src/lib/academy-link/handover-flow.ts` now also allows exactly `/markets` and `/deals`; anything else
   lands on `/deals/feeds`.
-- **Health.** `GET /api/health` returns exactly `{ok:true, contract:10}` (`src/lib/academy-link/health.ts`, pinned by a test),
-  no database or env read. The academy reads `contract` to decide whether to send `tier`: never remove or lower it.
+- **Health.** `GET /api/health` returns exactly `{ok:true, contract:11}` (`src/lib/academy-link/health.ts`, pinned by a test; the contract was 10 for Batch 10 and is
+  now 11 for Academy Batch 5), no database or env read. The academy reads `contract` to decide whether to send `tier` and
+  `website_build`: never remove or lower it.
 - **Knowledge.** Draft `academy_intelligence_links` in `seed.ts` (no figure) and an "Academy links" line in `service-facts.ts`.
+
+# Academy Batch 5: website & ads builds
+
+An academy member taps "Your Website & Ads" in the academy and lands here signed in with a done-for-you website set up from
+their details, then the three Facebook ads of the ad pack. Contract: `Stayful-training` repo `docs/build/batch-5-CONTRACT.md`
+(plan: `docs/build/batch-5-PLAN.md`). Code: `src/lib/academy-build/`, `src/app/academy/website/`, `src/app/admin/academy-builds/`.
+Schema: the "Academy Batch 5" block in `supabase/schema.sql`.
+
+- **Health and handover.** `/api/health` is now `{ok:true, contract:11}`; never lower it. The handover `next` allowlist also
+  allows exactly `/academy/website` and `/upgrade`. The academy's member answer carries `website_build` (`unlocked`, `held`,
+  `locked`), cached on `academy_links.website_build` beside `member_status` (same 10 minute TTL, 24 h grace).
+- **Tables.** `academy_builds` (one row per academy member's build: `problem_code`, `ads_marked_live_at/by`,
+  `ready_alerted_at`, `failed_alerted_at`; service role only, RLS on, no policies) and `academy_links.website_build`. Neither is in
+  `ACCESS_COLUMNS`. A Batch 5 build is exactly an `academy_builds` row (`isBatch5Build`); with none, every website and ad flow is
+  unchanged. Setting `billing_settings.academy_build_target_days` (7) is the aim in days, read by the admin page.
+- **Hold rule.** `hold.ts` / `hold-server.ts`: a build that is not `unlocked` is held. Details can be filled in, but the site
+  cannot go live (`goLive` refuses with the hold, and the action asks the academy afresh first), and no ads are made. A Batch 5
+  build counts as meeting the website plan gate. Never relax this.
+- **Ad eligibility.** `evaluateAcademyBuildEligibility` / `tryAcademyBuild` are SEPARATE from the pinned
+  `evaluateEligibility` (`eligibility-academy-pin.test.ts` is untouched): tried only when the pinned check failed for the
+  domain and purchase reasons alone, and an `academy_builds` row exists. The pack stays on the Academy route and links the ads to
+  this app's own `/s/<slug>` (`GenerateInput.academyBuild` + `sitePath`; `domain` is this app's host). The operator's generate
+  (`ops.ts`) and the admin regenerate (`admin-server.ts readRegenSource`) both use it.
+- **My ads are live.** After the pack is approved, `MarkLive.tsx` stamps `academy_builds.ads_marked_live_at` (record-only kind
+  `academy_ads_marked_live`). Stayful runs nothing on Meta; the member uploads the ads with the guide.
+- **Build status.** `POST /api/internal/academy/build-status` (signed with `ACADEMY_INTELLIGENCE_SECRET`) answers codes only: a stage
+  from `stage.ts` (`not_started`, `details_needed`, `waiting_unlock`, `building`, `site_live`, `ads_making`, `ads_ready`, `ads_live`,
+  `problem`), the member's own site address once live, `ads_marked_live_at` and `paid_plan`. Never a name, an address of a landlord
+  or a lead.
+- **Admin.** `/admin/academy-builds` (`admin.ts` pure, `admin-server.ts` read): one card per build, most overdue against
+  `academy_build_target_days` first, with stage, days since the start, site link, pack state, the problem in plain English, "the
+  academy switched the unlock off after this site went live" and the switch-off warning flag. Admins only (`pageGuard`). Two admin
+  emails, each claimed ONCE per build (`alerts.ts`, `alerts-server.ts`, the failed-pack alert's pattern): "Ads ready to upload:
+  <member>" when the pack is approved (`ready_alerted_at`, hooked in `src/app/leads/ads/actions.ts`) and "Website build failed:
+  <member>" when go-live rolls back (`failed_alerted_at`, hooked in `src/app/leads/setup/website/actions.ts`). Both are
+  `void ….catch(() => {})`, carry the name and the admin link only, and a failed send gives the claim back.
+- **Never.** Never log a lead, an address, a token or site copy: log lines carry an id or a code at most. `leads.status` and
+  `leads.crm_pushed_at` are never written by any of this.
+- **Knowledge.** Three draft entries in `seed.ts` (`academy_build_what`, `academy_build_hold`, `academy_build_ads_live`), the
+  `{academy_build_target_days}` placeholder in `placeholders.ts` and an "Academy website & ads" line in `service-facts.ts`.

@@ -610,6 +610,11 @@ export const PLACEHOLDERS: Readonly<Record<string, PlaceholderDef>> = {
     const n = whole(g, 'deal_stale_credit_days', 1);
     return n === null || n > 90 ? null : String(n);
   }),
+  // Academy Batch 5: the target for a done-for-you website and ads build (billing_settings.academy_build_target_days, seeded in schema.sql's Academy Batch 5 block)
+  academy_build_target_days: g_('Days from unlock within which an Academy website and ads build is aimed to be done', 'billing_settings.academy_build_target_days', (g) => {
+    const n = whole(g, 'academy_build_target_days', 1);
+    return n === null || n > 365 ? null : String(n);
+  }),
 
   // The member's own (view and chat only, never a call)
   balance: m_('Their exact credit balance', 'the member’s credit', (m) => money(m.balancePence)),
