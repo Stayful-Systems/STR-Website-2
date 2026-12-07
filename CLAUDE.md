@@ -396,6 +396,31 @@ the bar race and ledger videos; the Academy route moves over). Code `src/lib/ad-
   ad is headed by its angle's label with its card's "for who" line.
 - **Knowledge.** Draft `adpack_different_angles`, updated `adpack_ld_creative`, a "Three different angles" line in `service-facts.ts`.
 
+# Batch 69: ad reports on funnels, card-billed blocks (SI member ads, Part A)
+
+A paid member who owns a funnel switches on ad reports; a landlord arriving with the member's own pack code (`SI-<op>-<angle>-<n>`)
+gets a report paid from the member's card in prepaid blocks, never from credit. Plan: `docs/build/batch-69-PLAN.md`. Code: `src/lib/ad-reports/`.
+
+- **Contract.** Tables `ad_report_accounts` (one row per owner; state `active|payment_failed|contact_only|plan_ended|off`), `ad_report_blocks`,
+  `ad_report_slots`, `ad_report_leads` (`held|running|done|unavailable|contact_only`), `ad_report_alerts`; none in `ACCESS_COLUMNS`. SQL functions
+  `ad_report_reserve|consume|release|block_open|block_paid|block_failed` lock the account row. Settings (`billing_settings`, `settings.ts`, defaults
+  pinned to the seeds): `ad_report_price_pence`, `ad_report_block_size`, `ad_report_recharge_at`, `ad_report_daily_cap` (per UK day), `ad_report_grace_hours`.
+- **Flow.** A slot is reserved when an ad report starts and used only when it passes the quality check; a failed, poor or repeat report takes none.
+  `consumeAdReport` is source-agnostic (Batch C reuses it); `getAdReportStatus(ownerId)` is the read for Batch B. An ad lead skips
+  `quoteFunnelLead`, `reserveSpend` and the funnel charge (house spend); an untagged lead is unchanged.
+- **Stripe.** Setup Checkout (kind `ad_report_card`); off-session PaymentIntents (kind `ad_report_block`, key `adblock:<owner>:<n>:<attempt>`,
+  metadata with no landlord data). Webhook events: `checkout.session.completed`, `payment_intent.succeeded|payment_failed`, `payment_method.attached`,
+  `charge.dispute.created`. A decline or dispute: `payment_failed`, alerts, then `contact_only` at `ad_report_grace_hours`. `STRIPE_TAX` adds VAT.
+- **Cron.** `/api/internal/ad-reports` (`13,43 * * * *`, `?dry=1` writes and sends nothing), core `runAdReportsCron` (`cron.ts`). The cap exemption
+  (`capExempt`, class `'billing'`, `ad_report_billing`) is for these alerts only; SMS only in the 8am to 8pm UK window.
+- **Screens.** Member: `/leads/ads/reports` (owner only, `isPaid` re-checked). Admin: the Ad reports section on `/admin/ad-packs`
+  (`AdReports.tsx`, `ad-reports-actions.ts`, `admin.ts`, `admin-server.ts`): counts and states, cron Dry run / Run, and "Set active" (dry run first;
+  writes `ad_report_accounts.state` only) as the rollback for a wrong contact-only switch.
+- **Never.** `leads.status` / `leads.crm_pushed_at` are never written. Logs, alerts, Stripe metadata and admin screens carry an id, a count or a code,
+  never a landlord's name, address, phone or email.
+- **Knowledge.** Drafts `ad_reports_what`, `ad_reports_blocks`, `ad_reports_declines` in `seed.ts`; placeholders `{ad_report_cost}`,
+  `{ad_report_block_size}`, `{ad_report_recharge_left}`, `{ad_report_daily_cap}`, `{ad_report_grace_hours}`; an AD REPORTS block in `service-facts.ts`.
+
 # Batch 70: the Reports tab and PDF downloads (Leads → Reports)
 
 Every funnel, website and ad report in one list, with a zip download. Plan: `docs/build/batch-70-PLAN.md`.

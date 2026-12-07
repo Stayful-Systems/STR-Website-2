@@ -4,7 +4,9 @@ import { useState, useTransition } from "react";
 import type { AdminPackRow, AdminView } from "@/lib/ad-packs/admin-view";
 import type { LinkMissingAdminResult, RegenerateResult } from "@/lib/ad-packs/admin-run";
 import type { AdAccountAdminRow } from "@/lib/leaddb/ad-account-admin";
+import type { AdReportsAdminView } from "@/lib/ad-reports/admin";
 import { LeadDbAccounts } from "./LeadDbAccounts";
+import { AdReports } from "./AdReports";
 import { dryRunLinkMissingAction, dryRunRegenerateAction, runLinkMissingAction, runRegenerateAction, retryFailedPackAction, setHouseOwnersAction } from "./actions";
 
 const button = "rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-60";
@@ -141,7 +143,7 @@ function HouseAccounts({ ids }: { ids: string[] }) {
   );
 }
 
-export function AdPacksPanel({ view, accounts, accountsError, houseOwnerIds }: { view: AdminView; accounts: AdAccountAdminRow[]; accountsError: boolean; houseOwnerIds: string[] }) {
+export function AdPacksPanel({ view, accounts, accountsError, adReports, adReportsError, houseOwnerIds }: { view: AdminView; accounts: AdAccountAdminRow[]; accountsError: boolean; adReports: AdReportsAdminView; adReportsError: boolean; houseOwnerIds: string[] }) {
   const { rows, totals } = view;
   const owners = rows.map((r) => ({ id: r.ownerId, label: r.company || r.email || r.ownerId.slice(0, 8) }));
   return (
@@ -222,6 +224,7 @@ export function AdPacksPanel({ view, accounts, accountsError, houseOwnerIds }: {
       <HouseAccounts ids={houseOwnerIds} />
 
       <LeadDbAccounts accounts={accounts} readError={accountsError} />
+      <AdReports view={adReports} readError={adReportsError} />
 
       <LinkMissing owners={owners} />
     </>

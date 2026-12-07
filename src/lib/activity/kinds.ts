@@ -267,6 +267,9 @@ export const ACTIVITY_KINDS = {
   si_chat_unhappy: recordOnly('Said an answer was not helpful'),
   si_chat_history_deleted: recordOnly('Deleted their chat history'),
   si_fact_declined: recordOnly('Said no to Stayful Intelligence remembering something'),
+  // Batch 69: ad reports (src/lib/ad-reports). Record only.
+  ad_reports_switched_on: recordOnly('Switched on ad reports'),
+  ad_report_card_added: recordOnly('Added a card for ad reports'),
 } as const satisfies Record<string, KindInfo>;
 
 export type ActivityKind = keyof typeof ACTIVITY_KINDS;

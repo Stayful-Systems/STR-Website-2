@@ -5396,7 +5396,7 @@ create index if not exists member_payments_pi_idx on public.member_payments (pay
 do $$
 begin
   alter table public.member_payments drop constraint if exists member_payments_kind_check;
-  alter table public.member_payments add constraint member_payments_kind_check check (kind in ('starter_pack', 'topup', 'auto_topup', 'subscription'));
+  alter table public.member_payments add constraint member_payments_kind_check check (kind in ('starter_pack', 'topup', 'auto_topup', 'subscription', 'ad_report_block'));  -- Batch 69 widened in place so a re-run never narrows it
 end $$;
 alter table public.member_payments enable row level security;  -- no policies: service role only
 revoke all on public.member_payments from anon, authenticated;
@@ -11257,5 +11257,413 @@ revoke all on function public.delete_member_feed(uuid, uuid) from public, anon, 
 grant execute on function public.delete_member_feed(uuid, uuid) to service_role;
 revoke all on function public.mark_member_feed_opened(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.mark_member_feed_opened(uuid, uuid) to service_role;
+
+notify pgrst, 'reload schema';
+
+
+-- =========================
+-- Batch 69: SI member ads, Part A (ad report accounts, blocks, slots)
+-- =========================
+-- A member's ad leads get an income report from a prepaid pack of slots
+-- (blocks of ad_report_block_size, paid by card). Everything is service role
+-- only. ad_report_blocks and ad_report_slots carry no foreign key to leads (or
+-- profiles): they are the payment record, kept six years, and must outlive a
+-- purged lead. Nothing here is in ACCESS_COLUMNS (src/lib/access.ts), and
+-- leads.status / leads.crm_pushed_at are never written by it.
+
+create table if not exists public.ad_report_accounts (
+  owner_id uuid primary key references public.profiles(id) on delete cascade,
+  switched_on boolean not null default false,
+  state text not null default 'off',
+  failed_at timestamptz,
+  slots_paid integer not null default 0,
+  slots_used integer not null default 0,
+  slots_reserved integer not null default 0,
+  declines integer not null default 0,
+  disputes integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+-- Switch on with no card: the switch is remembered here until the card arrives (onCardUpdated then switches on).
+alter table public.ad_report_accounts add column if not exists switch_on_pending boolean not null default false;
+alter table public.ad_report_accounts drop constraint if exists ad_report_accounts_state_check;
+alter table public.ad_report_accounts add constraint ad_report_accounts_state_check
+  check (state in ('active', 'payment_failed', 'contact_only', 'plan_ended', 'off'));
+alter table public.ad_report_accounts drop constraint if exists ad_report_accounts_slots_check;
+alter table public.ad_report_accounts add constraint ad_report_accounts_slots_check
+  check (slots_paid >= 0 and slots_used >= 0 and slots_reserved >= 0 and slots_used + slots_reserved <= slots_paid);
+alter table public.ad_report_accounts enable row level security;  -- no policies: service role only
+revoke all on public.ad_report_accounts from anon, authenticated;
+
+create table if not exists public.ad_report_blocks (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null,
+  block_no integer not null,
+  size integer,
+  price_pence integer,
+  vat_pence integer default 0,
+  amount_pence integer,
+  status text not null default 'pending',
+  attempts integer not null default 0,
+  payment_intent_id text,
+  failure_code text,
+  created_at timestamptz not null default now(),
+  paid_at timestamptz,
+  failed_at timestamptz
+);
+alter table public.ad_report_blocks add column if not exists attempt_started_at timestamptz;
+alter table public.ad_report_blocks drop constraint if exists ad_report_blocks_status_check;
+alter table public.ad_report_blocks add constraint ad_report_blocks_status_check
+  check (status in ('pending', 'paid', 'failed', 'disputed'));
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'ad_report_blocks_owner_block_key' and conrelid = 'public.ad_report_blocks'::regclass) then
+    alter table public.ad_report_blocks add constraint ad_report_blocks_owner_block_key unique (owner_id, block_no);
+  end if;
+end $$;
+create unique index if not exists ad_report_blocks_one_unpaid_idx
+  on public.ad_report_blocks (owner_id) where status in ('pending', 'failed');
+alter table public.ad_report_blocks enable row level security;  -- no policies: service role only
+revoke all on public.ad_report_blocks from anon, authenticated;
+
+create table if not exists public.ad_report_slots (
+  lead_id uuid primary key,
+  owner_id uuid not null,
+  used_at timestamptz not null default now()
+);
+create index if not exists ad_report_slots_owner_idx on public.ad_report_slots (owner_id, used_at);
+alter table public.ad_report_slots enable row level security;  -- no policies: service role only
+revoke all on public.ad_report_slots from anon, authenticated;
+
+create table if not exists public.ad_report_leads (
+  lead_id uuid primary key references public.leads(id) on delete cascade,
+  owner_id uuid not null,
+  funnel_id uuid,
+  pack_code text not null,
+  state text not null default 'held',
+  reason text,
+  created_at timestamptz not null default now(),
+  started_at timestamptz,
+  finished_at timestamptz
+);
+alter table public.ad_report_leads drop constraint if exists ad_report_leads_state_check;
+alter table public.ad_report_leads add constraint ad_report_leads_state_check
+  check (state in ('held', 'running', 'done', 'unavailable', 'contact_only'));
+create index if not exists ad_report_leads_owner_state_idx on public.ad_report_leads (owner_id, state, created_at);
+alter table public.ad_report_leads enable row level security;  -- no policies: service role only
+revoke all on public.ad_report_leads from anon, authenticated;
+
+create table if not exists public.ad_report_alerts (
+  dedupe_key text primary key,
+  owner_id uuid not null,
+  kind text,
+  channel text,
+  sent_at timestamptz not null default now()
+);
+alter table public.ad_report_alerts drop constraint if exists ad_report_alerts_channel_check;
+alter table public.ad_report_alerts add constraint ad_report_alerts_channel_check
+  check (channel in ('email', 'sms'));
+alter table public.ad_report_alerts enable row level security;  -- no policies: service role only
+revoke all on public.ad_report_alerts from anon, authenticated;
+
+insert into public.billing_settings (key, value) values
+  ('ad_report_price_pence', '350'::jsonb),
+  ('ad_report_block_size', '10'::jsonb),
+  ('ad_report_recharge_at', '8'::jsonb),
+  ('ad_report_daily_cap', '20'::jsonb),
+  ('ad_report_grace_hours', '24'::jsonb)
+on conflict (key) do nothing;
+
+-- ad_report_setting(key, default): a billing_settings number, or the default.
+create or replace function public.ad_report_setting(p_key text, p_default integer)
+returns integer language sql stable security definer set search_path = public as $$
+  select coalesce((select nullif(value #>> '{}', '')::numeric::integer from public.billing_settings where key = p_key), p_default);
+$$;
+revoke all on function public.ad_report_setting(text, integer) from public, anon, authenticated;
+grant execute on function public.ad_report_setting(text, integer) to service_role;
+
+-- ad_report_reserve(lead): hold one slot for a lead about to run its report.
+--   not_ad | already | held_off | held_cap | held_slots | reserved
+-- The account row is locked first, so two leads can never take one slot.
+create or replace function public.ad_report_reserve(p_lead uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_owner uuid;
+  v_lead public.ad_report_leads;
+  v_acc public.ad_report_accounts;
+  v_cap integer := public.ad_report_setting('ad_report_daily_cap', 20);
+  v_today date := (now() at time zone 'Europe/London')::date;
+  v_n integer;
+begin
+  select owner_id into v_owner from public.ad_report_leads where lead_id = p_lead;
+  if v_owner is null then return jsonb_build_object('result', 'not_ad'); end if;
+  select * into v_acc from public.ad_report_accounts where owner_id = v_owner for update;
+  select * into v_lead from public.ad_report_leads where lead_id = p_lead for update;
+  if not found then return jsonb_build_object('result', 'not_ad'); end if;
+  if v_lead.state in ('done', 'unavailable', 'running') then return jsonb_build_object('result', 'already'); end if;
+
+  if v_acc.owner_id is null or not v_acc.switched_on or v_acc.state not in ('active', 'payment_failed', 'plan_ended') then
+    update public.ad_report_leads set state = 'held' where lead_id = p_lead and state <> 'contact_only';
+    return jsonb_build_object('result', 'held_off');
+  end if;
+
+  select count(*) into v_n from public.ad_report_leads
+   where owner_id = v_owner and state in ('running', 'done')
+     and (started_at at time zone 'Europe/London')::date = v_today;
+  if v_n >= v_cap then
+    update public.ad_report_leads set state = 'held' where lead_id = p_lead;
+    return jsonb_build_object('result', 'held_cap');
+  end if;
+
+  if v_acc.slots_paid - v_acc.slots_used - v_acc.slots_reserved <= 0 then
+    update public.ad_report_leads set state = 'held' where lead_id = p_lead;
+    return jsonb_build_object('result', 'held_slots');
+  end if;
+
+  update public.ad_report_accounts set slots_reserved = slots_reserved + 1, updated_at = now() where owner_id = v_owner;
+  update public.ad_report_leads set state = 'running', started_at = now(), finished_at = null where lead_id = p_lead;
+  return jsonb_build_object('result', 'reserved');
+end;
+$$;
+revoke all on function public.ad_report_reserve(uuid) from public, anon, authenticated;
+grant execute on function public.ad_report_reserve(uuid) to service_role;
+
+-- ad_report_recover_stale(minutes): a report killed by the function's time limit leaves its lead 'running' and its
+-- slot reserved for ever. Every lead running for longer than p_minutes goes back to 'held' (started_at cleared, so it
+-- no longer counts toward the day's cap; reason 'stale_run') and its reservation is given back, the account row
+-- locked first as everywhere else. Returns how many were recovered. Safe to repeat.
+create or replace function public.ad_report_recover_stale(p_minutes integer default 10)
+returns integer language plpgsql security definer set search_path = public as $$
+declare
+  r record;
+  v_n integer := 0;
+  v_cut timestamptz := now() - make_interval(mins => greatest(coalesce(p_minutes, 10), 1));
+begin
+  for r in
+    select lead_id, owner_id from public.ad_report_leads
+     where state = 'running' and started_at < v_cut
+     order by started_at
+  loop
+    perform 1 from public.ad_report_accounts where owner_id = r.owner_id for update;
+    update public.ad_report_leads
+       set state = 'held', started_at = null, finished_at = null, reason = 'stale_run'
+     where lead_id = r.lead_id and state = 'running' and started_at < v_cut;
+    if found then
+      update public.ad_report_accounts
+         set slots_reserved = greatest(slots_reserved - 1, 0), updated_at = now()
+       where owner_id = r.owner_id;
+      v_n := v_n + 1;
+    end if;
+  end loop;
+  return v_n;
+end;
+$$;
+revoke all on function public.ad_report_recover_stale(integer) from public, anon, authenticated;
+grant execute on function public.ad_report_recover_stale(integer) to service_role;
+
+-- ad_report_consume(lead): the report finished; the slot is spent.
+--   not_ad | charged_by_funnel | already | no_slot | consumed
+-- recharge_due is true whenever the slots left are at or under the recharge
+-- line and no unpaid block exists. It is not a one-time signal on purpose: the
+-- caller opens a block with ad_report_block_open, which is unique per owner
+-- (partial unique index), so a second call returns the existing unpaid block
+-- and never creates another.
+create or replace function public.ad_report_consume(p_lead uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_owner uuid;
+  v_lead public.ad_report_leads;
+  v_acc public.ad_report_accounts;
+  v_size integer := public.ad_report_setting('ad_report_block_size', 10);
+  v_at integer := public.ad_report_setting('ad_report_recharge_at', 8);
+  v_left integer;
+  v_unpaid boolean;
+begin
+  if exists (select 1 from public.funnel_lead_charges where lead_id = p_lead) then
+    return jsonb_build_object('result', 'charged_by_funnel', 'recharge_due', false, 'left', null);
+  end if;
+  select owner_id into v_owner from public.ad_report_leads where lead_id = p_lead;
+  if v_owner is null then return jsonb_build_object('result', 'not_ad', 'recharge_due', false, 'left', null); end if;
+  select * into v_acc from public.ad_report_accounts where owner_id = v_owner for update;
+  if v_acc.owner_id is null then return jsonb_build_object('result', 'no_slot', 'recharge_due', false, 'left', 0); end if;
+  select * into v_lead from public.ad_report_leads where lead_id = p_lead for update;
+
+  insert into public.ad_report_slots (lead_id, owner_id) values (p_lead, v_owner) on conflict (lead_id) do nothing;
+  if not found then
+    return jsonb_build_object('result', 'already', 'recharge_due', false,
+      'left', v_acc.slots_paid - v_acc.slots_used - v_acc.slots_reserved);
+  end if;
+
+  if v_lead.state = 'running' then
+    update public.ad_report_accounts set slots_reserved = greatest(slots_reserved - 1, 0), slots_used = slots_used + 1, updated_at = now()
+     where owner_id = v_owner returning * into v_acc;
+  else
+    if v_acc.slots_paid - v_acc.slots_used - v_acc.slots_reserved <= 0 then
+      delete from public.ad_report_slots where lead_id = p_lead;
+      return jsonb_build_object('result', 'no_slot', 'recharge_due', false, 'left', 0);
+    end if;
+    update public.ad_report_accounts set slots_used = slots_used + 1, updated_at = now()
+     where owner_id = v_owner returning * into v_acc;
+  end if;
+  update public.ad_report_leads set state = 'done', finished_at = now() where lead_id = p_lead;
+
+  v_left := v_acc.slots_paid - v_acc.slots_used - v_acc.slots_reserved;
+  v_unpaid := exists (select 1 from public.ad_report_blocks where owner_id = v_owner and status in ('pending', 'failed'));
+  return jsonb_build_object('result', 'consumed', 'left', v_left,
+    'recharge_due', v_left <= (v_size - v_at) and not v_unpaid and v_acc.state <> 'plan_ended');
+end;
+$$;
+revoke all on function public.ad_report_consume(uuid) from public, anon, authenticated;
+grant execute on function public.ad_report_consume(uuid) to service_role;
+
+-- ad_report_release(lead, state, reason): a report that cannot finish gives
+-- its reservation back and the lead goes to 'unavailable' (or back to 'held').
+create or replace function public.ad_report_release(p_lead uuid, p_state text default 'unavailable', p_reason text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_owner uuid;
+  v_lead public.ad_report_leads;
+begin
+  if p_state not in ('unavailable', 'held') then raise exception 'ad_report_release_bad_state'; end if;
+  select owner_id into v_owner from public.ad_report_leads where lead_id = p_lead;
+  if v_owner is null then return jsonb_build_object('result', 'not_ad'); end if;
+  perform 1 from public.ad_report_accounts where owner_id = v_owner for update;
+  select * into v_lead from public.ad_report_leads where lead_id = p_lead for update;
+  if v_lead.state = 'running' then
+    update public.ad_report_accounts set slots_reserved = greatest(slots_reserved - 1, 0), updated_at = now() where owner_id = v_owner;
+  end if;
+  update public.ad_report_leads
+     set state = p_state, reason = p_reason,
+         finished_at = case when p_state = 'held' then null else now() end,
+         started_at = case when p_state = 'held' then null else started_at end
+   where lead_id = p_lead;
+  return jsonb_build_object('result', 'released');
+end;
+$$;
+revoke all on function public.ad_report_release(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.ad_report_release(uuid, text, text) to service_role;
+
+-- ad_report_block_open(owner, size, price, vat): the next block, or a retry of
+-- the failed one (attempts + 1, back to pending). A block already pending is
+-- in flight: no new attempt (in_flight true), so two callers can never both
+-- charge. A pending attempt older than 15 minutes is stale (a crash) and may
+-- start again.
+create or replace function public.ad_report_block_open(p_owner uuid, p_size integer, p_price integer, p_vat integer)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_row public.ad_report_blocks;
+  v_prev_pi text;
+begin
+  perform 1 from public.ad_report_accounts where owner_id = p_owner for update;
+  select * into v_row from public.ad_report_blocks where owner_id = p_owner and status in ('pending', 'failed') for update;
+  if found then
+    if v_row.status = 'pending' and v_row.attempt_started_at is not null
+       and v_row.attempt_started_at > now() - interval '15 minutes' then
+      return jsonb_build_object('block_id', v_row.id, 'block_no', v_row.block_no, 'attempt', v_row.attempts,
+                                'status', v_row.status, 'existing', true, 'in_flight', true,
+                                'payment_intent_id', v_row.payment_intent_id);
+    end if;
+    -- The earlier attempt's PaymentIntent id (kept on the row) goes back to the caller: it must be checked with Stripe
+    -- before a new attempt is made, so a slow success is never charged twice.
+    v_prev_pi := v_row.payment_intent_id;
+    update public.ad_report_blocks set attempts = attempts + 1, status = 'pending', attempt_started_at = now()
+     where id = v_row.id returning * into v_row;
+    return jsonb_build_object('block_id', v_row.id, 'block_no', v_row.block_no, 'attempt', v_row.attempts,
+                              'status', v_row.status, 'existing', true, 'in_flight', false,
+                              'payment_intent_id', v_prev_pi);
+  end if;
+  insert into public.ad_report_blocks (owner_id, block_no, size, price_pence, vat_pence, amount_pence, status, attempts, attempt_started_at)
+  values (p_owner,
+          coalesce((select max(block_no) from public.ad_report_blocks where owner_id = p_owner), 0) + 1,
+          p_size, p_price, coalesce(p_vat, 0), p_size * p_price + coalesce(p_vat, 0), 'pending', 1, now())
+  returning * into v_row;
+  return jsonb_build_object('block_id', v_row.id, 'block_no', v_row.block_no, 'attempt', v_row.attempts,
+                            'status', v_row.status, 'existing', false, 'in_flight', false,
+                            'payment_intent_id', null);
+end;
+$$;
+revoke all on function public.ad_report_block_open(uuid, integer, integer, integer) from public, anon, authenticated;
+grant execute on function public.ad_report_block_open(uuid, integer, integer, integer) to service_role;
+
+-- ad_report_block_paid(block, payment intent): once only; adds the block's
+-- slots and lifts payment_failed / contact_only back to active.
+create or replace function public.ad_report_block_paid(p_block uuid, p_pi text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_owner uuid;
+  v_row public.ad_report_blocks;
+begin
+  select owner_id into v_owner from public.ad_report_blocks where id = p_block;
+  if v_owner is null then return jsonb_build_object('applied', false); end if;
+  perform 1 from public.ad_report_accounts where owner_id = v_owner for update;
+  select * into v_row from public.ad_report_blocks where id = p_block for update;
+  if v_row.status in ('paid', 'disputed') then return jsonb_build_object('applied', false); end if;
+  update public.ad_report_blocks set status = 'paid', paid_at = now(), payment_intent_id = p_pi where id = p_block;
+  update public.ad_report_accounts
+     set slots_paid = slots_paid + coalesce(v_row.size, 0),
+         state = case when state in ('payment_failed', 'contact_only') then 'active' else state end,
+         failed_at = null, updated_at = now()
+   where owner_id = v_owner;
+  return jsonb_build_object('applied', true);
+end;
+$$;
+revoke all on function public.ad_report_block_paid(uuid, text) from public, anon, authenticated;
+grant execute on function public.ad_report_block_paid(uuid, text) to service_role;
+
+-- ad_report_block_failed(block, code, disputed): a declined payment (pending
+-- to failed) or a dispute (status disputed; slots already granted stay).
+-- p_pi (optional): the PaymentIntent the failure is for. A failure for a PaymentIntent that is not the block's
+-- current one (an earlier declined attempt, delivered late after a card update) is ignored. Unknown on either
+-- side: applied, as before. The old three-argument form is dropped so the call is never ambiguous.
+drop function if exists public.ad_report_block_failed(uuid, text, boolean);
+create or replace function public.ad_report_block_failed(p_block uuid, p_code text, p_disputed boolean default false, p_pi text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_owner uuid;
+  v_row public.ad_report_blocks;
+  v_acc public.ad_report_accounts;
+  v_applied boolean := false;
+  v_first boolean := false;
+begin
+  select owner_id into v_owner from public.ad_report_blocks where id = p_block;
+  if v_owner is null then return jsonb_build_object('applied', false, 'first_failure', false); end if;
+  perform 1 from public.ad_report_accounts where owner_id = v_owner for update;
+  select * into v_row from public.ad_report_blocks where id = p_block for update;
+  if not p_disputed and p_pi is not null and v_row.payment_intent_id is not null and v_row.payment_intent_id <> p_pi then
+    return jsonb_build_object('applied', false, 'first_failure', false);
+  end if;
+
+  if p_disputed then
+    if v_row.status <> 'disputed' then
+      update public.ad_report_blocks set status = 'disputed', failure_code = p_code, failed_at = now() where id = p_block;
+      update public.ad_report_accounts set disputes = disputes + 1, updated_at = now() where owner_id = v_owner;
+      v_applied := true;
+    end if;
+  elsif v_row.status = 'pending' then
+    update public.ad_report_blocks set status = 'failed', failure_code = p_code, failed_at = now() where id = p_block;
+    update public.ad_report_accounts set declines = declines + 1, updated_at = now() where owner_id = v_owner;
+    v_applied := true;
+  end if;
+
+  if v_applied then
+    select * into v_acc from public.ad_report_accounts where owner_id = v_owner;
+    if v_acc.state in ('active', 'plan_ended') then
+      update public.ad_report_accounts set state = 'payment_failed', failed_at = now(), updated_at = now() where owner_id = v_owner;
+      v_first := true;
+    end if;
+    -- already payment_failed (or off / contact_only): failed_at is kept.
+  end if;
+  return jsonb_build_object('applied', v_applied, 'first_failure', v_first);
+end;
+$$;
+revoke all on function public.ad_report_block_failed(uuid, text, boolean, text) from public, anon, authenticated;
+grant execute on function public.ad_report_block_failed(uuid, text, boolean, text) to service_role;
+
+-- Batch 69: a prepaid block payment is a member payment of its own kind.
+do $$
+begin
+  alter table public.member_payments drop constraint if exists member_payments_kind_check;
+  alter table public.member_payments add constraint member_payments_kind_check check (kind in ('starter_pack', 'topup', 'auto_topup', 'subscription', 'ad_report_block'));
+end $$;
 
 notify pgrst, 'reload schema';
