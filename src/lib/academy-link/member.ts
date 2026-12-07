@@ -24,8 +24,11 @@ export type MemberStatus = "active" | "paused" | "none";
 /** Batch 10: what the academy says the person is. A missing or unknown tier reads as "none". */
 export type MemberTier = "full" | "free" | "lead_buyer" | "none";
 
+/** Batch 5: whether the academy has unlocked this member's done-for-you website build. Absent or unknown reads as null. */
+export type WebsiteBuild = "unlocked" | "held" | "locked";
+
 export type AcademyAnswer =
-  | { ok: true; status: MemberStatus; tier?: MemberTier; email: string | null; firstName: string | null; emailProved: boolean }
+  | { ok: true; status: MemberStatus; tier?: MemberTier; websiteBuild?: WebsiteBuild | null; email: string | null; firstName: string | null; emailProved: boolean }
   | { ok: false; reason: "not_configured" | "timeout" | "server_error" | "bad_signature" | "bad_answer" };
 
 const answerSchema = z
@@ -35,6 +38,11 @@ const answerSchema = z
     tier: z.preprocess(
       (v) => (v === undefined || v === null ? "none" : v === "full" || v === "free" || v === "lead_buyer" ? v : "none"),
       z.enum(["full", "free", "lead_buyer", "none"]),
+    ),
+    // Optional; anything but the three known values (or absent) is null.
+    website_build: z.preprocess(
+      (v) => (v === "unlocked" || v === "held" || v === "locked" ? v : null),
+      z.enum(["unlocked", "held", "locked"]).nullable(),
     ),
     email: z.string().nullable(),
     first_name: z.string().nullable(),
@@ -83,7 +91,7 @@ export async function askAcademy(academyUserId: string, opts: AskOptions = {}): 
     const parsed = answerSchema.safeParse(json);
     if (!parsed.success) return { ok: false, reason: "bad_answer" };
     const a = parsed.data;
-    return { ok: true, status: a.status, tier: a.tier, email: a.email, firstName: a.first_name, emailProved: a.email_proved };
+    return { ok: true, status: a.status, tier: a.tier, websiteBuild: a.website_build, email: a.email, firstName: a.first_name, emailProved: a.email_proved };
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") return { ok: false, reason: "timeout" };
     return { ok: false, reason: "server_error" };

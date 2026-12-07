@@ -18,7 +18,7 @@ function fake(status: number, body: unknown, capture?: { init?: RequestInit; url
 test("signs exactly as the contract (known-answer vector) and parses a good answer", async () => {
   const cap: { init?: RequestInit; url?: string } = {};
   const r = await askAcademy("u1", { ...base, fetchImpl: fake(200, answer, cap) });
-  assert.deepEqual(r, { ok: true, status: "active", tier: "none", email: "a@b.co", firstName: "Ann", emailProved: true });
+  assert.deepEqual(r, { ok: true, status: "active", tier: "none", websiteBuild: null, email: "a@b.co", firstName: "Ann", emailProved: true });
   assert.equal(cap.url, "https://academy.test/api/internal/intelligence/member");
   assert.equal(cap.init?.body, '{"academy_user_id":"u1"}');
   const h = cap.init?.headers as Record<string, string>;
@@ -60,15 +60,27 @@ test("an answer missing email_proved is a bad_answer", async () => {
 test("tier: full, free and lead_buyer pass through; missing or unknown reads as none", async () => {
   for (const tier of ["full", "free", "lead_buyer"] as const) {
     const r = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, tier }) });
-    assert.deepEqual(r, { ok: true, status: "active", tier, email: "a@b.co", firstName: "Ann", emailProved: true });
+    assert.deepEqual(r, { ok: true, status: "active", tier, websiteBuild: null, email: "a@b.co", firstName: "Ann", emailProved: true });
   }
   const none = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, status: "none" }) });
-  assert.deepEqual(none, { ok: true, status: "none", tier: "none", email: "a@b.co", firstName: "Ann", emailProved: true });
+  assert.deepEqual(none, { ok: true, status: "none", tier: "none", websiteBuild: null, email: "a@b.co", firstName: "Ann", emailProved: true });
   const unknown = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, tier: "platinum" }) });
-  assert.deepEqual(unknown, { ok: true, status: "active", tier: "none", email: "a@b.co", firstName: "Ann", emailProved: true });
+  assert.deepEqual(unknown, { ok: true, status: "active", tier: "none", websiteBuild: null, email: "a@b.co", firstName: "Ann", emailProved: true });
 });
 
 test("strict is kept: an unknown extra key still fails the answer (control: tier alone is fine)", async () => {
   assert.deepEqual(await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, tier: "free", extra: 1 }) }), { ok: false, reason: "bad_answer" });
   assert.equal((await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, tier: "free" }) })).ok, true);
+});
+
+test("website_build: each value parses; absent or junk is null", async () => {
+  for (const v of ["unlocked", "held", "locked"] as const) {
+    const r = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, website_build: v }) });
+    assert.equal(r.ok && r.websiteBuild, v);
+  }
+  for (const v of [undefined, null, "open", 5, ""]) {
+    const r = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, website_build: v }) });
+    assert.ok(r.ok);
+    assert.equal(r.ok && r.websiteBuild, null);
+  }
 });
