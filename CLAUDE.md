@@ -38,7 +38,8 @@ academy repo `docs/build/batch-3-CONTRACT.md`. Code: `src/lib/academy-link/`, `s
 
 - **Handover.** `GET /auth/academy?t=` takes an Ed25519 token (`ACADEMY_HANDOVER_PUBLIC_KEY`, aud `intelligence`,
   60 s, jti claimed once in `academy_handover_claims` before anything else). Every failure goes back to
-  `${ACADEMY_URL}/home?intelligence=expired|prove_email|contact_us`. Never log the token.
+  `${ACADEMY_URL}/home?intelligence=expired|prove_email|contact_us`. Never log the token. Landing paths (`?next=`, exact
+  match only): `/deals/feeds` (default), `/deals/<id>`, `/deals/feeds/<id>`, `/markets`, `/deals`.
 - **Who is a member.** Only the academy decides: a signed POST to `${ACADEMY_API_URL}/api/internal/intelligence/member`
   (`ACADEMY_INTELLIGENCE_SECRET`). Cached on `academy_links` 10 minutes, 24 h grace if the academy is down.
   Not active: feeds hidden, never deleted.
@@ -541,3 +542,18 @@ Zac: customers will use Facebook lead forms anyway, Meta access is impossible, s
 - **Gaps (told to Zac):** a second, unconnected form can't be seen; previews can be screenshotted; files already downloaded
   stay with the customer; a public sheet's link must be kept private.
 
+# Batch 10: academy links to Market Explorer and the Deal Feed
+
+Academy members of every tier open Market Explorer and the Deal Feed from the academy, signed in. Contract: academy repo
+`docs/build/batch-10-CONTRACT.md`.
+
+- **Tier.** The academy's member answer carries a `tier` field (see the contract). Browsing is free; opening a deal and full
+  reports are charged as normal.
+- **Linking.** `free` and `lead_buyer` members link under the same rules as `active`: the academy must say `email_proved`, an
+  existing link wins, a profile is linked only on a CONFIRMED email and never an admin.
+- **Feeds stay full-only.** `member_status` keeps its meaning, so saved deal feeds are for full academy members only.
+- **`next` allowlist.** `src/lib/academy-link/handover-flow.ts` now also allows exactly `/markets` and `/deals`; anything else
+  lands on `/deals/feeds`.
+- **Health.** `GET /api/health` returns exactly `{ok:true, contract:10}` (`src/lib/academy-link/health.ts`, pinned by a test),
+  no database or env read. The academy reads `contract` to decide whether to send `tier`: never remove or lower it.
+- **Knowledge.** Draft `academy_intelligence_links` in `seed.ts` (no figure) and an "Academy links" line in `service-facts.ts`.

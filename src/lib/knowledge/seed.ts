@@ -1637,6 +1637,16 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['Can I save a deal search?', 'How do I get my own deal feed?', 'How many deal feeds can I make?'],
     answer: 'A deal feed is a saved search: you choose the deal types, areas, bedrooms and the price or profit you want, name it, and open it any time to see only the deals that fit. Stayful Academy members can save up to three, free. Unlocking a deal from a feed costs credit exactly as it does anywhere else.',
   },
+  {
+    slug: 'academy_intelligence_links',
+    from: 'Batch 10: academy links to Market Explorer and the Deal Feed',
+    category: 'deals',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Can I open Market Explorer and the Deal Feed from the Academy?',
+    variants: ['Do Academy members get the Deal Feed?'],
+    answer: 'Yes. Academy members, paying, free or lead buyers, can open Market Explorer and the Deal Feed from the Academy already signed in. Browsing both is free. Opening a deal and full reports are charged as normal. A first visit may ask three quick welcome questions. Saved deal feeds stay for full Academy members.',
+  },
 ];
 
 /**

@@ -185,3 +185,82 @@ test("insert race for the same academy user re-reads and succeeds", async () => 
   const auth = { admin: { getUserById: async () => ({ data: { user: { email: "zac@example.com", email_confirmed_at: "x" } } }) } };
   assert.deepEqual(await linkAcademyUser({ from: q, auth } as never, IN), { ok: true, profileId: "p9", email: "zac@example.com" });
 });
+
+test("tier free/lead_buyer: proved email links or creates; unproved needs_proof (status none)", () => {
+  for (const tier of ["free", "lead_buyer"] as const) {
+    const b = { existingLinkProfileId: null, status: "none" as const, tier, email: "a@x.co" };
+    assert.deepEqual(planLink({ ...b, emailProved: true, profileIdForEmail: null }), { kind: "create", email: "a@x.co" });
+    assert.deepEqual(planLink({ ...b, emailProved: true, profileIdForEmail: "p2", profileEmailConfirmed: true }), { kind: "link_existing", profileId: "p2" });
+    assert.deepEqual(planLink({ ...b, emailProved: false, profileIdForEmail: null }), { kind: "needs_proof" });
+    assert.deepEqual(planLink({ ...b, emailProved: true, profileIdForEmail: "p2", profileIsAdmin: true }), { kind: "refused" });
+    assert.deepEqual(planLink({ ...b, emailProved: true, profileIdForEmail: "p2", profileEmailConfirmed: false }), { kind: "refused" });
+  }
+});
+
+test("tier none or missing with status none still gives nothing; existing link wins for any tier", () => {
+  const b = { existingLinkProfileId: null, status: "none" as const, email: "a@x.co", emailProved: true, profileIdForEmail: null };
+  assert.deepEqual(planLink(b), { kind: "nothing" });
+  assert.deepEqual(planLink({ ...b, tier: "none" }), { kind: "nothing" });
+  assert.deepEqual(planLink({ ...b, tier: "full" }), { kind: "nothing" });
+  assert.deepEqual(planLink({ ...b, tier: "free", existingLinkProfileId: "p1" }), { kind: "use_link", profileId: "p1" });
+});
+
+function createDb(opts: { email: string }) {
+  const inserted: Array<Record<string, unknown>> = [];
+  const q = (table: string) => {
+    const api = {
+      select: () => api, eq: () => api, ilike: () => api,
+      limit: async () => ({ data: [{ id: "adm", email: opts.email }] }),
+      maybeSingle: async () => ({ data: table === "profiles" ? { id: "new1" } : null }),
+      insert: async (row: Record<string, unknown>) => { if (table === "academy_links") inserted.push(row); return { error: null }; },
+      update: () => api,
+    };
+    return api;
+  };
+  const auth = { admin: {
+    getUserById: async () => ({ data: { user: { email: opts.email, email_confirmed_at: "x" } } }),
+    createUser: async () => ({ data: { user: { id: "new1" } }, error: null }),
+  } };
+  return { db: { from: q, auth } as never, inserted };
+}
+
+test("free tier is created and the link stores member_status none; full stores active; admin lead_buyer refused", async () => {
+  const free = { academyUserId: "a1", status: "none" as const, tier: "free" as const, email: "new@example.com", firstName: null, emailProved: true };
+  const inserted: Array<Record<string, unknown>> = [];
+  const mk = () => {
+    const q = (table: string) => {
+      const api = {
+        select: () => api, eq: () => api, ilike: () => api,
+        limit: async () => ({ data: [] }),
+        maybeSingle: async () => ({ data: table === "profiles" ? { id: "new1" } : null }),
+        insert: async (row: Record<string, unknown>) => { if (table === "academy_links") inserted.push(row); return { error: null }; },
+        update: () => api,
+      };
+      return api;
+    };
+    const auth = { admin: {
+      getUserById: async () => ({ data: { user: { email: "new@example.com", email_confirmed_at: "x" } } }),
+      createUser: async () => ({ data: { user: { id: "new1" } }, error: null }),
+    } };
+    return { from: q, auth } as never;
+  };
+  assert.deepEqual(await linkAcademyUser(mk(), free), { ok: true, profileId: "new1", email: "new@example.com" });
+  assert.equal(inserted[0].member_status, "none");
+  inserted.length = 0;
+  assert.equal((await linkAcademyUser(mk(), { ...free, status: "active", tier: "full" })).ok, true);
+  assert.equal(inserted[0].member_status, "active");
+  // free tier without proof: needs_proof (control for the allowed case above)
+  assert.deepEqual(await linkAcademyUser(mk(), { ...free, emailProved: false }), { ok: false, reason: "needs_proof" });
+  // admin email as lead_buyer: refused, nothing linked
+  const adm = createDb({ email: "zac@stayful.co.uk" });
+  assert.deepEqual(await linkAcademyUser(adm.db, { ...free, tier: "lead_buyer", email: "zac@stayful.co.uk" }), { ok: false, reason: "refused" });
+  assert.equal(adm.inserted.length, 0);
+});
+
+test("feed access keys on member_status: a free-tier link (none) has no feeds, a full one (active) has", async () => {
+  const { decideAccess } = await import("../member-feeds/access.ts");
+  const now = new Date("2026-12-03T12:00:00Z");
+  const row = (member_status: string) => ({ member_status, checked_at: now.toISOString() });
+  assert.equal(decideAccess({ row: row("none"), now }).status, "none");
+  assert.equal(decideAccess({ row: row("active"), now }).status, "active");
+});

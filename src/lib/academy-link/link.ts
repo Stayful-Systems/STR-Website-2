@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { MemberStatus } from "./member.ts";
+import type { MemberStatus, MemberTier } from "./member.ts";
 import { isAdminEmail } from "../admin.ts";
 
 /**
@@ -19,9 +19,16 @@ export type LinkPlan =
   /** The matching profile is an Intelligence admin or has an unconfirmed email: never auto-linked. */
   | { kind: "refused" };
 
+/** Active full members, and (Batch 10) free members and lead buyers, may be linked or created. */
+export function canLink(status: MemberStatus, tier: MemberTier | undefined): boolean {
+  return status === "active" || tier === "free" || tier === "lead_buyer";
+}
+
 export interface PlanInput {
   existingLinkProfileId: string | null;
   status: MemberStatus;
+  /** Missing reads as "none". Never stored: academy_links.member_status keeps the status. */
+  tier?: MemberTier;
   email: string | null;
   /** True only when the member signed in to the academy with an emailed code. */
   emailProved: boolean;
@@ -40,7 +47,7 @@ export interface PlanInput {
 export function planLink(i: PlanInput): LinkPlan {
   // An existing link always wins: an email change on the academy side must not matter.
   if (i.existingLinkProfileId) return { kind: "use_link", profileId: i.existingLinkProfileId };
-  if (i.status !== "active") return { kind: "nothing" };
+  if (!canLink(i.status, i.tier)) return { kind: "nothing" };
   // Owner rule: no link row yet, so the email must be PROVEN before it can match or create anything.
   if (!i.emailProved || !i.email) return { kind: "needs_proof" };
   if (i.profileIdForEmail && i.profileIsAdmin) return { kind: "refused" };
@@ -69,7 +76,7 @@ export type LinkResult =
 
 export async function linkAcademyUser(
   admin: SupabaseClient,
-  input: { academyUserId: string; status: MemberStatus; email: string | null; firstName: string | null; emailProved: boolean },
+  input: { academyUserId: string; status: MemberStatus; tier?: MemberTier; email: string | null; firstName: string | null; emailProved: boolean },
 ): Promise<LinkResult> {
   const { data: linkRow } = await admin.from("academy_links").select("profile_id").eq("academy_user_id", input.academyUserId).maybeSingle();
   const existingLinkProfileId = (linkRow as { profile_id: string } | null)?.profile_id ?? null;
@@ -77,7 +84,7 @@ export async function linkAcademyUser(
   let profileIdForEmail: string | null = null;
   let profileIsAdmin = false;
   let profileEmailConfirmed = false;
-  if (!existingLinkProfileId && input.status === "active" && input.emailProved && input.email) {
+  if (!existingLinkProfileId && canLink(input.status, input.tier) && input.emailProved && input.email) {
     // ILIKE so a stored mixed-case address still matches; wildcards are escaped.
     const { data } = await admin.from("profiles").select("id, email").ilike("email", ilikeExact(input.email)).limit(1);
     const hit = (data ?? [])[0] as { id: string; email?: string | null } | undefined;
@@ -91,7 +98,7 @@ export async function linkAcademyUser(
     }
   }
 
-  const plan = planLink({ existingLinkProfileId, status: input.status, email: input.email, emailProved: input.emailProved, profileIdForEmail, profileIsAdmin, profileEmailConfirmed });
+  const plan = planLink({ existingLinkProfileId, status: input.status, tier: input.tier, email: input.email, emailProved: input.emailProved, profileIdForEmail, profileIsAdmin, profileEmailConfirmed });
   if (plan.kind === "nothing") return { ok: false, reason: "not_member" };
   if (plan.kind === "needs_proof" || plan.kind === "refused") return { ok: false, reason: plan.kind };
 

@@ -1,4 +1,4 @@
-import type { AcademyAnswer } from "./member.ts";
+import type { AcademyAnswer, MemberTier } from "./member.ts";
 import type { LinkResult } from "./link.ts";
 
 /**
@@ -15,8 +15,13 @@ import type { LinkResult } from "./link.ts";
 export const LANDING = "/deals/feeds";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-/** The only places the academy may ask to land: one deal, or one feed. Anything else lands on LANDING. */
-const NEXT_ALLOWED = [new RegExp(`^/deals/${UUID}$`, "i"), new RegExp(`^/deals/feeds/${UUID}$`, "i")];
+/** The only places the academy may ask to land: one deal, one feed, Market Explorer or the Deal Feed. Anything else lands on LANDING. */
+const NEXT_ALLOWED = [
+  new RegExp(`^/deals/${UUID}$`, "i"),
+  new RegExp(`^/deals/feeds/${UUID}$`, "i"),
+  /^\/markets$/,
+  /^\/deals$/,
+];
 
 /** The academy's ?next= if it is exactly an allowed path, else LANDING. Never a full URL, never //host. */
 export function safeLanding(next: string | null | undefined): string {
@@ -28,7 +33,7 @@ export interface HandoverDeps {
   verify: (token: string) => Promise<{ ok: true; sub: string; jti: string } | { ok: false }>;
   claim: (jti: string) => Promise<boolean>;
   askAcademy: (sub: string) => Promise<AcademyAnswer>;
-  link: (input: { academyUserId: string; status: "active" | "paused" | "none"; email: string | null; firstName: string | null; emailProved: boolean }) => Promise<LinkResult>;
+  link: (input: { academyUserId: string; status: "active" | "paused" | "none"; tier?: MemberTier; email: string | null; firstName: string | null; emailProved: boolean }) => Promise<LinkResult>;
   signOut: (opts: { scope: "local" }) => Promise<void>;
   /** Email is the linked AUTH user's (from link), never profiles.email. Returns true when signed in. */
   signIn: (email: string) => Promise<boolean>;
@@ -77,7 +82,7 @@ export async function runHandover(deps: HandoverDeps, ctx: HandoverContext): Pro
     const answer = await deps.askAcademy(verified.sub);
     if (!answer.ok) return end(`ask_${answer.reason}`, back);
 
-    const linked = await deps.link({ academyUserId: verified.sub, status: answer.status, email: answer.email, firstName: answer.firstName, emailProved: answer.emailProved });
+    const linked = await deps.link({ academyUserId: verified.sub, status: answer.status, tier: answer.tier, email: answer.email, firstName: answer.firstName, emailProved: answer.emailProved });
     if (!linked.ok) {
       if (linked.reason === "not_member") return end("link_not_member", login);
       // Spent token, no sign-in: send them back to the academy to prove the email / contact us.

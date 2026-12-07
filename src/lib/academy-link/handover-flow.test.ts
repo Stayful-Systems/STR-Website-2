@@ -128,6 +128,14 @@ test("next: an allowed deal or feed path is where a signed-in member lands", asy
   assert.equal(await runHandover(make().deps, { ...ctx, next: `/deals/feeds/${DEAL}` }), `https://intel.test/deals/feeds/${DEAL}`);
 });
 
+test("next: /markets and /deals are allowed, near misses are not", () => {
+  assert.equal(safeLanding("/markets"), "/markets");
+  assert.equal(safeLanding("/deals"), "/deals");
+  for (const bad of ["/markets/x", "/marketsx", "//evil.com", "/deals?x=1", "/deals/", "https://evil.com"]) {
+    assert.equal(safeLanding(bad), LANDING, bad);
+  }
+});
+
 test("next: anything else lands on the feeds page, never another site", () => {
   for (const bad of [null, undefined, "", "/", "https://evil.test/deals/" + DEAL, "//evil.test", `/deals/${DEAL}/../../admin`, `/deals/${DEAL}?x=1`, "/admin", `/deals/not-a-uuid`, `/\\evil.test`]) {
     assert.equal(safeLanding(bad), LANDING, String(bad));
