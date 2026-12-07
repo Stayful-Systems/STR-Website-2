@@ -10,6 +10,7 @@ import { recordActivity } from '@/lib/activity/log';
 import { packEligibility } from '@/lib/ad-packs/eligibility-server';
 import { areaPreview, listDistricts, matchArea } from '@/lib/ad-packs/area-server';
 import { readPushedBedrooms } from '@/lib/leaddb/ad-profile-server';
+import { alertBuildLive } from '@/lib/academy-build/alerts-server';
 import { approvePack, changeVoice, generatePack, listPackForOwner, retryVideo } from '@/lib/ad-packs/generate-server';
 import { createLiveStore, signedDownloadUrl, uploadFile } from '@/lib/ad-packs/store-server';
 import { countUploads, signedPreviewUrl } from '@/lib/ad-packs/files-server';
@@ -43,7 +44,12 @@ function liveDeps(): AdsDeps {
     areaPreview: (areaKey, opts) => areaPreview(typeof opts?.bedrooms === 'number' ? { areaKey, bedrooms: opts.bedrooms } : { areaKey }),
     listPack: listPackForOwner,
     generate: generatePack,
-    approve: approvePack,
+    approve: async (req) => {
+      const out = await approvePack(req);
+      // Academy Batch 5: one email to the admins (claimed once per build; a no-op for any other owner). Never throws, never waits.
+      if (out.ok) void alertBuildLive('ready', req.ownerId).catch(() => {});
+      return out;
+    },
     changeVoice,
     retryVideo,
     getAd: (ownerId, packAdId) => createLiveStore().getPackAd(ownerId, packAdId),

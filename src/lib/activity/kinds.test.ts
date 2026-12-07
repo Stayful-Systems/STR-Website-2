@@ -216,3 +216,11 @@ test("Batch 35: opening the ad ranking is recorded, and is record only", () => {
   assert.equal(isCounted('ad_ranking_viewed'), false);
   assert.ok(!QUALIFYING_KINDS.includes('ad_ranking_viewed' as never));
 });
+
+test("Academy Batch 5: marking the ads live is recorded, and is record only", () => {
+  assert.equal(isActivityKind('academy_ads_marked_live'), true);
+  assert.equal(kindLabel('academy_ads_marked_live'), 'Said their Facebook ads are live');
+  assert.equal(isQualifying('academy_ads_marked_live'), false);
+  assert.equal(isCounted('academy_ads_marked_live'), false);
+  assert.ok(!QUALIFYING_KINDS.includes('academy_ads_marked_live' as never));
+});

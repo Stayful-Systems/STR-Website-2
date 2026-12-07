@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createAdminClient, hasServiceRole } from '@/lib/supabase/admin';
 import { isPaid, type AccessProfile } from '@/lib/access';
+import { isBatch5Build } from '@/lib/academy-build/hold-server';
+import { NOT_BATCH5, planGatePaid } from '@/lib/academy-build/hold';
 import { isManagement } from '@/lib/management/stamp';
 import { ownerIdOrNull } from '@/lib/leads/scope';
 import { isCalculatorMode } from '@/lib/websites/calculator';
@@ -61,8 +63,12 @@ export async function websiteActor(): Promise<ActorResult> {
   if (!profile) return { ok: false, reason: 'unavailable' };
 
   const editable = isEditable(site.status);
+  // Academy Batch 5: a done-for-you build meets the plan gate as a fact passed in (the gate itself is unchanged for everyone
+  // else); the hold in actions.ts and golive-server.ts is what stops a held or locked build writing copy or going live.
+  const paid = isPaid(profile as AccessProfile);
+  const planPaid = paid || !settings.planGateOn ? paid : planGatePaid((await isBatch5Build(ownerId)) ? { batch5: true, state: 'held' } : NOT_BATCH5, paid);
   const access = websiteAccess(
-    { isManagement: isManagement((profile as { signup_path?: string | null }).signup_path), isOwner: true, invited: true, paid: isPaid(profile as AccessProfile) },
+    { isManagement: isManagement((profile as { signup_path?: string | null }).signup_path), isOwner: true, invited: true, paid: planPaid },
     settings.planGateOn,
     editable ? 'go_live' : 'keep_live',
   );

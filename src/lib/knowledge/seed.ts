@@ -1647,6 +1647,37 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['Do Academy members get the Deal Feed?'],
     answer: 'Yes. Academy members, paying, free or lead buyers, can open Market Explorer and the Deal Feed from the Academy already signed in. Browsing both is free. Opening a deal and full reports are charged as normal. A first visit may ask three quick welcome questions. Saved deal feeds stay for full Academy members.',
   },
+  // ── Academy Batch 5: the done-for-you website and ads for Academy members (drafts for Zac to approve; the target is the academy_build_target_days setting) ──
+  {
+    slug: 'academy_build_what',
+    from: 'Academy Batch 5: Your Website & Ads in Stayful Academy (one button in the academy opens the website set-up here, signed in; the site is built from the member’s details and they approve it once; it lives at a Stayful address; the ads are the three Facebook ads of the ad pack; the target for the whole build is the academy_build_target_days setting; wording PROPOSED for Zac to approve)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'How do I get my done-for-you website and ads from the Academy?',
+    variants: ['How do I start my website and ads?', 'Where do I set up the website that comes with the Academy?', 'How long does my website and ads build take?', 'What happens after I tap Start my website and ads?'],
+    answer: 'Open Your Website & Ads in the Academy and tap Start my website and ads. You arrive here already signed in. Fill in your company details, check the website we write for you and approve it once. It then goes live at your own Stayful address. Next you make your three Facebook ads from your website, follow the guide to upload them to your own Facebook account, and tap My ads are live. We aim to have the whole build done within {academy_build_target_days} days of your unlock. Stayful does not run anything on your Facebook account.',
+  },
+  {
+    slug: 'academy_build_hold',
+    from: 'Academy Batch 5: a build the academy has not unlocked yet is held (the member can fill in their details but the site cannot go live and no ads are made until the academy unlocks it; an academy build counts as meeting the website plan requirement, so a member needs no separate Stayful Intelligence plan for it; wording PROPOSED for Zac to approve)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Why does my website say it is ready to build: unlock it now?',
+    variants: ['Why can’t I approve my website?', 'My website is waiting for unlock, what does that mean?', 'Why can’t I make my ads yet?', 'Is a separate plan required for the Academy website?'],
+    answer: 'Your website and ads are part of your Academy build, and the Academy has not unlocked it for you yet. Until it does, you can fill in your details and see your preview, but it cannot go live and your ads cannot be made. Once the Academy unlocks it, come back and carry on where you stopped. Nothing is lost while you wait. A website from your Academy build counts as meeting the website requirement, so you do not need a separate plan for it. If you think it should be unlocked, ask the team at {team_email}.',
+  },
+  {
+    slug: 'academy_build_ads_live',
+    from: 'Academy Batch 5: My ads are live (the member uploads their own ads to their own Facebook account; after approving the pack the screen offers My ads are live, which the academy tracker shows as the last stage; Stayful sees nothing on Meta; wording PROPOSED for Zac to approve)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What does My ads are live mean?',
+    variants: ['When do I tap My ads are live?', 'Does Stayful put my ads on Facebook?', 'Why does the Academy show my ads as live?', 'What do I do after I approve my ads?'],
+    answer: 'After you approve your three ads, follow the Facebook guide to upload them to your own Facebook account yourself. Stayful does not run or see anything on your Facebook account. Once they are running, tap My ads are live. That only tells the Academy tracker that you have finished, and you can still make new ads later. Any website lead that comes from one of your ads is tagged to that ad.',
+  },
   // ── Batch 69: ad reports on funnels, card-billed blocks (drafts for Zac to approve; every figure is a setting) ──
   {
     slug: 'ad_reports_what',

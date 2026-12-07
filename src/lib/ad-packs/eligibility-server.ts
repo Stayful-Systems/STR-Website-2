@@ -7,7 +7,9 @@ import { domainIsLiveFor, domainOfSite } from '../domains/store-server';
 import { readAdAccount } from '../leaddb/ad-account-server';
 import { CALCULATOR_MODE } from '../websites/calculator';
 import { appHost } from './links.ts';
-import { chooseAdRoute, evaluateEligibility, evaluateLeadDbEligibility, leadDbAccountFacts, parseSwitch, type AdRoute, type EligibilityFacts, type PackEligibilityReason } from './eligibility.ts';
+import { resolveBuildHold } from '../academy-build/hold-server';
+import { mayProceed } from '../academy-build/hold.ts';
+import { chooseAdRoute, evaluateAcademyBuildEligibility, evaluateEligibility, evaluateLeadDbEligibility, tryAcademyBuild, leadDbAccountFacts, parseSwitch, type AdRoute, type EligibilityFacts, type PackEligibilityReason } from './eligibility.ts';
 
 export { evaluateEligibility, plainReason, ELIGIBILITY_REASONS, type AdRoute, type EligibilityFacts, type EligibilityReason, type PackEligibilityReason } from './eligibility.ts';
 
@@ -50,6 +52,8 @@ export type PackEligibility = {
   domain?: string;
   /** The lead database route only, when eligible: the calculator site's slug, so links go to /s/<slug>. */
   sitePath?: string;
+  /** Academy Batch 5: true when eligible through a done-for-you build (route stays 'academy'; `domain` is this app's host, `sitePath` the site's slug). */
+  academyBuild?: boolean;
 };
 
 async function academyOf(ownerId: string): Promise<EligibilityFacts['academy']> {
@@ -128,6 +132,15 @@ export async function packEligibility(userId: string, opts: { admin?: boolean } 
     },
     opts,
   );
+  // Academy Batch 5: a done-for-you build has no domain and no purchase row. Tried only when the pinned check failed for
+  // those reasons alone and an academy_builds row exists; the pinned check itself is untouched.
+  if (website && tryAcademyBuild(verdict)) {
+    const hold = await resolveBuildHold(ownerId);
+    if (hold.batch5) {
+      const b = evaluateAcademyBuildEligibility({ isOwner: true, hasBuildRow: true, unlocked: mayProceed(hold), hasSite: true, siteLive: website.status === 'live', switchOn }, opts);
+      return { ...b, route, ownerId, website, ...(b.eligible ? { ...appHostOf(website.slug), academyBuild: true } : {}) };
+    }
+  }
   return {
     ...verdict,
     route,

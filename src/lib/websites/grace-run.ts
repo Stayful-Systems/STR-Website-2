@@ -689,7 +689,7 @@ export async function switchOnWith(deps: SwitchOnDeps, ownerId: string): Promise
   const result = await goLive(goDeps);
   if (!result.ok) {
     const messages = goLiveMessages(result);
-    return { ok: false, reason: result.stage, messages: messages.length > 0 ? messages : [SWITCH_ON_MESSAGES.unavailable] };
+    return { ok: false, reason: result.stage === 'held' ? 'unavailable' : result.stage, messages: messages.length > 0 ? messages : [SWITCH_ON_MESSAGES.unavailable] };
   }
 
   let renewalRestored = false;

@@ -11260,6 +11260,36 @@ grant execute on function public.mark_member_feed_opened(uuid, uuid) to service_
 
 notify pgrst, 'reload schema';
 
+-- Batch: Academy Batch 5 (website & ads builds)
+-- The academy tells us whether a member's done-for-you website build is unlocked, held or locked; it is cached on
+-- academy_links beside member_status (same 10 minute TTL, 24 h grace). academy_builds is one row per academy member's
+-- build (service role only): when the ads were marked live, which alert emails went, and a problem code. Neither is in
+-- ACCESS_COLUMNS. Additive and safe to run twice.
+alter table public.academy_links add column if not exists website_build text;
+alter table public.academy_links drop constraint if exists academy_links_website_build_check;
+alter table public.academy_links add constraint academy_links_website_build_check
+  check (website_build is null or website_build in ('unlocked', 'held', 'locked'));
+
+create table if not exists public.academy_builds (
+  owner_id uuid primary key references public.profiles(id) on delete cascade,
+  academy_user_id uuid not null,
+  created_at timestamptz not null default now(),
+  ads_marked_live_at timestamptz,
+  ads_marked_live_by uuid,
+  ready_alerted_at timestamptz,
+  failed_alerted_at timestamptz,
+  problem_code text
+);
+alter table public.academy_builds enable row level security;  -- no policies: service role only
+revoke all on public.academy_builds from anon, authenticated;
+grant all on public.academy_builds to service_role;
+
+insert into public.billing_settings (key, value) values
+  ('academy_build_target_days', '7'::jsonb)
+on conflict (key) do nothing;
+
+notify pgrst, 'reload schema';
+
 
 -- =========================
 -- Batch 69: SI member ads, Part A (ad report accounts, blocks, slots)

@@ -130,6 +130,7 @@ const ELIGIBILITY_PLAIN: Record<PackEligibilityReason, string> = {
   account_stopped: 'Your lead database account is not active at the moment, so your ads are on hold.',
   no_card: 'Your lead database account needs a payment card before you can make ads.',
   not_allowed: 'Your Facebook ads are not open for your account yet. We will tell you as soon as they are.',
+  build_held: 'Your website is ready to build, but it is not unlocked yet. Unlock it, then come back for your ads.',
 };
 
 const NEXT_STEP: Record<PackEligibilityReason, NextStep> = {
@@ -146,6 +147,7 @@ const NEXT_STEP: Record<PackEligibilityReason, NextStep> = {
   account_stopped: { text: 'There is nothing to do here. Your ads come back when your lead database account is active again.' },
   no_card: { text: 'Add a payment card to your lead database account, then come back to this page.' },
   not_allowed: { text: 'There is nothing to do yet.' },
+  build_held: { text: 'Unlock your website in the Academy.', href: WEBSITE_SETUP, label: 'Go to my website' },
 };
 
 /** The plain sentence for one reason (no code, no jargon). */

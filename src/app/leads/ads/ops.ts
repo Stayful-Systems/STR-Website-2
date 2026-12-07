@@ -96,6 +96,8 @@ export type EligibilityFacts = {
   route?: AdRoute;
   /** The lead database route only: the calculator site's slug, so the ads link to /s/<slug>. */
   sitePath?: string;
+  /** Academy Batch 5: eligible through a done-for-you build (route stays academy; the ads link to /s/<sitePath>). */
+  academyBuild?: boolean;
 };
 
 export type AreaPreviewDep = AreaPreviewInput;
@@ -319,6 +321,7 @@ export async function generateOp(deps: AdsDeps, input: GenerateInput): Promise<A
       domain: elig.domain,
       websiteId: elig.website.id,
       ...(leadDbRoute && elig.sitePath ? { route: 'leaddb' as const, sitePath: elig.sitePath } : {}),
+      ...(elig.academyBuild && elig.sitePath ? { academyBuild: true as const, sitePath: elig.sitePath } : {}),
       ...(leadDbRoute && typeof hints?.bedrooms === 'number' ? { bedrooms: hints.bedrooms } : {}),
       ...(leadDbRoute && coverage ? { coverage } : {}),
       typeOnly: brand.logoUrl === null && typeOnly,

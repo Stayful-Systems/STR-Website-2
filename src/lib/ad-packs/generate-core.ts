@@ -229,6 +229,11 @@ export type GenerateInput = {
   route?: AdRoute;
   /** The lead database route only: the calculator site's slug. Required there, and refused on the Academy route. */
   sitePath?: string;
+  /**
+   * Academy Batch 5: a done-for-you website build with no domain. The pack stays on the Academy route, but its links go to
+   * this app's own /s/<sitePath> address (`domain` is this app's host). Needs `sitePath`; refused on the lead database route.
+   */
+  academyBuild?: boolean;
   /** The operator chose to run the ads with their name in type only (no logo). */
   typeOnly?: boolean;
   /**
@@ -562,9 +567,12 @@ function validate(req: GenerateRequest): boolean {
   if (i.route !== undefined && !(AD_ROUTES as readonly string[]).includes(i.route)) return false;
   if (i.bedrooms !== undefined && i.bedrooms !== null && !(Number.isInteger(i.bedrooms) && i.bedrooms >= 0 && i.bedrooms <= 10)) return false;
   if (i.route === 'leaddb') {
+    if (i.academyBuild !== undefined) return false;
     if (typeof i.sitePath !== 'string' || !SITE_PATH_RE.test(i.sitePath)) return false;
     if (i.coverage !== undefined && makeCoverage(i.coverage?.mode, i.coverage?.areas) === null) return false;
-  } else if (i.sitePath !== undefined || i.coverage !== undefined) {
+  } else if (i.academyBuild === true) {
+    if (typeof i.sitePath !== 'string' || !SITE_PATH_RE.test(i.sitePath) || i.coverage !== undefined) return false;
+  } else if (i.sitePath !== undefined || i.coverage !== undefined || i.academyBuild !== undefined) {
     return false;
   }
   return true;
@@ -650,7 +658,7 @@ function planAds(a: { input: GenerateInput; source: AreaSource; figure: Figure |
       n: a.version,
       code,
       adName: adName(code, angle),
-      link: adLink(a.input.route === 'leaddb' && a.input.sitePath !== undefined ? { domain, sitePath: a.input.sitePath, code, operatorCode: a.operator } : { domain, code, operatorCode: a.operator }),
+      link: adLink((a.input.route === 'leaddb' || a.input.academyBuild === true) && a.input.sitePath !== undefined ? { domain, sitePath: a.input.sitePath, code, operatorCode: a.operator } : { domain, code, operatorCode: a.operator }),
       texts,
       leadForm: [...angleDef(angle).leadFormQuestions],
       cards,
@@ -708,7 +716,7 @@ function checkInputOf(a: {
     figures: a.figure ? [{ areaKey: a.source.areaKey, label: a.figure.label, sentence: a.figure.sentence }] : [],
     operatorCode: a.operator,
     domain: a.input.domain.trim().toLowerCase(),
-    ...(a.input.route === 'leaddb' && a.input.sitePath !== undefined ? { sitePath: a.input.sitePath } : {}),
+    ...((a.input.route === 'leaddb' || a.input.academyBuild === true) && a.input.sitePath !== undefined ? { sitePath: a.input.sitePath } : {}),
     // Batch 55 step 5 (55c A5): the lead database gate (formats, no shared line, offer first, the facts list).
     ...(a.input.route === 'leaddb' ? { ld: ldGateInputOf(a) } : {}),
   };

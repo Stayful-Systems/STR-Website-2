@@ -28,6 +28,7 @@
  * custom domain changes urls.ts and nothing here.
  */
 import { siteUrl } from '../url.ts';
+import { holdMessage, mayProceed, type BuildHold } from '../academy-build/hold.ts';
 import { PAGES_NEEDING_FORM, checkSite, placeholderHits, type CheckProblem } from './checks.ts';
 import type { PageModel, SiteSettings } from './page-model.ts';
 import { siteHref } from './urls.ts';
@@ -75,6 +76,12 @@ export interface GoLiveDeps {
   rollback: () => Promise<boolean>;
   /** Activity only. Never throws into Approve: a failed write cannot undo a site that is live. */
   record: (kind: GoLiveEvent, opts: { dedupeKey: string; extras?: Record<string, string | number | boolean> }) => Promise<void>;
+  /**
+   * Academy Batch 5: the hold on a done-for-you build. Absent or NOT_BATCH5 (no academy_builds row): nothing changes. A
+   * Batch 5 build that is held or locked is refused here whatever the caller did first, so the rule does not rest on the
+   * action alone. The action asks the academy afresh before it passes this.
+   */
+  hold?: BuildHold;
 }
 
 export type PageFailureReason = 'status' | 'fetch' | 'placeholder' | 'no_form';
@@ -90,6 +97,7 @@ export interface PageFailure {
 export type GoLiveResult =
   | { ok: true; pages: string[] }
   | { ok: false; stage: 'checks'; problems: CheckProblem[] }
+  | { ok: false; stage: 'held'; message: string }
   | { ok: false; stage: 'no_pages' }
   | { ok: false; stage: 'status' }
   | { ok: false; stage: 'pages'; failures: PageFailure[]; rolledBack: boolean };
@@ -143,6 +151,8 @@ export function goLiveMessages(r: GoLiveResult): string[] {
   switch (r.stage) {
     case 'checks':
       return r.problems.map((p) => `${p.page === 'site' ? 'Your details' : `The ${label(p.page)} page`}: ${p.message}`);
+    case 'held':
+      return [r.message];
     case 'no_pages':
       return ['Write your site first: there are no pages to publish yet.'];
     case 'status':
@@ -174,6 +184,9 @@ async function fetchOne(deps: GoLiveDeps, base: string, page: PageModel): Promis
 }
 
 export async function goLive(deps: GoLiveDeps): Promise<GoLiveResult> {
+  // 0. Academy Batch 5: a held or locked build never goes live (before any check, status move or fetch).
+  if (deps.hold && !mayProceed(deps.hold)) return { ok: false, stage: 'held', message: holdMessage(deps.hold) ?? 'Your site is not unlocked yet.' };
+
   const pages = deps.pages;
   if (!pages || pages.length === 0) return { ok: false, stage: 'no_pages' };
 

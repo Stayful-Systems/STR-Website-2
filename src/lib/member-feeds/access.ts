@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { askAcademy, type AcademyAnswer, type MemberStatus } from "../academy-link/member.ts";
+import { askAcademy, type AcademyAnswer, type MemberStatus, type WebsiteBuild } from "../academy-link/member.ts";
 
 /**
  * Does this profile get its saved feeds (Batch 3, I3)? Server only (it reads
@@ -15,16 +15,23 @@ export const FALLBACK_HOURS = 24;
 export interface LinkRow {
   member_status: string;
   checked_at: string | null;
+  website_build?: string | null;
 }
 
 export interface AccessDecision {
   status: MemberStatus;
+  /** Batch 5: cached beside status, same TTL and grace. null when unknown. */
+  websiteBuild: WebsiteBuild | null;
   /** True when the academy answered and the row should be updated. */
   write: boolean;
 }
 
 function asStatus(s: string): MemberStatus {
   return s === "active" || s === "paused" ? s : "none";
+}
+
+function asBuild(s: string | null | undefined): WebsiteBuild | null {
+  return s === "unlocked" || s === "held" || s === "locked" ? s : null;
 }
 
 function ageMs(row: LinkRow, now: Date): number | null {
@@ -43,12 +50,13 @@ export function isFresh(row: LinkRow | null, now: Date): boolean {
 /** Pure: the whole decision. `answer` is only read when the stored answer is stale. */
 export function decideAccess(i: { row: LinkRow | null; now: Date; answer?: AcademyAnswer | null }): AccessDecision {
   const { row, now, answer } = i;
-  if (!row) return { status: "none", write: false };
-  if (isFresh(row, now)) return { status: asStatus(row.member_status), write: false };
-  if (answer && answer.ok) return { status: answer.status, write: true };
+  if (!row) return { status: "none", websiteBuild: null, write: false };
+  const stored = asBuild(row.website_build);
+  if (isFresh(row, now)) return { status: asStatus(row.member_status), websiteBuild: stored, write: false };
+  if (answer && answer.ok) return { status: answer.status, websiteBuild: answer.websiteBuild ?? null, write: true };
   const age = ageMs(row, now);
-  if (age !== null && age < FALLBACK_HOURS * 3_600_000) return { status: asStatus(row.member_status), write: false };
-  return { status: "none", write: false };
+  if (age !== null && age < FALLBACK_HOURS * 3_600_000) return { status: asStatus(row.member_status), websiteBuild: stored, write: false };
+  return { status: "none", websiteBuild: null, write: false };
 }
 
 export interface AccessDeps {
@@ -57,26 +65,41 @@ export interface AccessDeps {
   now?: Date;
 }
 
-export async function feedAccessWith(profileId: string, deps: AccessDeps): Promise<MemberStatus> {
+/** Looks the link up, asks the academy only when the cache is stale, and writes the answer back. */
+async function resolveAccess(profileId: string, deps: AccessDeps): Promise<AccessDecision> {
   const now = deps.now ?? new Date();
   const { data, error } = await deps.db
     .from("academy_links")
-    .select("academy_user_id, member_status, checked_at")
+    .select("academy_user_id, member_status, website_build, checked_at")
     .eq("profile_id", profileId)
     .maybeSingle();
-  if (error || !data) return "none";
+  if (error || !data) return { status: "none", websiteBuild: null, write: false };
   const row = data as LinkRow & { academy_user_id: string };
   let answer: AcademyAnswer | null = null;
   if (!isFresh(row, now)) answer = await (deps.ask ?? askAcademy)(row.academy_user_id);
   const d = decideAccess({ row, now, answer });
   if (d.write) {
     // A failed cache write only means we ask again next time.
-    await deps.db.from("academy_links").update({ member_status: d.status, checked_at: now.toISOString() }).eq("profile_id", profileId);
+    await deps.db.from("academy_links").update({ member_status: d.status, website_build: d.websiteBuild, checked_at: now.toISOString() }).eq("profile_id", profileId);
   }
-  return d.status;
+  return d;
+}
+
+export async function feedAccessWith(profileId: string, deps: AccessDeps): Promise<MemberStatus> {
+  return (await resolveAccess(profileId, deps)).status;
+}
+
+/** Batch 5: the cached (or freshly asked) website_build for this profile; null when unlinked or unknown. */
+export async function websiteBuildWith(profileId: string, deps: AccessDeps): Promise<WebsiteBuild | null> {
+  return (await resolveAccess(profileId, deps)).websiteBuild;
 }
 
 export async function feedAccess(profileId: string): Promise<MemberStatus> {
   const { createAdminClient } = await import("../supabase/admin.ts");
   return feedAccessWith(profileId, { db: createAdminClient() });
+}
+
+export async function websiteBuildFor(profileId: string): Promise<WebsiteBuild | null> {
+  const { createAdminClient } = await import("../supabase/admin.ts");
+  return websiteBuildWith(profileId, { db: createAdminClient() });
 }

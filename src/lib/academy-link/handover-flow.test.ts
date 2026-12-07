@@ -131,6 +131,10 @@ test("next: an allowed deal or feed path is where a signed-in member lands", asy
 test("next: /markets and /deals are allowed, near misses are not", () => {
   assert.equal(safeLanding("/markets"), "/markets");
   assert.equal(safeLanding("/deals"), "/deals");
+  assert.equal(safeLanding("/academy/website"), "/academy/website");
+  assert.equal(safeLanding("/upgrade"), "/upgrade");
+  assert.equal(safeLanding("/academy/website/x"), LANDING);
+  assert.equal(safeLanding("/upgrade/x"), LANDING);
   for (const bad of ["/markets/x", "/marketsx", "//evil.com", "/deals?x=1", "/deals/", "https://evil.com"]) {
     assert.equal(safeLanding(bad), LANDING, bad);
   }
