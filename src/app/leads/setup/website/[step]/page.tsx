@@ -6,6 +6,9 @@ import { websiteSetupContext } from "../context";
 import { Notice } from "../Notice";
 import { WEBSITE_STEPS, parseStepParam, stepPath, type WebsiteStepNo } from "../steps";
 import { WebsiteSetup } from "../WebsiteSetup";
+import { HoldNotice } from "../HoldNotice";
+import { resolveBuildHold } from "@/lib/academy-build/hold-server";
+import { mayProceed } from "@/lib/academy-build/hold";
 
 export const metadata: Metadata = { title: "Your website — Stayful Intelligence", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -33,6 +36,15 @@ export default async function WebsiteSetupStep({ params }: { params: Promise<{ s
   if (step > ctx.resume) redirect(stepPath(ctx.resume));
 
   const { site } = ctx.actor;
+  // Academy Batch 5: steps 1 to 4 always show; step 5 of a held or locked build shows the hold instead of write and approve.
+  const hold = step === 5 ? await resolveBuildHold(ctx.actor.userId) : null;
+  if (hold && !mayProceed(hold)) {
+    return (
+      <SetupFrame step={1} back={stepPath(4)} title="Your website is ready to build" progress={{ labels: LABELS, current: step }}>
+        <HoldNotice hold={hold} />
+      </SetupFrame>
+    );
+  }
   return (
     <SetupFrame step={1} back={step > 1 ? stepPath((step - 1) as WebsiteStepNo) : null} title={COPY[step].title} intro={<p>{COPY[step].intro}</p>} progress={{ labels: LABELS, current: step }}>
       <WebsiteSetup step={step} slug={site.slug} settings={site.settings} copy={site.pages} regenUsed={site.regenCount} regenCap={WEBSITE_REGEN_CAP} />

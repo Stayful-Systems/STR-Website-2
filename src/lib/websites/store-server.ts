@@ -228,7 +228,7 @@ export type InviteResult = { ok: true; site: WebsiteRow } | { ok: false; reason:
  * never switched on) and then the website, status 'invited'; a failure after
  * the funnel row removes it again, so no orphan funnel is left behind.
  */
-export async function inviteWebsite(o: { memberId: string; invitedBy: string | null; slug?: string; companyName?: string }): Promise<InviteResult> {
+export async function inviteWebsite(o: { memberId: string; invitedBy: string | null; slug?: string; companyName?: string; /** Academy Batch 5: this build meets the plan gate (the hold decides who may go live). */ planGateMet?: boolean }): Promise<InviteResult> {
   if (!hasServiceRole() || !UUID.test(o.memberId)) return { ok: false, reason: 'unavailable' };
   const admin = createAdminClient();
 
@@ -246,7 +246,7 @@ export async function inviteWebsite(o: { memberId: string; invitedBy: string | n
   ]);
   if (!profile) return { ok: false, reason: 'unavailable' };
   const p = profile as { signup_path?: string | null };
-  const access = websiteAccess({ isManagement: isManagement(p.signup_path), isOwner: true, invited: false, paid: isPaid(profile as AccessProfile) }, settings.planGateOn, 'invite');
+  const access = websiteAccess({ isManagement: isManagement(p.signup_path), isOwner: true, invited: false, paid: o.planGateMet === true || isPaid(profile as AccessProfile) }, settings.planGateOn, 'invite');
   if (!access.allowed) return { ok: false, reason: access.reason };
 
   if (await ownSite(ownerId)) return { ok: false, reason: 'already_has_site' };

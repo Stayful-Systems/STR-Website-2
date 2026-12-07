@@ -11,6 +11,9 @@ import { WEBSITE_REGEN_CAP, generateSiteCopy } from '@/lib/websites/copy-server'
 import { sitePagesOf } from '@/lib/websites/render';
 import { rollbackToPreview, saveChecks, savePages, saveSettings, setStatus } from '@/lib/websites/store-server';
 import type { SiteCopy, SiteSettings } from '@/lib/websites/page-model';
+import { resetSlugFromCompany } from '@/lib/academy-build/ensure-server';
+import { holdForAction, isBatch5Build } from '@/lib/academy-build/hold-server';
+import { holdMessage } from '@/lib/academy-build/hold';
 import { websiteActor, type ActorDenial, type WebsiteActor } from './context';
 import { alignCopy, missingForCopy, sanitiseCopy, validateAbout, validateAreas, validateCompany, validateContact, type Checked } from './steps';
 
@@ -94,7 +97,11 @@ async function saveStep<T extends Partial<SiteSettings>>(actor: WebsiteActor, st
 export async function saveCompanyAction(_prev: WebsiteState, formData: FormData): Promise<WebsiteState> {
   const who = await editor();
   if (!who.ok) return { error: who.error };
-  return saveStep(who.actor, 1, validateCompany({ companyName: formData.get('companyName'), brandColour: formData.get('brandColour') }));
+  const checked = validateCompany({ companyName: formData.get('companyName'), brandColour: formData.get('brandColour') });
+  const state = await saveStep(who.actor, 1, checked);
+  // Academy Batch 5: until the site is live, its address follows the company name (a provisional one was made on arrival).
+  if (state.saved && checked.ok && (await isBatch5Build(who.actor.userId))) await resetSlugFromCompany(who.actor.site, checked.value.companyName, true);
+  return state;
 }
 
 /** Step 2: areas covered and the management fee. */
@@ -184,6 +191,10 @@ export async function generateCopyAction(): Promise<WebsiteState> {
   const { actor } = who;
   const { site } = actor;
 
+  // Academy Batch 5: a held or locked build saves steps 1 to 4 but cannot write the site (asks the academy afresh first).
+  const held = holdMessage(await holdForAction(actor.userId));
+  if (held) return { error: held };
+
   const missing = missingForCopy(site.settings);
   if (missing.length > 0) return { error: `Add ${missing.join(' and ')} first.` };
 
@@ -236,6 +247,12 @@ export async function approveAction(): Promise<WebsiteState> {
   if (site.status === 'live') return { saved: true, live: true };
   if (site.status !== 'preview') return { error: 'Write your site first, then approve it.' };
 
+  // Academy Batch 5: a held or locked build cannot go live. The academy is asked afresh before refusing, so a
+  // just-made unlock works; golive-server refuses again on the same hold.
+  const hold = await holdForAction(actor.userId);
+  const held = holdMessage(hold);
+  if (held) return { error: held };
+
   // One block per current area, as the public site will read it.
   const copy = site.pages ? alignCopy(site.settings.areas, site.pages) : null;
   const pages = sitePagesOf(site, site.settings, copy);
@@ -245,6 +262,7 @@ export async function approveAction(): Promise<WebsiteState> {
     settings: site.settings,
     pages,
     fetchPage: realFetch,
+    hold,
     markLive: async () => {
       if (copy) await savePages(actor.userId, copy);
       return (await setStatus(actor.userId, 'live')).ok;
