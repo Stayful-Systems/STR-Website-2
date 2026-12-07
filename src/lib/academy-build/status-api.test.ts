@@ -50,9 +50,12 @@ test('the body must hold an academy_user_id; the answer is the read, errors are 
   assert.deepEqual(failing, { status: 500, body: { ok: false, code: 'unavailable' } });
 });
 
-test('the route checks the signature first with the academy secret and logs nothing', () => {
+test('the route hands everything to the door, which checks the signature first with the academy secret and logs nothing', () => {
   const src = readFileSync(new URL('../../app/api/internal/academy/build-status/route.ts', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '');
   const handler = src.slice(src.indexOf('export async function POST'));
-  assert.match(handler, /^export async function POST\(request: Request\) \{\s*const verified = await verifyInbound\(request, \{ secretEnv: 'ACADEMY_INTELLIGENCE_SECRET' \}\);\s*if \(!verified\.ok\) return verified\.response;/);
+  assert.match(handler, /^export async function POST\(request: Request\) \{\s*return handleBuildStatusRequest\(request, /);
   assert.doesNotMatch(src, /console\./);
+  const door = readFileSync(new URL('./status-api.ts', import.meta.url), 'utf8');
+  assert.match(door, /const verified = await verifyInbound\(request, \{ \.\.\.opts, secretEnv: 'ACADEMY_INTELLIGENCE_SECRET' \}\);\s*if \(!verified\.ok\) return verified\.response;/);
+  assert.doesNotMatch(door, /console\./);
 });

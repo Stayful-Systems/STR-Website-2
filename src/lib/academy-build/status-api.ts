@@ -1,4 +1,5 @@
 import type { BuildStatusAnswer } from './stage.ts';
+import { verifyInbound, type VerifyInboundOptions } from '../leaddb/inbound.ts';
 
 /** The body handling of the build-status endpoint, pure over one injected read. Codes only; never logs. */
 export interface StatusDeps {
@@ -15,4 +16,20 @@ export async function handleBuildStatus(body: unknown, deps: StatusDeps): Promis
   } catch {
     return { status: 500, body: { ok: false, code: 'unavailable' } };
   }
+}
+
+/**
+ * The whole door, pure over its reads: signature first (404 unset secret, 401 bad signature), then service-role check
+ * (503), then the body (400) and the answer. The route is a thin wrapper that passes the real reads.
+ */
+export async function handleBuildStatusRequest(
+  request: Request,
+  deps: StatusDeps & { serviceRole(): boolean },
+  opts: Pick<VerifyInboundOptions, 'env' | 'nowSeconds'> = {},
+): Promise<Response> {
+  const verified = await verifyInbound(request, { ...opts, secretEnv: 'ACADEMY_INTELLIGENCE_SECRET' });
+  if (!verified.ok) return verified.response;
+  if (!deps.serviceRole()) return Response.json({ ok: false, code: 'unavailable' }, { status: 503 });
+  const result = await handleBuildStatus(verified.json, deps);
+  return Response.json(result.body, { status: result.status, headers: { 'Cache-Control': 'no-store' } });
 }
