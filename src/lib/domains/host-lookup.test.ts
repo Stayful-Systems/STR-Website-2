@@ -53,7 +53,7 @@ test('our own hosts are never a customer site: intelligence.stayful.co.uk and th
 
 test('only .co.uk hosts that are not ours, and /s/* on our host, trigger a lookup; everything else is untouched', async () => {
   const r = router();
-  for (const host of ['localhost:3000', '127.0.0.1', 'str-website-2.vercel.app', 'harbourmanagement.com', null]) {
+  for (const host of ['localhost:3000', '127.0.0.1', 'str-website-2.vercel.app', 'harbourmanagement.org', null]) {
     assert.deepEqual(await r.at(host, '/'), { kind: 'next' }, String(host));
     assert.deepEqual(await r.at(host, '/s/harbour'), { kind: 'next' }, `${host} /s/harbour: only our own host redirects`);
   }
@@ -63,6 +63,17 @@ test('only .co.uk hosts that are not ours, and /s/* on our host, trigger a looku
   assert.deepEqual(r.calls.site, ['harbourmanagement.co.uk']);
   await r.at(APP, '/s/harbour');
   assert.deepEqual(r.calls.temp, ['harbour']);
+});
+
+test('Academy Batch 5 Phase 3: an unknown .com or .uk host is a lookup and then a 404, never the app', async () => {
+  const r = router();
+  for (const host of ['harbourmanagement.com', 'www.harbourmanagement.com', 'harbourmanagement.uk']) {
+    assert.deepEqual(await r.at(host, '/'), { kind: 'notfound' }, host);
+    assert.deepEqual(await r.at(host, '/login'), { kind: 'notfound' }, `${host} /login`);
+  }
+  assert.deepEqual(r.calls.site, ['harbourmanagement.com', 'harbourmanagement.uk']);
+  // Our own .com is the app, not a site candidate.
+  assert.deepEqual(await r.at('stayful.com', '/'), { kind: 'next' });
 });
 
 test('a failed lookup is a 503 on a site host (never served, never a guess) and never breaks our own app', async () => {

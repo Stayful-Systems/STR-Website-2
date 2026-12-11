@@ -1,3 +1,4 @@
+import type { MemberDomainView } from '../domains/member-view.ts';
 import { buildStage, statusAnswer, type BuildStatusAnswer, type PackStatusFact } from './stage.ts';
 
 /**
@@ -16,6 +17,8 @@ export interface StatusReads {
   /** The build is held or locked. */
   held(ownerId: string): Promise<boolean>;
   packStatus(ownerId: string): Promise<PackStatusFact | null>;
+  /** The member's web address view for a LIVE site (the same pure function the setup page uses). Throws on a read error. */
+  domain(ownerId: string): Promise<MemberDomainView>;
 }
 
 export async function buildStatusWith(academyUserId: string, r: StatusReads): Promise<BuildStatusAnswer> {
@@ -34,5 +37,7 @@ export async function buildStatusWith(academyUserId: string, r: StatusReads): Pr
     packStatus,
     adsMarkedLiveAt: b.adsMarkedLiveAt,
   });
-  return statusAnswer(stage, { siteUrl: site && site.status === 'live' ? site.url : null, adsMarkedLiveAt: b.adsMarkedLiveAt, paid });
+  const live = Boolean(site && site.status === 'live');
+  const domain = live ? await r.domain(ownerId) : null;
+  return statusAnswer(stage, { siteUrl: site && live ? site.url : null, adsMarkedLiveAt: b.adsMarkedLiveAt, paid, domain });
 }

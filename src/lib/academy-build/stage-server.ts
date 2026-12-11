@@ -6,6 +6,9 @@ import { ownSite } from '@/lib/websites/store-server';
 import { siteAbsoluteUrl } from '@/lib/websites/urls';
 import { missingForCopy } from '@/app/leads/setup/website/steps';
 import { createLiveStore } from '@/lib/ad-packs/store-server';
+import { createLiveStore as createDomainStore } from '@/lib/domains/store-server';
+import { registrarConfigured } from '@/lib/domains/registrar';
+import { memberDomainView } from '@/lib/domains/member-view';
 import { resolveBuildHold } from './hold-server';
 import type { BuildStatusAnswer, PackStatusFact } from './stage';
 import { buildStatusWith } from './stage-run';
@@ -47,6 +50,13 @@ export async function buildStatusFor(academyUserId: string): Promise<BuildStatus
     held: async (ownerId) => {
       const hold = await resolveBuildHold(ownerId);
       return hold.batch5 && hold.state !== 'open';
+    },
+    domain: async (ownerId) => {
+      const site = await ownSite(ownerId);
+      if (!site || site.mode !== 'site') return { kind: 'none' };
+      const store = createDomainStore();
+      const [row, released] = await Promise.all([store.domainForSite(site.id), store.releasedBefore(site.id)]);
+      return memberDomainView({ siteStatus: site.status, row: row ? { status: row.status, name: row.name, source: row.source } : null, releasedBefore: released, buyingOn: registrarConfigured() });
     },
     packStatus: async (ownerId) => ((await createLiveStore().getPack(ownerId))?.status ?? null) as PackStatusFact | null,
   });

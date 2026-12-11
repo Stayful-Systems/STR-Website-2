@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { candidates, slugFromCompany, townPart, validCoUk } from './name.ts';
+import { OWN_DOMAIN_NAME, candidates, isOwnDomainName, normaliseOwnDomain, slugFromCompany, townPart, validCoUk, validOwnDomain } from './name.ts';
 
 test('"Harbour Management Ltd" becomes harbourmanagement.co.uk, not ...managementmanagement', () => {
   assert.equal(slugFromCompany('Harbour Management Ltd'), 'harbour');
@@ -78,4 +78,24 @@ test('brands are never offered: airbnb, vrbo and stayful anywhere, booking at th
   assert.equal(validCoUk('harbourbookings.co.uk'), true, 'booking is only blocked at the start');
   assert.deepEqual(candidates('Airbnb Hosts Ltd'), []);
   assert.deepEqual(candidates('Stayful'), []);
+});
+
+// ── Academy Batch 5 Phase 3: a member's own domain ──
+test('own names: <label>.co.uk, .uk or .com; never a public suffix, punycode, a sub-domain, or ours', () => {
+  for (const ok of ['harbour.co.uk', 'harbour.uk', 'harbour.com', 'a.com', 'a-b.uk', `${'a'.repeat(63)}.com`]) {
+    assert.equal(OWN_DOMAIN_NAME.test(ok), true, ok);
+    assert.equal(validOwnDomain(ok), true, ok);
+  }
+  for (const bad of ['harbour.org', 'a.b.com', 'www.harbour.com', '-a.com', 'a-.com', `${'a'.repeat(64)}.com`, 'xn--a.com', 'ab--c.com', 'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'stayful.co.uk', 'stayful.com', '']) assert.equal(validOwnDomain(bad), false, bad);
+  assert.equal(isOwnDomainName('co.uk'), false);
+  assert.equal(isOwnDomainName('example.co.uk'), true);
+  assert.equal(validOwnDomain(undefined), false);
+  assert.equal(validOwnDomain('portal.com', 'www.portal.com'), false, 'the app host is never connectable');
+});
+
+test('normaliseOwnDomain strips scheme, www, path, port, case and a trailing dot', () => {
+  assert.equal(normaliseOwnDomain('https://WWW.Harbour.com/about?x=1#y'), 'harbour.com');
+  assert.equal(normaliseOwnDomain(' harbour.co.uk. '), 'harbour.co.uk');
+  assert.equal(normaliseOwnDomain('harbour.com:8080'), 'harbour.com');
+  assert.equal(normaliseOwnDomain(null), '');
 });

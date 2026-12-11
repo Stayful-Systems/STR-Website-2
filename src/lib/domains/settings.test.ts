@@ -54,3 +54,21 @@ test('an admin value is checked before it is stored; an unknown key is never sto
   assert.equal(checkDomainSetting('website_report_pence', '5'), null);
   assert.equal(checkDomainSetting('anything_else', 'true'), null);
 });
+
+test('Academy Batch 5 Phase 3: the own-domain switch is off by default, seeded off, and reads true/false only', () => {
+  assert.equal(DEFAULT_DOMAINS.byoOn, false);
+  assert.equal(DOMAIN_KEYS.byoOn, 'domain_byo_enabled');
+  assert.equal(from({}).byoOn, false);
+  assert.equal(from({ domain_byo_enabled: true }).byoOn, true);
+  assert.equal(from({ domain_byo_enabled: 'true' }).byoOn, true);
+  assert.equal(from({ domain_byo_enabled: false }).byoOn, false);
+  for (const bad of ['yes', 'on', 1, '1', 'TRUE', null, undefined, {}, [], '']) assert.equal(from({ domain_byo_enabled: bad }).byoOn, false, String(bad));
+  assert.deepEqual(checkDomainSetting('domain_byo_enabled', 'true'), { key: 'domain_byo_enabled', value: true });
+  assert.deepEqual(checkDomainSetting('domain_byo_enabled', false), { key: 'domain_byo_enabled', value: false });
+  assert.equal(checkDomainSetting('domain_byo_enabled', 'maybe'), null);
+  assert.equal(checkDomainSetting('domain_byo_enabled', 5), null);
+  // Seeded OFF by the Academy Batch 5 Phase 3 block (not the Batch 33 one: that block is held to the three it shipped).
+  const phase3 = sql.slice(sql.indexOf('-- Academy Batch 5 Phase 3: own domains'));
+  assert.match(phase3, /\('domain_byo_enabled', 'false'\)/);
+  assert.match(phase3, /on conflict \(key\) do nothing;/);
+});

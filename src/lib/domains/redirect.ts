@@ -10,7 +10,7 @@
  *
  * Fail closed. Our own app host is itself a .co.uk, so the app and everything
  * under stayful.co.uk are classified first, and only after that is any other
- * .co.uk host a customer site. A customer host serves an allowlist of paths
+ * .co.uk, .uk or .com host a customer site. A customer host serves an allowlist of paths
  * (the site's own pages, its own /api/s/<slug>/lead and /report, address
  * autocomplete, robots.txt) and nothing else: /login, /admin and the rest of the
  * app answer 404 there.
@@ -23,7 +23,7 @@
  *
  * Pure: no network, no database, no server-only.
  */
-import { CO_UK_NAME } from './name.ts';
+import { isOwnDomainName } from './name.ts';
 
 /** The site's fixed pages (app/s/[slug]/[page]). */
 export const SITE_PAGES: readonly string[] = ['fees', 'about', 'faq', 'privacy'];
@@ -52,24 +52,24 @@ export function appHostOf(siteUrl: string | undefined | null): string {
 
 /**
  * app:   our own host, stayful.co.uk and everything under it (intelligence.stayful.co.uk ...).
- * site:  any other .co.uk host. Whether it is really a customer's is the database's to say.
- * other: localhost, an IP, a *.vercel.app address, anything not .co.uk: the app as usual.
+ * site:  any other .co.uk, .uk or .com host. Whether it is really a customer's is the database's to say.
+ * other: localhost, an IP, a *.vercel.app address, anything not .co.uk, .uk or .com: the app as usual.
  */
 export function classifyHost(host: unknown, appHost: string): 'app' | 'site' | 'other' {
   const h = cleanHost(host);
   if (!h) return 'other';
   const app = cleanHost(appHost);
   if (app && h === app) return 'app';
-  if (h === 'stayful.co.uk' || h.endsWith('.stayful.co.uk')) return 'app';
-  if (h.endsWith('.co.uk')) return 'site';
+  if (h === 'stayful.co.uk' || h.endsWith('.stayful.co.uk') || h === 'stayful.com' || h.endsWith('.stayful.com')) return 'app';
+  if (h.endsWith('.co.uk') || h.endsWith('.uk') || h.endsWith('.com')) return 'site';
   return 'other';
 }
 
-/** The registered name behind a site host: "www.harbour.co.uk" -> "harbour.co.uk". Null when it is not a plain <label>.co.uk. */
+/** The registered name behind a site host: "www.harbour.com" -> "harbour.com". Null when it is not a plain <label>.co.uk, .uk or .com. */
 export function siteNameFromHost(host: unknown): string | null {
   let h = cleanHost(host);
   if (h.startsWith('www.')) h = h.slice(4);
-  return CO_UK_NAME.test(h) ? h : null;
+  return isOwnDomainName(h) ? h : null;
 }
 
 export type HostPath =
@@ -148,7 +148,7 @@ export function keptQuery(search: string): string {
  */
 export function tempAddressTarget(pathname: string, search: string, domain: unknown): string | null {
   const name = typeof domain === 'string' ? domain : '';
-  if (!CO_UK_NAME.test(name)) return null;
+  if (!isOwnDomainName(name)) return null;
   const parsed = parseTempAddress(pathname);
   if (!parsed) return null;
   const path = parsed.rest ? `/${parsed.rest}` : '/';

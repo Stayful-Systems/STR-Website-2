@@ -10,6 +10,10 @@
 export const DOMAIN_STATUSES = ['awaiting_admin', 'held_cap', 'registering', 'connecting', 'live', 'needs_choice', 'failed', 'releasing', 'released'] as const;
 export type DomainStatus = (typeof DOMAIN_STATUSES)[number];
 
+/** website_domains.source: 'bought' by Stayful at the registrar, or 'own' (the member already owns it; never bought, renewed or charged by us). */
+export const DOMAIN_SOURCES = ['bought', 'own'] as const;
+export type DomainSource = (typeof DOMAIN_SOURCES)[number];
+
 /** website_domains.renew_decision. */
 export const RENEW_DECISIONS = ['renew', 'dont_renew'] as const;
 export type RenewDecision = (typeof RENEW_DECISIONS)[number];
@@ -47,6 +51,8 @@ export interface DomainRow {
   ownerId: string;
   name: string;
   status: DomainStatus;
+  /** Academy Batch 5 Phase 3: 'own' rows are never bought, renewed or charged. */
+  source: DomainSource;
   registrar: string | null;
   registrarRef: string | null;
   costPence: number | null;

@@ -1678,6 +1678,16 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['When do I tap My ads are live?', 'Does Stayful put my ads on Facebook?', 'Why does the Academy show my ads as live?', 'What do I do after I approve my ads?'],
     answer: 'After you approve your three ads, follow the Facebook guide to upload them to your own Facebook account yourself. Stayful does not run or see anything on your Facebook account. Once they are running, tap My ads are live. That only tells the Academy tracker that you have finished, and you can still make new ads later. Any website lead that comes from one of your ads is tagged to that ad.',
   },
+  {
+    slug: 'academy_own_domain',
+    from: 'Academy Batch 5 Phase 3: an Academy member whose website is live can use a domain they already own (.co.uk, .uk or .com) instead of a Stayful-bought one, when the admin switch domain_byo_enabled is on; they add the DNS records Stayful shows them where they bought it; Stayful never buys, renews or charges for it; wording PROPOSED for Zac to approve)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Can I use a domain I already own for my website?',
+    variants: ['Can I connect my own web address?', 'I already bought a domain, how do I use it?', 'What are the DNS records for my own domain?', 'Does Stayful charge for a domain I already own?'],
+    answer: 'Yes, once your website is live and your own web address is switched on for your account. Open your website setup, choose Use a domain I already own and type it in. It can end .co.uk, .uk or .com. We then show you the records to add: sign in where you bought the domain, open its DNS settings and add them exactly as shown. It can take up to a day. We email you when it is live, and your website keeps working at its current address until then. Stayful does not buy, renew or charge for a domain you already own, so keeping it renewed stays with you.',
+  },
   // ── Batch 69: ad reports on funnels, card-billed blocks (drafts for Zac to approve; every figure is a setting) ──
   {
     slug: 'ad_reports_what',

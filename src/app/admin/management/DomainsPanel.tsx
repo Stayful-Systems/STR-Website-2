@@ -142,11 +142,12 @@ const SETTING_FIELDS: Array<{ key: string; label: string; help: string; kind: "s
   { key: DOMAIN_KEYS.autoBuy, label: "Buy automatically", help: "On: a domain is bought as soon as the member chooses it. Off: you press Buy.", kind: "switch", current: (d) => String(d.settings.autoBuy) },
   { key: DOMAIN_KEYS.dailySpendCapPence, label: "Daily spend cap (pence)", help: "Most Stayful spends on domains, buying and renewing, in a UK day. 0 stops all of it.", kind: "pence", current: (d) => String(d.settings.dailySpendCapPence) },
   { key: DOMAIN_KEYS.chargeOn, label: "Yearly charge", help: "Off (the default): the first year and every year after are free to the member. On: from year two the member is charged what the domain costs. Never at registration.", kind: "switch", current: (d) => String(d.settings.chargeOn) },
+  { key: DOMAIN_KEYS.byoOn, label: "Own domains", help: "On: a member with a live website can connect a domain they already own (.co.uk, .uk or .com). Stayful never buys, renews or charges for those. Off (the default): the option is hidden.", kind: "switch", current: (d) => String(d.settings.byoOn) },
 ];
 
 function SettingsForm({ data }: { data: DomainsAdminData }) {
   return (
-    <div className="grid gap-4 md:grid-cols-3">
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
       {SETTING_FIELDS.map((f) => (
         <SettingRow key={f.key} field={f} initial={f.current(data)} disabled={!data.available} />
       ))}

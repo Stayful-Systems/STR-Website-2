@@ -133,6 +133,9 @@ test("next: /markets and /deals are allowed, near misses are not", () => {
   assert.equal(safeLanding("/deals"), "/deals");
   assert.equal(safeLanding("/academy/website"), "/academy/website");
   assert.equal(safeLanding("/upgrade"), "/upgrade");
+  assert.equal(safeLanding("/academy/domain"), "/academy/domain");
+  assert.equal(safeLanding("/academy/domain/x"), LANDING);
+  assert.equal(safeLanding("/academy/domain?x=1"), LANDING);
   assert.equal(safeLanding("/academy/website/x"), LANDING);
   assert.equal(safeLanding("/upgrade/x"), LANDING);
   for (const bad of ["/markets/x", "/marketsx", "//evil.com", "/deals?x=1", "/deals/", "https://evil.com"]) {

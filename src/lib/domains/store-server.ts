@@ -7,7 +7,7 @@ import { brandedFrom } from '../email/from.ts';
 import { domainLiveEmail } from '../email/domain.ts';
 import { siteUrl } from '../url';
 import { parseSiteSettings } from '../websites/store-server';
-import { CO_UK_NAME } from './name.ts';
+import { isOwnDomainName } from './name.ts';
 import { createDomainEngine, StoreConflict, type DomainDeps, type DomainEngine, type DomainPatch, type DomainStore, type SiteFacts, type StoredOffer } from './purchase-server.ts';
 import { getRegistrar, ownerHandle } from './registrar/index.ts';
 import { DOMAIN_KEYS, parseDomains, type DomainSettings } from './settings.ts';
@@ -35,7 +35,7 @@ import { getVercel } from './vercel.ts';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const COLUMNS =
-  'id, website_id, owner_id, name, status, registrar, registrar_ref, cost_pence, bought_at, expires_at, renew_allowed, renew_decision, renew_decided_by, renew_decided_at, dns_set_at, vercel_added_at, https_ok_at, live_at, attempts, last_error, stuck_alerted_at, renewal_alerted_for, autorenew_alerted_for, state_changed_at, created_at, updated_at';
+  'id, website_id, owner_id, name, status, source, registrar, registrar_ref, cost_pence, bought_at, expires_at, renew_allowed, renew_decision, renew_decided_by, renew_decided_at, dns_set_at, vercel_added_at, https_ok_at, live_at, attempts, last_error, stuck_alerted_at, renewal_alerted_for, autorenew_alerted_for, state_changed_at, created_at, updated_at';
 
 type Admin = ReturnType<typeof createAdminClient>;
 const admin = (): Admin => createAdminClient();
@@ -53,6 +53,7 @@ export function toDomainRow(r: Record<string, unknown>): DomainRow {
     ownerId: String(r.owner_id),
     name: String(r.name),
     status,
+    source: r.source === 'own' ? 'own' : 'bought',
     registrar: str(r.registrar),
     registrarRef: str(r.registrar_ref),
     costPence: typeof r.cost_pence === 'number' ? r.cost_pence : null,
@@ -162,6 +163,12 @@ export function createLiveStore(): DomainStore {
       return data ? toDomainRow(data as Record<string, unknown>) : null;
     },
 
+    async domainByName(name) {
+      const { data, error } = await admin().from('website_domains').select(COLUMNS).eq('name', name).neq('status', 'released').maybeSingle();
+      if (error) console.error('[domains] name read failed:', error.code ?? 'error');
+      return data ? toDomainRow(data as Record<string, unknown>) : null;
+    },
+
     async releasedBefore(websiteId) {
       const { count, error } = await admin().from('website_domains').select('id', { count: 'exact', head: true }).eq('website_id', websiteId).eq('status', 'released');
       if (error) {
@@ -173,6 +180,18 @@ export function createLiveStore(): DomainStore {
 
     async insertDomain(r) {
       const { data, error } = await admin().from('website_domains').insert({ website_id: r.websiteId, owner_id: r.ownerId, name: r.name, cost_pence: r.costPence, status: 'awaiting_admin' }).select(COLUMNS).single();
+      if (isUnique(error)) throw new StoreConflict();
+      if (error || !data) throw new Error(`insert:${error?.code ?? 'error'}`);
+      return toDomainRow(data as Record<string, unknown>);
+    },
+
+    async insertOwnDomain(r) {
+      const now = new Date().toISOString();
+      const { data, error } = await admin()
+        .from('website_domains')
+        .insert({ website_id: r.websiteId, owner_id: r.ownerId, name: r.name, source: 'own', status: 'connecting', vercel_added_at: now, cost_pence: null })
+        .select(COLUMNS)
+        .single();
       if (isUnique(error)) throw new StoreConflict();
       if (error || !data) throw new Error(`insert:${error?.code ?? 'error'}`);
       return toDomainRow(data as Record<string, unknown>);
@@ -243,7 +262,7 @@ export function createLiveStore(): DomainStore {
 
 // ── The real engine ──
 
-/** Fetch an address as the public would. Only a plain <label>.co.uk is ever fetched (the engine builds it from the stored name). */
+/** Fetch an address as the public would. Only a plain <label>.co.uk / .uk / .com is ever fetched (the engine builds it from the stored name). */
 async function realProbe(url: string): Promise<{ status: number; html: string }> {
   const host = (() => {
     try {
@@ -252,7 +271,7 @@ async function realProbe(url: string): Promise<{ status: number; html: string }>
       return '';
     }
   })();
-  if (!CO_UK_NAME.test(host)) throw new Error('probe:bad_host');
+  if (!isOwnDomainName(host)) throw new Error('probe:bad_host');
   const res = await fetch(url, { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10_000) });
   return { status: res.status, html: res.status === 200 ? await res.text() : '' };
 }

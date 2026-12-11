@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILD_STAGES, buildStage, statusAnswer, type StageFacts } from './stage.ts';
+import { BUILD_STAGES, DOMAIN_CODES, buildStage, domainCode, statusAnswer, type StageFacts } from './stage.ts';
+import { memberDomainView } from '../domains/member-view.ts';
 
 /** Academy Batch 5, S3: every stage, and the order they are decided in. */
 const BASE: StageFacts = {
@@ -54,8 +55,32 @@ test('pack states: draft or failed is still site_live; preview and checks_failed
 });
 
 test('the answer carries codes, the site address only once live, the mark time and the plan flag', () => {
-  assert.deepEqual(statusAnswer('building', { siteUrl: 'https://x.test/s/a', adsMarkedLiveAt: null, paid: false }), { stage: 'building', paid_plan: false });
-  assert.deepEqual(statusAnswer('site_live', { siteUrl: 'https://x.test/s/a', adsMarkedLiveAt: null, paid: true }), { stage: 'site_live', site_url: 'https://x.test/s/a', paid_plan: true });
-  assert.deepEqual(statusAnswer('ads_live', { siteUrl: 'https://x.test/s/a', adsMarkedLiveAt: '2026-12-07T10:00:00Z', paid: true }), { stage: 'ads_live', site_url: 'https://x.test/s/a', ads_marked_live_at: '2026-12-07T10:00:00Z', paid_plan: true });
-  assert.deepEqual(Object.keys(statusAnswer('not_started', { siteUrl: null, adsMarkedLiveAt: null, paid: false })), ['stage', 'paid_plan']);
+  assert.deepEqual(statusAnswer('building', { siteUrl: 'https://x.test/s/a', adsMarkedLiveAt: null, paid: false }), { stage: 'building', domain: 'none', paid_plan: false });
+  assert.deepEqual(statusAnswer('site_live', { siteUrl: 'https://x.test/s/a', adsMarkedLiveAt: null, paid: true }), { stage: 'site_live', domain: 'none', site_url: 'https://x.test/s/a', paid_plan: true });
+  assert.deepEqual(statusAnswer('ads_live', { siteUrl: 'https://x.test/s/a', adsMarkedLiveAt: '2026-12-07T10:00:00Z', paid: true }), { stage: 'ads_live', domain: 'none', site_url: 'https://x.test/s/a', ads_marked_live_at: '2026-12-07T10:00:00Z', paid_plan: true });
+  assert.deepEqual(Object.keys(statusAnswer('not_started', { siteUrl: null, adsMarkedLiveAt: null, paid: false })), ['stage', 'domain', 'paid_plan']);
+});
+
+test('contract 12: every domain code comes from the member view, and the site address becomes the live domain only when it is live', () => {
+  const live = { siteStatus: 'live', releasedBefore: false, buyingOn: true } as const;
+  const views = {
+    none: memberDomainView({ ...live, siteStatus: 'setup', row: null }),
+    choose: memberDomainView({ ...live, row: null }),
+    dns_needed: memberDomainView({ ...live, row: { status: 'connecting', name: 'harbour.com', source: 'own' } }),
+    setting_up: memberDomainView({ ...live, row: { status: 'connecting', name: 'harbour.co.uk', source: 'bought' } }),
+    live: memberDomainView({ ...live, row: { status: 'live', name: 'harbour.com', source: 'own' } }),
+    waiting: memberDomainView({ ...live, row: { status: 'awaiting_admin', name: 'harbour.co.uk' } }),
+  };
+  for (const [want, view] of Object.entries(views)) assert.equal(domainCode(view), want);
+  assert.deepEqual(new Set(Object.values(views).map(domainCode)), new Set(DOMAIN_CODES));
+  assert.equal(domainCode(null), 'none');
+  const o = { siteUrl: 'https://x.test/s/a', adsMarkedLiveAt: null, paid: true };
+  assert.deepEqual(statusAnswer('site_live', { ...o, domain: views.live }), { stage: 'site_live', domain: 'live', site_url: 'https://harbour.com/', paid_plan: true });
+  for (const k of ['choose', 'dns_needed', 'setting_up', 'waiting'] as const) {
+    const a = statusAnswer('site_live', { ...o, domain: views[k] });
+    assert.equal(a.domain, k);
+    assert.equal(a.site_url, 'https://x.test/s/a', `${k} keeps the temporary address`);
+  }
+  // Never a site_url before the site is live, even with a live domain.
+  assert.equal('site_url' in statusAnswer('building', { ...o, domain: views.live }), false);
 });

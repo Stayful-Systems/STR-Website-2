@@ -132,3 +132,30 @@ test('re-run guards: the same unique and check constraint names are not added tw
   const idx = [...section.matchAll(/create unique index if not exists (\w+)/g)].map((m) => m[1]);
   assert.equal(new Set(idx).size, idx.length);
 });
+
+// ── Academy Batch 5 Phase 3: own domains ──
+const p3start = sql.indexOf('-- Academy Batch 5 Phase 3: own domains');
+const phase3 = p3start === -1 ? '' : sql.slice(p3start);
+
+test('Phase 3: the block is last, the source column defaults to bought, and the name check is per source', () => {
+  assert.ok(phase3.length > 0, 'no "Academy Batch 5 Phase 3: own domains" block');
+  assert.ok(p3start > start, 'after Batch 33');
+  assert.match(phase3.trimEnd(), /notify pgrst, 'reload schema';$/);
+  assert.match(phase3, /add column if not exists source text not null default 'bought';/);
+  assert.match(phase3, /check \(source in \('bought', 'own'\)\)/);
+  // Bought rows keep .co.uk only; own rows may end .co.uk, .uk or .com; punycode is refused for both.
+  assert.match(phase3, /source = 'bought' and name ~ '\^\[a-z0-9\]\(\[a-z0-9-\]\{0,61\}\[a-z0-9\]\)\?\\\.co\\\.uk\$'/);
+  assert.match(phase3, /source = 'own' and name ~ '\^\[a-z0-9\]\(\[a-z0-9-\]\{0,61\}\[a-z0-9\]\)\?\\\.\(co\\\.uk\|uk\|com\)\$'/);
+  assert.match(phase3, /name !~ '\(\^\|\\\.\)xn--'/);
+});
+
+test('Phase 3: every statement can run twice, and the Batch 33 check cannot fail a re-run once a .com row exists', () => {
+  for (const m of phase3.matchAll(/add constraint (\w+)/g)) assert.ok(phase3.includes(`drop constraint if exists ${m[1]};`), `${m[1]} is added without a guard`);
+  for (const m of phase3.matchAll(/add column (?!if not exists)/gi)) assert.fail(`not idempotent: ${m[0]}`);
+  for (const m of phase3.matchAll(/create (unique )?(table|index)\b(?! if not exists)/gi)) assert.fail(`not idempotent: ${m[0]}`);
+  // The earlier, stricter .co.uk-only check is re-added NOT VALID on a re-run, so it never rejects existing own rows; the Phase 3 check replaces it.
+  assert.match(section, /name !~ '\(\^\|\\\.\)xn--'\) not valid;/);
+  assert.ok(phase3.lastIndexOf('website_domains_name_check') > phase3.indexOf('drop constraint if exists website_domains_name_check'));
+  // The block adds no table and no policy: the existing row level security and column grants are unchanged.
+  assert.doesNotMatch(phase3, /create table|create policy|grant |alter table public\.profiles/i);
+});

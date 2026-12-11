@@ -121,12 +121,13 @@ export function adminRunner(deps: AdminDeps) {
     const checked = checkDomainSetting(key, raw);
     if (!checked) return { ok: false, message: 'That value is not allowed.', lines: [], canRun: false };
     const now = await deps.readSettings();
-    const was = key === DOMAIN_KEYS.chargeOn ? now.chargeOn : key === DOMAIN_KEYS.autoBuy ? now.autoBuy : now.dailySpendCapPence;
+    const was = key === DOMAIN_KEYS.chargeOn ? now.chargeOn : key === DOMAIN_KEYS.autoBuy ? now.autoBuy : key === DOMAIN_KEYS.byoOn ? now.byoOn : now.dailySpendCapPence;
     const show = (v: boolean | number) => (typeof v === 'boolean' ? (v ? 'on' : 'off') : money(v));
     if (was === checked.value) return { ok: true, message: `No change: it is already ${show(was)}.`, lines: [], canRun: false };
     const lines = [`${key}: ${show(was)} -> ${show(checked.value)}`];
     if (key === DOMAIN_KEYS.chargeOn && checked.value === true) lines.push('Turning this on charges members for the SECOND year of a domain onwards, equal to its cost. The first year is always free.');
     if (key === DOMAIN_KEYS.autoBuy && checked.value === false) lines.push('Purchases will wait for you to press Buy.');
+    if (key === DOMAIN_KEYS.byoOn && checked.value === true) lines.push('Members with a live website can connect a domain they already own. Stayful never buys, renews or charges for those.');
     if (key === DOMAIN_KEYS.dailySpendCapPence && checked.value === 0) lines.push('A cap of £0 stops all buying and renewing.');
     return { ok: true, message: 'Dry run passed: nothing was changed.', lines, canRun: true };
   }
