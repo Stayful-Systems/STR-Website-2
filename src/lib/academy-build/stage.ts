@@ -6,6 +6,8 @@
  * Order (first match wins): problem, not_started, then for a site that is live the ads stages (the details and the
  * hold no longer matter once it is live), else details_needed, waiting_unlock, building.
  */
+import type { MemberDomainView } from '../domains/member-view.ts';
+
 export const BUILD_STAGES = ['not_started', 'details_needed', 'waiting_unlock', 'building', 'site_live', 'ads_making', 'ads_ready', 'ads_live', 'problem'] as const;
 export type BuildStage = (typeof BUILD_STAGES)[number];
 
@@ -41,13 +43,36 @@ export function buildStage(f: StageFacts): BuildStage {
   return 'building';
 }
 
-/** What the endpoint answers: codes and one address of the member's own site, nothing else. */
-export type BuildStatusAnswer = { stage: BuildStage; site_url?: string; ads_marked_live_at?: string; paid_plan: boolean };
+/**
+ * Academy Batch 5 Phase 3 (contract 12): where the member's web address has got to, as one code.
+ *   none        nothing to show (site not live yet, a released address, or nothing to offer)
+ *   choose      the site is live and Stayful can buy them an address (a registrar is set up)
+ *   dns_needed  they connected a domain they already own: they still have to add the DNS records
+ *   setting_up  an address is being bought or connected
+ *   live        the address works
+ *   waiting     waiting for Stayful
+ * These are the member-view kinds, so the academy and the setup page always agree.
+ */
+export const DOMAIN_CODES = ['none', 'choose', 'dns_needed', 'setting_up', 'live', 'waiting'] as const;
+export type DomainCode = (typeof DOMAIN_CODES)[number];
 
-export function statusAnswer(stage: BuildStage, o: { siteUrl: string | null; adsMarkedLiveAt: string | null; paid: boolean }): BuildStatusAnswer {
+export function domainCode(view: MemberDomainView | null | undefined): DomainCode {
+  return view ? view.kind : 'none';
+}
+
+/** What the endpoint answers: codes and one address of the member's own site, nothing else. */
+export type BuildStatusAnswer = { stage: BuildStage; domain: DomainCode; site_url?: string; ads_marked_live_at?: string; paid_plan: boolean };
+
+export function statusAnswer(
+  stage: BuildStage,
+  o: { siteUrl: string | null; adsMarkedLiveAt: string | null; paid: boolean; domain?: MemberDomainView | null },
+): BuildStatusAnswer {
+  // Once the member's own address is live, that is the site's address (https://<domain>/), nothing else.
+  const siteUrl = o.domain?.kind === 'live' ? o.domain.address : o.siteUrl;
   return {
     stage,
-    ...(o.siteUrl && (stage === 'site_live' || stage === 'ads_making' || stage === 'ads_ready' || stage === 'ads_live') ? { site_url: o.siteUrl } : {}),
+    domain: domainCode(o.domain),
+    ...(siteUrl && (stage === 'site_live' || stage === 'ads_making' || stage === 'ads_ready' || stage === 'ads_live') ? { site_url: siteUrl } : {}),
     ...(o.adsMarkedLiveAt ? { ads_marked_live_at: o.adsMarkedLiveAt } : {}),
     paid_plan: o.paid,
   };

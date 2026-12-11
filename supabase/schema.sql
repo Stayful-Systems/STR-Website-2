@@ -9881,7 +9881,7 @@ create table if not exists public.website_domains (
 );
 alter table public.website_domains drop constraint if exists website_domains_name_check;
 alter table public.website_domains add constraint website_domains_name_check
-  check (name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.co\.uk$' and name !~ '(^|\.)xn--');
+  check (name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.co\.uk$' and name !~ '(^|\.)xn--') not valid;
 alter table public.website_domains drop constraint if exists website_domains_status_check;
 alter table public.website_domains add constraint website_domains_status_check
   check (status in ('awaiting_admin', 'held_cap', 'registering', 'connecting', 'live', 'needs_choice', 'failed', 'releasing', 'released'));
@@ -11695,5 +11695,31 @@ begin
   alter table public.member_payments drop constraint if exists member_payments_kind_check;
   alter table public.member_payments add constraint member_payments_kind_check check (kind in ('starter_pack', 'topup', 'auto_topup', 'subscription', 'ad_report_block'));
 end $$;
+
+notify pgrst, 'reload schema';
+
+-- =========================
+-- Academy Batch 5 Phase 3: own domains
+-- =========================
+-- A member who already owns a domain can connect it (behind the billing_settings switch domain_byo_enabled, default
+-- false). Such a row has source = 'own': Stayful never buys, renews or charges it, and releasing it removes it from
+-- Vercel only. A bought row keeps the .co.uk rule; an own row may end .co.uk, .uk or .com (same label rule, punycode
+-- xn-- still refused). The Batch 33 name check above is added NOT VALID so a re-run of this file never fails on an
+-- existing .uk or .com row; the check below replaces it. Additive and safe to run twice.
+alter table public.website_domains add column if not exists source text not null default 'bought';
+alter table public.website_domains drop constraint if exists website_domains_source_check;
+alter table public.website_domains add constraint website_domains_source_check check (source in ('bought', 'own'));
+alter table public.website_domains drop constraint if exists website_domains_name_check;
+alter table public.website_domains add constraint website_domains_name_check
+  check (
+    name !~ '(^|\.)xn--'
+    and (
+      (source = 'bought' and name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.co\.uk$')
+      or (source = 'own' and name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.(co\.uk|uk|com)$')
+    )
+  );
+insert into public.billing_settings (key, value) values
+  ('domain_byo_enabled', 'false')
+on conflict (key) do nothing;
 
 notify pgrst, 'reload schema';

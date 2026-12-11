@@ -579,8 +579,8 @@ Academy members of every tier open Market Explorer and the Deal Feed from the ac
 - **Feeds stay full-only.** `member_status` keeps its meaning, so saved deal feeds are for full academy members only.
 - **`next` allowlist.** `src/lib/academy-link/handover-flow.ts` now also allows exactly `/markets` and `/deals`; anything else
   lands on `/deals/feeds`.
-- **Health.** `GET /api/health` returns exactly `{ok:true, contract:11}` (`src/lib/academy-link/health.ts`, pinned by a test; the contract was 10 for Batch 10 and is
-  now 11 for Academy Batch 5), no database or env read. The academy reads `contract` to decide whether to send `tier` and
+- **Health.** `GET /api/health` returns exactly `{ok:true, contract:12}` (`src/lib/academy-link/health.ts`, pinned by a test; the contract was 10 for Batch 10 and is
+  11 for Academy Batch 5, now 12 for its own domains), no database or env read. The academy reads `contract` to decide whether to send `tier` and
   `website_build`: never remove or lower it.
 - **Knowledge.** Draft `academy_intelligence_links` in `seed.ts` (no figure) and an "Academy links" line in `service-facts.ts`.
 
@@ -591,7 +591,7 @@ their details, then the three Facebook ads of the ad pack. Contract: `Stayful-tr
 (plan: `docs/build/batch-5-PLAN.md`). Code: `src/lib/academy-build/`, `src/app/academy/website/`, `src/app/admin/academy-builds/`.
 Schema: the "Academy Batch 5" block in `supabase/schema.sql`.
 
-- **Health and handover.** `/api/health` is now `{ok:true, contract:11}`; never lower it. The handover `next` allowlist also
+- **Health and handover.** `/api/health` is now `{ok:true, contract:12}` (12 adds the own-domain `domain` code, see Phase 3 below); never lower it. The handover `next` allowlist also
   allows exactly `/academy/website` and `/upgrade`. The academy's member answer carries `website_build` (`unlocked`, `held`,
   `locked`), cached on `academy_links.website_build` beside `member_status` (same 10 minute TTL, 24 h grace).
 - **Tables.** `academy_builds` (one row per academy member's build: `problem_code`, `ads_marked_live_at/by`,
@@ -623,3 +623,30 @@ Schema: the "Academy Batch 5" block in `supabase/schema.sql`.
   `leads.crm_pushed_at` are never written by any of this.
 - **Knowledge.** Three draft entries in `seed.ts` (`academy_build_what`, `academy_build_hold`, `academy_build_ads_live`), the
   `{academy_build_target_days}` placeholder in `placeholders.ts` and an "Academy website & ads" line in `service-facts.ts`.
+
+## Phase 3: own domains (Academy Batch 5, contract 12)
+
+BUILT, NOT LIVE-TESTED (fakes only; real Vercel and Openprovider never called). Code: `src/lib/domains/own-domain-run.ts`,
+`src/app/leads/setup/website/{OwnDomainForm,DnsRecords,DomainSection}.tsx`, `src/app/academy/domain/page.tsx`.
+
+- **Contract 12.** `/api/health` is `{ok:true, contract:12}` (never lower it). `build-status` also answers
+  `domain`: `none | choose | dns_needed | setting_up | live | waiting` (the `memberDomainView` kinds; codes only), and
+  `site_url` is `https://<domain>/` once the domain is live. `dns_needed` = an own (BYO) domain still `connecting`.
+- **Stayful-bought path.** A live Batch 5 site gets `choose` when a registrar is configured. Once its domain is live the ad
+  route is unchanged (`evaluateAcademyBuildEligibility`; the pinned `evaluateEligibility` is untouched) and the pack's
+  `/s/<slug>` ad link 301s to the domain through the existing host router.
+- **BYO switch.** `billing_settings.domain_byo_enabled` (default false, `DomainSettings.byoOn`, admin switch in
+  `DomainsPanel.tsx`). Off: no form, `connectOwnDomain` refuses. On: a member with a live site and no active domain row
+  types a name ending `.co.uk`, `.uk` or `.com`; it is added to Vercel (bare and `www`), a row is written
+  (`source='own'`, `connecting`) and the DNS records Vercel recommends are shown (read each visit, never stored). The cron's
+  existing `domainVerified` to `live` step and live email apply unchanged.
+- **`website_domains.source`** (`bought` default, `own`). **Never buy, renew or charge an own row**: `buy`, `renew`,
+  `decideRenewal` refuse it, `autoRenewVerdict` is `not_yet`, the cron skips it for held_cap, registering, renewals,
+  auto-renew and renew decisions (it still advances, resends the live email and flags stuck), `advance` and `release`
+  never ask for a registrar (release removes it from Vercel only). Names: `name.ts` `validOwnDomain`; bought rows stay
+  `.co.uk`. The schema block "Academy Batch 5 Phase 3: own domains" replaces `website_domains_name_check` per source.
+- **Hosts.** `classifyHost` / `siteNameFromHost` accept `.co.uk`, `.uk`, `.com` (and `www.`); `stayful.co.uk`,
+  `*.stayful.co.uk`, `stayful.com`, the app host stay `app`; `*.vercel.app` stays `other`. An unknown `.com` host is looked up
+  and then 404s.
+- **Handover.** `next` also allows exactly `/academy/domain`: it sends a member with a live site to `/leads/setup/website`
+  (the domain section) and anyone else to `/academy/website`.

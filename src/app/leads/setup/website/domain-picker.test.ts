@@ -13,7 +13,8 @@ test('the action finds the site from who is signed in and reads only the chosen 
   assert.match(actions, /const r = await websiteActor\(\);/);
   assert.match(actions, /chooseName\(\{ websiteId: r\.actor\.site\.id, name \}\)/);
   const reads = [...actions.matchAll(/formData\.get\(([^)]*)\)/g)].map((m) => m[1].trim());
-  assert.deepEqual(reads, ["'name'"]);
+  // Two actions (choose a suggested name; connect a domain the member already owns): each reads the one field.
+  assert.deepEqual(reads, ["'name'", "'name'"]);
   assert.doesNotMatch(actions, /formData\.(getAll|entries|keys|values)|Object\.fromEntries\(formData/);
   assert.doesNotMatch(actions, /websiteId:\s*(formData|String\(|name\b|slug)/);
   assert.doesNotMatch(actions, /slug|siteById|liveSiteBySlug|ownSite\(/);
@@ -62,4 +63,23 @@ test('refusals read as plain sentences, and an unknown reason is a generic one',
     assert.ok(t.length > 10 && /[.]$/.test(t), r);
     assert.doesNotMatch(t, /offer_expired|not_offered|cannot_choose|registrar/);
   }
+});
+
+test('Academy Batch 5 Phase 3: the own-domain action finds the site from who is signed in, reads only the typed name, and the form posts one field', () => {
+  assert.match(actions, /connectOwnDomain\(\{ store: createLiveStore\(\), vercel: \(\) => getVercel\(\), appHost: appHostOf\(process\.env\.NEXT_PUBLIC_SITE_URL\) \}, \{ websiteId: r\.actor\.site\.id, name \}\)/);
+  const form = code(read('./OwnDomainForm.tsx'));
+  assert.equal([...form.matchAll(/name="/g)].length, 1, 'one posted field');
+  assert.doesNotMatch(form, /type="hidden"/);
+  // Phone friendly: a 16px (text-base) input and a 44px+ tap target; no registrar or price words.
+  assert.match(form, /text-base/);
+  assert.match(form, /min-h-11/);
+  assert.doesNotMatch(form, /£|price|pence|registrar|cost/i);
+  const section = code(read('./DomainSection.tsx'));
+  assert.match(section, /settings\.byoOn && !row \? <OwnDomainForm \/> : null/);
+  assert.match(section, /case "dns_needed":/);
+  assert.match(section, /<DnsRecords name=\{view\.name\} records=\{view\.records\} \/>/);
+  const dns = read('./DnsRecords.tsx');
+  assert.match(dns, /Sign in where you bought the domain/);
+  assert.match(dns, /It can take up to a day/);
+  assert.match(dns, /overflow-x-auto/);
 });

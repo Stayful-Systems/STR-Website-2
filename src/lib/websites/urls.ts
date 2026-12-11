@@ -9,7 +9,7 @@
  * Pure: no network, no database, no server-only.
  */
 import { siteUrl } from '../url.ts';
-import { CO_UK_NAME } from '../domains/name.ts';
+import { isOwnDomainName } from '../domains/name.ts';
 import type { SiteRef } from './types.ts';
 
 export const SITE_PREFIX = '/s';
@@ -21,11 +21,11 @@ export const SITE_PREFIX = '/s';
  */
 export const CUSTOM_DOMAINS_ON = true;
 
-/** The custom domain in use, or null. Only a plain <label>.co.uk counts: a stored value that is anything else is ignored. */
+/** The custom domain in use, or null. Only a plain <label>.co.uk, .uk or .com counts: a stored value that is anything else is ignored. */
 export function siteDomain(site: SiteRef): string | null {
   if (!CUSTOM_DOMAINS_ON) return null;
   const d = (site.domain ?? '').trim().toLowerCase();
-  return CO_UK_NAME.test(d) ? d : null;
+  return isOwnDomainName(d) ? d : null;
 }
 
 /** The site's own root: "/s/acme" today, "" on a custom domain. */

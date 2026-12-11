@@ -75,7 +75,10 @@ export async function plan(deps: CronDeps): Promise<Plan> {
   const today = ukDay(now);
   const staleBefore = now.getTime() - REGISTERING_RESUME_MINUTES * 60_000;
 
-  const live = rows.filter((r) => r.status === 'live');
+  // Academy Batch 5 Phase 3: a member's own domain (source 'own') is never bought, resumed, renewed or charged.
+  // It only advances (connecting -> live), gets its live email again, and can be flagged as stuck.
+  const ours = rows.filter((r) => r.source !== 'own');
+  const live = ours.filter((r) => r.status === 'live');
   const autoRenew: DomainRow[] = [];
   for (const r of live) {
     const d = daysToExpiry(r.expiresAt, now);
@@ -86,10 +89,10 @@ export async function plan(deps: CronDeps): Promise<Plan> {
   }
 
   return {
-    heldCap: rows.filter((r) => r.status === 'held_cap' && ukDay(new Date(r.stateChangedAt)) < today),
-    registering: rows.filter((r) => r.status === 'registering' && new Date(r.updatedAt).getTime() < staleBefore),
+    heldCap: ours.filter((r) => r.status === 'held_cap' && ukDay(new Date(r.stateChangedAt)) < today),
+    registering: ours.filter((r) => r.status === 'registering' && new Date(r.updatedAt).getTime() < staleBefore),
     connecting: rows.filter((r) => r.status === 'connecting'),
-    resendEmail: live.filter((r) => r.lastError === 'email_not_sent'),
+    resendEmail: rows.filter((r) => r.status === 'live' && r.lastError === 'email_not_sent'),
     stuck: rows.filter((r) => isStuck(r.status, r.stateChangedAt, now) && (!r.stuckAlertedAt || r.stuckAlertedAt < r.stateChangedAt)),
     renewalWindow: live.filter((r) => inRenewalWindow(r.status, r.expiresAt, now) && r.expiresAt && r.renewalAlertedFor !== renewalPeriod(r.expiresAt)),
     autoRenew,

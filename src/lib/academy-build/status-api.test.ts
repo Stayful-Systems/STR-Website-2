@@ -43,8 +43,8 @@ test('an unset or short secret is a plain 404', async () => {
 });
 
 test('the body must hold an academy_user_id; the answer is the read, errors are codes', async () => {
-  const deps = { statusFor: async () => ({ stage: 'building' as const, paid_plan: false }) };
-  assert.deepEqual(await handleBuildStatus({ academy_user_id: ID }, deps), { status: 200, body: { stage: 'building', paid_plan: false } });
+  const deps = { statusFor: async () => ({ stage: 'building' as const, domain: 'none' as const, paid_plan: false }) };
+  assert.deepEqual(await handleBuildStatus({ academy_user_id: ID }, deps), { status: 200, body: { stage: 'building', domain: 'none', paid_plan: false } });
   for (const bad of [null, {}, { academy_user_id: 5 }, { academy_user_id: 'nope' }]) assert.equal((await handleBuildStatus(bad, deps)).status, 400);
   const failing = await handleBuildStatus({ academy_user_id: ID }, { statusFor: async () => { throw new Error('x@y.z'); } });
   assert.deepEqual(failing, { status: 500, body: { ok: false, code: 'unavailable' } });

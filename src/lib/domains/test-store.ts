@@ -50,6 +50,10 @@ export class MemoryStore implements DomainStore {
     return [...this.domains.values()].find((d) => d.websiteId === websiteId && d.status !== 'released') ?? null;
   }
 
+  async domainByName(name: string) {
+    return [...this.domains.values()].find((d) => d.name === name && d.status !== 'released') ?? null;
+  }
+
   async releasedBefore(websiteId: string) {
     return [...this.domains.values()].some((d) => d.websiteId === websiteId && d.status === 'released');
   }
@@ -63,9 +67,23 @@ export class MemoryStore implements DomainStore {
     if (this.clash(r.name, r.websiteId)) throw new StoreConflict();
     const now = this.clock().toISOString();
     const row: DomainRow = {
-      id: `dom-${++this.seq}`, websiteId: r.websiteId, ownerId: r.ownerId, name: r.name, status: 'awaiting_admin', registrar: null, registrarRef: null,
+      id: `dom-${++this.seq}`, websiteId: r.websiteId, ownerId: r.ownerId, name: r.name, status: 'awaiting_admin', source: 'bought', registrar: null, registrarRef: null,
       costPence: r.costPence, boughtAt: null, expiresAt: null, renewAllowed: true, renewDecision: null, renewDecidedBy: null, renewDecidedAt: null,
       dnsSetAt: null, vercelAddedAt: null, httpsOkAt: null, liveAt: null, attempts: 0, lastError: null, stuckAlertedAt: null, renewalAlertedFor: null, autoRenewAlertedFor: null,
+      stateChangedAt: now, createdAt: now, updatedAt: now,
+    };
+    this.domains.set(row.id, row);
+    return { ...row };
+  }
+
+  async insertOwnDomain(r: { websiteId: string; ownerId: string; name: string }) {
+    this.writes.push('insertOwnDomain');
+    if (this.clash(r.name, r.websiteId)) throw new StoreConflict();
+    const now = this.clock().toISOString();
+    const row: DomainRow = {
+      id: `dom-${++this.seq}`, websiteId: r.websiteId, ownerId: r.ownerId, name: r.name, status: 'connecting', source: 'own', registrar: null, registrarRef: null,
+      costPence: null, boughtAt: null, expiresAt: null, renewAllowed: true, renewDecision: null, renewDecidedBy: null, renewDecidedAt: null,
+      dnsSetAt: null, vercelAddedAt: now, httpsOkAt: null, liveAt: null, attempts: 0, lastError: null, stuckAlertedAt: null, renewalAlertedFor: null, autoRenewAlertedFor: null,
       stateChangedAt: now, createdAt: now, updatedAt: now,
     };
     this.domains.set(row.id, row);

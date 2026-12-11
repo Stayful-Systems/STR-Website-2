@@ -8,22 +8,27 @@
  *   setting_up   bought; DNS, Vercel and HTTPS are under way ("usually under an hour")
  *   live         working at https://<name>
  *   waiting      waiting for Stayful (auto-buy off, the daily limit, or a problem the admin will see)
+ *   dns_needed   the member's OWN domain, connecting: they add the DNS records at their registrar (Academy Batch 5 Phase 3)
  *   none         nothing to show (not live yet, released, or no registrar set up)
  *
  * Pure: no network, no database, no server-only.
  */
-import type { DomainStatus } from './types.ts';
+import type { DnsRecord } from './own-domain-run.ts';
+import type { DomainSource, DomainStatus } from './types.ts';
 
 export type MemberDomainView =
   | { kind: 'choose'; again: boolean }
   | { kind: 'setting_up'; name: string }
+  | { kind: 'dns_needed'; name: string; records: DnsRecord[] }
   | { kind: 'live'; address: string }
   | { kind: 'waiting'; name: string }
   | { kind: 'none' };
 
 export interface MemberDomainFacts {
   siteStatus: string;
-  row: { status: DomainStatus; name: string } | null;
+  row: { status: DomainStatus; name: string; source?: DomainSource } | null;
+  /** The DNS records for an own domain in connecting (read by the server component from Vercel); [] when unknown. */
+  records?: DnsRecord[];
   /** A domain of this site was released before. */
   releasedBefore: boolean;
   /** Buying is set up (a registrar is configured), so there is something to offer. */
@@ -37,8 +42,9 @@ export function memberDomainView(f: MemberDomainFacts): MemberDomainView {
     case 'needs_choice':
       return f.buyingOn ? { kind: 'choose', again: true } : { kind: 'none' };
     case 'registering':
-    case 'connecting':
       return { kind: 'setting_up', name: f.row.name };
+    case 'connecting':
+      return f.row.source === 'own' ? { kind: 'dns_needed', name: f.row.name, records: f.records ?? [] } : { kind: 'setting_up', name: f.row.name };
     case 'live':
       return { kind: 'live', address: `https://${f.row.name}/` };
     case 'awaiting_admin':

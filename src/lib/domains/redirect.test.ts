@@ -19,7 +19,7 @@ test('our own hosts are never a customer site: *.stayful.co.uk and the NEXT_PUBL
 
 test('any other .co.uk host is a site candidate; everything else is the app as usual', () => {
   for (const h of ['harbourmanagement.co.uk', 'www.harbourmanagement.co.uk', 'x.co.uk', 'a.b.co.uk', 'harbourmanagement.co.uk:443']) assert.equal(classifyHost(h, APP), 'site', h);
-  for (const h of ['localhost', 'localhost:3000', '127.0.0.1', '10.0.0.1:3000', 'str-website-2.vercel.app', 'harbourmanagement.com', 'harbourmanagement.uk', 'co.uk.evil.com', 'evil.com', '']) assert.equal(classifyHost(h, APP), 'other', h);
+  for (const h of ['localhost', 'localhost:3000', '127.0.0.1', '10.0.0.1:3000', 'str-website-2.vercel.app', 'my-branch-str-website-2.vercel.app', 'harbourmanagement.vercel.app', 'harbourmanagement.org', 'harbourmanagement.net', 'evil.io', '']) assert.equal(classifyHost(h, APP), 'other', h);
   assert.equal(classifyHost(undefined, APP), 'other');
   assert.equal(classifyHost('evilstayful.co.uk', APP), 'site', 'a lookalike is not ours: it is a site candidate, and the database will not know it');
   assert.equal(classifyHost('stayful.co.uk.evil.co.uk', APP), 'site');
@@ -28,7 +28,7 @@ test('any other .co.uk host is a site candidate; everything else is the app as u
 test('a site host name is a plain <label>.co.uk, with or without www', () => {
   assert.equal(siteNameFromHost('harbourmanagement.co.uk'), 'harbourmanagement.co.uk');
   assert.equal(siteNameFromHost('WWW.Harbourmanagement.co.uk:443'), 'harbourmanagement.co.uk');
-  for (const bad of ['a.b.co.uk', 'co.uk', '-x.co.uk', 'x.com', 'evil.com/x.co.uk', '', null]) assert.equal(siteNameFromHost(bad), null, String(bad));
+  for (const bad of ['a.b.co.uk', 'a.b.com', 'co.uk', 'com', '-x.co.uk', 'x.org', 'x.vercel.app', 'evil.com/x.co.uk', 'co.uk.evil.com', '', null]) assert.equal(siteNameFromHost(bad), null, String(bad));
 });
 
 test('a site host serves the home page, the fixed pages, areas and robots.txt, rewritten under /s/<slug>', () => {
@@ -105,7 +105,7 @@ test('//evil.com, https://evil, %2f%2f, a backslash or a bad domain from the dat
     assert.ok(t === null || new URL(t).pathname === '/', q);
   }
   // The domain from the database must be a plain <label>.co.uk, or nothing is built.
-  for (const d of ['evil.com', 'evil.com/', 'https://evil.co.uk', 'evil.co.uk/x', 'evil.co.uk\n', 'a.b.co.uk', 'www.evil.co.uk', '-x.co.uk', 'x.co.uk@evil.com', 'x.co.uk:80', 'x.co.uk#', 'x.co.uk?x', 'EVIL.co.uk', '', null, undefined, 42, '//evil.co.uk', 'xn--x.co.uk.evil.com']) {
+  for (const d of ['evil.com/', 'https://evil.co.uk', 'evil.co.uk/x', 'evil.co.uk\n', 'a.b.co.uk', 'www.evil.co.uk', '-x.co.uk', 'x.co.uk@evil.com', 'x.co.uk:80', 'x.co.uk#', 'x.co.uk?x', 'EVIL.co.uk', '', null, undefined, 42, '//evil.co.uk', 'xn--x.co.uk.evil.com']) {
     const t = tempAddressTarget('/s/harbour', '', d);
     if (d === 'xn--x.co.uk.evil.com') assert.equal(t, null, String(d));
     else assert.equal(t, null, String(d));
@@ -126,4 +126,30 @@ test('parseTempAddress reads only /s/<slug> and its known pages', () => {
   assert.equal(parseTempAddress('/s/harbour/robots.txt'), null);
   assert.equal(parseTempAddress('/api/s/harbour/lead'), null);
   assert.equal(parseTempAddress('/harbour'), null);
+});
+
+// ── Academy Batch 5 Phase 3: a member's own domain may end .co.uk, .uk or .com ──
+
+test('own domains: .co.uk, .uk and .com hosts (with or without www) are site candidates', () => {
+  for (const h of ['harbour.co.uk', 'harbour.uk', 'harbour.com', 'www.harbour.com', 'www.harbour.uk', 'HARBOUR.COM:443', 'harbour.com.']) assert.equal(classifyHost(h, APP), 'site', h);
+  assert.equal(siteNameFromHost('harbour.com'), 'harbour.com');
+  assert.equal(siteNameFromHost('www.harbour.com'), 'harbour.com');
+  assert.equal(siteNameFromHost('WWW.Harbour.UK:443'), 'harbour.uk');
+  assert.equal(siteNameFromHost('www.harbour.co.uk'), 'harbour.co.uk');
+});
+
+test('own domains: our own hosts stay the app, and *.vercel.app stays other', () => {
+  for (const h of ['stayful.co.uk', 'www.stayful.co.uk', 'intelligence.stayful.co.uk', 'stayful.com', 'www.stayful.com', 'app.stayful.com']) assert.equal(classifyHost(h, APP), 'app', h);
+  // The app host may itself be a .com or .uk: it is checked before anything is a site.
+  assert.equal(classifyHost('app.example.com', 'app.example.com'), 'app');
+  assert.equal(classifyHost('portal.example.uk:3000', 'portal.example.uk'), 'app');
+  for (const h of ['str-website-2.vercel.app', 'harbour-com.vercel.app', 'harbour.com.vercel.app']) assert.equal(classifyHost(h, APP), 'other', h);
+  assert.equal(classifyHost('localhost', APP), 'other');
+  assert.equal(classifyHost('127.0.0.1:3000', APP), 'other');
+});
+
+test('own domains: the redirect target accepts a .com or .uk domain from the database, and nothing else', () => {
+  assert.equal(tempAddressTarget('/s/harbour/fees', '?utm_source=x', 'harbour.com'), 'https://harbour.com/fees?utm_source=x');
+  assert.equal(tempAddressTarget('/s/harbour', '', 'harbour.uk'), 'https://harbour.uk/');
+  for (const d of ['harbour.org', 'a.harbour.com', 'www.harbour.com', 'harbour.com/x', 'harbour.com:80', 'harbour.vercel.app']) assert.equal(tempAddressTarget('/s/harbour', '', d), null, d);
 });

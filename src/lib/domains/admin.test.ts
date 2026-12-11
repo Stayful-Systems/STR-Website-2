@@ -237,9 +237,9 @@ test('the panel offers Run only after a passing dry run for the same input', () 
   // Settings: Save appears only for exactly the value the dry run passed for.
   assert.match(panel, /setDryFor\(r\.canRun \? value : null\)/);
   assert.match(panel, /\{dryFor === value \? \(/);
-  // The three settings are the fixed DOMAIN_KEYS map: no free-text key.
+  // The settings are the fixed DOMAIN_KEYS map: no free-text key.
   const keys = [...panel.matchAll(/key: DOMAIN_KEYS\.(\w+)/g)].map((m) => m[1]);
-  assert.deepEqual(keys, ['autoBuy', 'dailySpendCapPence', 'chargeOn']);
+  assert.deepEqual(keys, ['autoBuy', 'dailySpendCapPence', 'chargeOn', 'byoOn']);
   assert.doesNotMatch(panel, /name="key"|setKey|<input[^>]*key/);
 });
 

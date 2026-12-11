@@ -105,10 +105,14 @@ export interface DomainStore {
   domain(id: string): Promise<DomainRow | null>;
   /** The site's domain row that is not released, or null. */
   domainForSite(websiteId: string): Promise<DomainRow | null>;
+  /** Academy Batch 5 Phase 3: the active (not released) domain row with this exact name, or null. */
+  domainByName(name: string): Promise<DomainRow | null>;
   /** Has this site ever had a domain released (so Stayful, not the member, decides whether it gets another)? */
   releasedBefore(websiteId: string): Promise<boolean>;
   /** A new row, awaiting_admin. Throws StoreConflict when the site or the name already has an active one. */
   insertDomain(row: { websiteId: string; ownerId: string; name: string; costPence: number }): Promise<DomainRow>;
+  /** Academy Batch 5 Phase 3: a member's own domain, source 'own', already connecting with Vercel added. Same StoreConflict rule. */
+  insertOwnDomain(row: { websiteId: string; ownerId: string; name: string }): Promise<DomainRow>;
   /**
    * Apply a patch only if the row still matches the guard (status in `from`, updated_at equal): the new row, or
    * null when it no longer matches. state_changed_at moves only when the status really changes. Throws StoreConflict on a unique clash.
@@ -348,6 +352,8 @@ export function createDomainEngine(deps: DomainDeps) {
   async function buy(id: string, opts: RunOptions = {}): Promise<RunResult> {
     const row = await store.domain(id);
     if (!row) return result(null, 'not_found', false);
+    // Never buy a member's own domain.
+    if (row.source === 'own') return result(row, 'own_domain', false);
     if (!BUYABLE.includes(row.status)) return result(row, 'bad_status', false);
     const settings = await store.settings();
     if (row.status === 'awaiting_admin' && !settings.autoBuy && !opts.admin) return result(row, 'waiting_admin', true);
@@ -469,6 +475,12 @@ export function createDomainEngine(deps: DomainDeps) {
 
     if (opts.dryRun) {
       const steps: StepPlan[] = [];
+      if (row.source === 'own') {
+        if (!row.vercelAddedAt) steps.push({ step: 'Vercel', detail: `Add ${row.name} and www.${row.name} to the project.` });
+        steps.push({ step: 'HTTPS', detail: `The member sets the DNS records at their own registrar. Wait for Vercel to show ${row.name} set up and verified, then fetch https://${row.name}/ and expect 200 with the company name.` });
+        steps.push({ step: 'Live', detail: `Set the website's address to ${row.name}, mark it live and email the member once. The registrar is never called.` });
+        return { ok: true, status: row.status, outcome: 'dry_run', dryRun: true, steps };
+      }
       if (!row.dnsSetAt) steps.push({ step: 'DNS', detail: `Read Vercel's recommended values and set the A record at the root and a CNAME for www on ${row.name}.` });
       if (!row.vercelAddedAt) steps.push({ step: 'Vercel', detail: `Add ${row.name} to the project, then www.${row.name} as a 308 redirect to it.` });
       if (!row.httpsOkAt) steps.push({ step: 'HTTPS', detail: `Wait for Vercel to show ${row.name} set up and verified, then fetch https://${row.name}/ and expect 200 with the company name.` });
@@ -476,10 +488,12 @@ export function createDomainEngine(deps: DomainDeps) {
       return { ok: true, status: row.status, outcome: 'dry_run', dryRun: true, steps };
     }
 
-    let reg: Registrar;
+    const own = row.source === 'own';
+    let reg: Registrar | null = null;
     let vercel: VercelDomains;
     try {
-      reg = deps.registrar();
+      // An own domain never touches the registrar: its DNS is the member's.
+      if (!own) reg = deps.registrar();
       vercel = deps.vercel();
     } catch {
       return result(row, 'not_configured', false);
@@ -494,7 +508,7 @@ export function createDomainEngine(deps: DomainDeps) {
     };
 
     try {
-      if (!cur.dnsSetAt) {
+      if (!own && reg && !cur.dnsSetAt) {
         const cfg = await vercel.domainConfig(cur.name);
         const ip = cfg.recommendedIPv4[0];
         const cname = cfg.recommendedCNAME;
@@ -562,7 +576,8 @@ export function createDomainEngine(deps: DomainDeps) {
     const row = await store.domain(id);
     if (!row) return result(null, 'not_found', false);
     if (row.status !== 'failed') return result(row, 'bad_status', false);
-    const bought = Boolean(row.boughtAt || row.registrarRef);
+    // An own domain was never bought: a retry only puts it back to connecting.
+    const bought = row.source === 'own' || Boolean(row.boughtAt || row.registrarRef);
     if (opts.dryRun) {
       const inner = bought ? await advance(id, { dryRun: true }).catch(() => null) : null;
       return {
@@ -590,14 +605,14 @@ export function createDomainEngine(deps: DomainDeps) {
     const row = await store.domain(id);
     if (!row) return result(null, 'not_found', false);
     if (!RELEASABLE.includes(row.status)) return result(row, 'bad_status', false);
-    const bought = row.status !== 'awaiting_admin' && row.status !== 'held_cap' && row.status !== 'needs_choice' && Boolean(row.registrarRef || row.boughtAt || row.vercelAddedAt || row.dnsSetAt);
+    const bought = row.status !== 'awaiting_admin' && row.status !== 'held_cap' && row.status !== 'needs_choice' && Boolean(row.source === 'own' || row.registrarRef || row.boughtAt || row.vercelAddedAt || row.dnsSetAt);
 
     if (opts.dryRun) {
       const steps: StepPlan[] = bought
         ? [
             { step: 'Vercel', detail: `Remove www.${row.name}, then ${row.name}, from the project (already gone counts as done). If Vercel refuses, stop: the registrar is not touched.` },
             { step: 'Website', detail: "Clear the website's own address; its /s/<slug> address works again." },
-            { step: 'Registrar', detail: opts.registrar === false ? 'The domain has left our account: no registrar call.' : `Turn auto-renew off. ${row.name} stays Stayful's until it expires: a .co.uk cannot be refunded.` },
+            { step: 'Registrar', detail: row.source === 'own' ? 'This is the member’s own domain: the registrar is never called.' : opts.registrar === false ? 'The domain has left our account: no registrar call.' : `Turn auto-renew off. ${row.name} stays Stayful's until it expires: a .co.uk cannot be refunded.` },
             { step: 'Done', detail: 'Mark the domain released.' },
           ]
         : [{ step: 'Cancel', detail: `Nothing was bought for ${row.name}: mark it released.` }];
@@ -612,7 +627,7 @@ export function createDomainEngine(deps: DomainDeps) {
     let reg: Registrar | null = null;
     let vercel: VercelDomains;
     try {
-      if (opts.registrar !== false) reg = deps.registrar();
+      if (opts.registrar !== false && row.source !== 'own') reg = deps.registrar();
       vercel = deps.vercel();
     } catch {
       return result(row, 'not_configured', false);
@@ -656,6 +671,7 @@ export function createDomainEngine(deps: DomainDeps) {
   async function renew(id: string, opts: RunOptions = {}): Promise<RunResult> {
     const row = await store.domain(id);
     if (!row) return result(null, 'not_found', false);
+    if (row.source === 'own') return result(row, 'own_domain', false);
     if (row.status !== 'live' || !row.expiresAt) return result(row, 'bad_status', false);
     const pence = row.costPence;
     if (!priceAllowed(pence, DOMAIN_MAX_PRICE_PENCE)) return result(row, 'no_price', false);
@@ -713,6 +729,7 @@ export function createDomainEngine(deps: DomainDeps) {
   async function decideRenewal(id: string, decision: RenewDecision, adminId: string | null, opts: RunOptions = {}): Promise<RunResult> {
     const row = await store.domain(id);
     if (!row) return result(null, 'not_found', false);
+    if (row.source === 'own') return result(row, 'own_domain', false);
     if (row.status !== 'live') return result(row, 'bad_status', false);
     if (opts.dryRun) return { ok: true, status: row.status, outcome: 'dry_run', dryRun: true, steps: [{ step: 'Decision', detail: decision === 'renew' ? `Renew ${row.name} at the next cron run.` : `Do not renew ${row.name}: it lapses at expiry.` }] };
     const next = await store.updateDomain(row.id, { renewDecision: decision, renewDecidedBy: adminId, renewDecidedAt: iso(deps.now()) });
@@ -721,6 +738,8 @@ export function createDomainEngine(deps: DomainDeps) {
 
   /** Whether the 7-day rule would renew this domain now, with the site's current standing. */
   async function autoRenewVerdict(row: DomainRow) {
+    // A member's own domain is never renewed by us.
+    if (row.source === 'own') return 'not_yet' as const;
     const site = await store.site(row.websiteId);
     return autoRenewRule({ status: row.status, expiresAt: row.expiresAt, renewDecision: row.renewDecision, siteLive: site?.status === 'live', renewAllowed: row.renewAllowed }, deps.now());
   }
