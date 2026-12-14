@@ -9,7 +9,9 @@ import { ACCESS_COLUMNS } from '../access.ts';
  */
 const sql = readFileSync(new URL('../../../supabase/schema.sql', import.meta.url), 'utf8');
 const start = sql.indexOf('-- Batch 69: SI member ads, Part A (ad report accounts, blocks, slots)');
-const section = start === -1 ? '' : sql.slice(start);
+// Later blocks (Academy Batch 17 onward) are their own sections, so this one stops where they start.
+const laterBlock = sql.indexOf('\n-- =========================\n-- Academy Batch 17', start + 1);
+const section = start === -1 ? '' : sql.slice(start, laterBlock === -1 ? undefined : laterBlock);
 
 const TABLES = ['ad_report_accounts', 'ad_report_blocks', 'ad_report_slots', 'ad_report_leads', 'ad_report_alerts'];
 

@@ -135,7 +135,9 @@ test('re-run guards: the same unique and check constraint names are not added tw
 
 // ── Academy Batch 5 Phase 3: own domains ──
 const p3start = sql.indexOf('-- Academy Batch 5 Phase 3: own domains');
-const phase3 = p3start === -1 ? '' : sql.slice(p3start);
+// Later blocks (Academy Batch 17 onward) are their own sections, so this one stops where they start.
+const p3end = sql.indexOf('\n-- =========================\n-- Academy Batch 17', p3start + 1);
+const phase3 = p3start === -1 ? '' : sql.slice(p3start, p3end === -1 ? undefined : p3end);
 
 test('Phase 3: the block is last, the source column defaults to bought, and the name check is per source', () => {
   assert.ok(phase3.length > 0, 'no "Academy Batch 5 Phase 3: own domains" block');
