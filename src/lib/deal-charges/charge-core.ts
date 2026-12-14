@@ -25,6 +25,10 @@ export interface ChargeRow {
   attempt: number;
   failureCode: string | null;
   createdAt: string;
+  /** Phase 5: what the charge was for (deal kind: the deal; analyser kind: the property key). */
+  dealId?: string | null;
+  propertyKey?: string | null;
+  alertedAt?: string | null;
 }
 
 export type ChargePatch = Partial<{
@@ -34,6 +38,8 @@ export type ChargePatch = Partial<{
   attempt: number;
   chargedAt: string | null;
   refundedAt: string | null;
+  fulfilledAt: string | null;
+  refundReason: string | null;
   customerId: string | null;
   paymentMethodId: string | null;
 }>;
@@ -262,10 +268,12 @@ export async function webhookRefunded(store: ChargeStore, chargeId: string, now:
   return 'deal charge refunded';
 }
 
-export async function webhookDisputed(store: ChargeStore, chargeId: string): Promise<string> {
+export async function webhookDisputed(store: ChargeStore, chargeId: string, onDisputed?: (chargeId: string) => Promise<void>): Promise<string> {
   const row = await store.get(chargeId);
   if (!row) return 'no charge row';
   if (row.status === 'refunded' || row.status === 'disputed') return `deal charge stays ${row.status}`;
   await store.update(row.id, { status: 'disputed' });
+  // The alert goes out once: only the call that changed the row sends it. A failed alert never fails the webhook.
+  if (onDisputed) await onDisputed(row.id).catch(() => {});
   return 'deal charge disputed';
 }

@@ -23,10 +23,11 @@ import {
   type ChargeStore,
   type ChargeUse,
 } from './charge-core';
+import { alertDealCharge } from './alerts-server';
 import { runReconcile, type ReconcileDeps, type ReconcileResult } from './reconcile';
 
 const COLS =
-  'id, user_id, kind, status, total_pence, net_pence, vat_pence, stripe_customer_id, payment_method_id, payment_intent_id, attempt, failure_code, created_at';
+  'id, user_id, kind, status, total_pence, net_pence, vat_pence, stripe_customer_id, payment_method_id, payment_intent_id, attempt, failure_code, created_at, deal_id, property_key, alerted_at';
 
 type Raw = {
   id: string;
@@ -42,6 +43,9 @@ type Raw = {
   attempt: number;
   failure_code: string | null;
   created_at: string;
+  deal_id: string | null;
+  property_key: string | null;
+  alerted_at: string | null;
 };
 
 const rowOf = (r: Raw): ChargeRow => ({
@@ -58,6 +62,9 @@ const rowOf = (r: Raw): ChargeRow => ({
   attempt: r.attempt,
   failureCode: r.failure_code,
   createdAt: r.created_at,
+  dealId: r.deal_id,
+  propertyKey: r.property_key,
+  alertedAt: r.alerted_at,
 });
 
 const COLUMN: Record<keyof ChargePatch, string> = {
@@ -67,6 +74,8 @@ const COLUMN: Record<keyof ChargePatch, string> = {
   attempt: 'attempt',
   chargedAt: 'charged_at',
   refundedAt: 'refunded_at',
+  fulfilledAt: 'fulfilled_at',
+  refundReason: 'refund_reason',
   customerId: 'stripe_customer_id',
   paymentMethodId: 'payment_method_id',
 };
@@ -157,7 +166,8 @@ export function liveDealChargeWebhook() {
     paid: (chargeId: string, pi: { id: string; amount: number }) => webhookPaid(store, chargeId, pi, new Date()),
     failed: (chargeId: string, code: string) => webhookFailed(store, chargeId, code),
     refunded: (chargeId: string) => webhookRefunded(store, chargeId, new Date()),
-    disputed: (chargeId: string) => webhookDisputed(store, chargeId),
+    // The admin hears of a dispute once: only the webhook call that moved the row to 'disputed' sends the email.
+    disputed: (chargeId: string) => webhookDisputed(store, chargeId, async (id) => void (await alertDealCharge('disputed', id))),
   };
 }
 

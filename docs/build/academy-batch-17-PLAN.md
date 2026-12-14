@@ -109,13 +109,13 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 
   Notes: chargeUse/retryCharge in charge-core/charge-server; deal-live check mirrors open.ts via loadDealById (retired, pending_verify, pending_check = deal_gone). member_payments row id 'pi:<id>', kind deal_charge (PaymentKind + funnel reason 'topup' added). Webhook: paid/failed/refunded/disputed. Dispute ALERT not built yet: Phase 5 adds it with the fulfil-failed alert. Cron /api/internal/deal-charges */10 (reconcile only; Phase 5 adds fulfilment retry).
 
-- [ ] **Phase 5 – Fulfilment** (STR; deps P4). When `deal_charge_enabled` is on:
+- [x] **Phase 5 – Fulfilment** (STR; deps P4). When `deal_charge_enabled` is on:
 - `openDeal` + full analysis and `/api/analyse` take `paidByCharge` and skip credit (house spend). This is called, not changed, for the credit path.
 - Already opened or a full report done (any old price) → unlocked, no charge. Opened at the old price without a report → one £3.50 for the report.
 - `fulfil_failed` is retried by the cron; the admin gets an email on the first failure, claimed once.
 - Check: `npm test -- marketplace analysis deal-charges`.
 
-  Notes:
+  Notes: `paidByCharge` on openDeal/startDealAnalysis/runDealAnalysis = house spend (houseSpend in paid.ts). /api/analyse: 409 already_reported inside reuse days, 402 payment_required with no paid charge; pay first via /api/analyse/pay. Analyser property key = address+postcode+bedrooms (analyser-key.ts). Fulfil tries counted as failure_code fulfil:n; a paid analyser charge undelivered after 30 min becomes fulfil_failed with one admin alert. Screens (Phase 6) must call payForDealAction / cardForConfirmAction and /api/analyse/pay.
 
 - [ ] **Phase 6 – Screens** (STR; deps P5). A confirm bottom sheet on the deal page and the analyser, an add-card step ("Add your card. Nothing is charged until you confirm."), decline/SCA/cap messages, and a phone-first layout.
 - Check: `npm run lint && npm run typecheck && npm run build` and a Playwright run at 375 and 1280 with Stripe stubbed.
