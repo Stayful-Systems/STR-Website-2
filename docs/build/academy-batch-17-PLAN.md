@@ -68,7 +68,7 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 
   Notes:
 
-- [ ] **Phase 1 – Schema, settings, rules** (STR). Files:
+- [x] **Phase 1 – Schema, settings, rules** (STR). Files:
 - `supabase/schema.sql`: a new "Academy Batch 17: deal charges" block at the end.
   - Table `deal_charges`: user, kind `deal|analyser`, deal_id / property_key, status `pending|requires_action|failed|succeeded|fulfilled|fulfil_failed|refunded`, net/vat/total pence, payer `academy|intelligence`, customer, pm, PI id, attempt, failure_code, timestamps.
   - Unique index: one live charge per (user, deal) and per (user, property_key, reuse window).
@@ -81,7 +81,7 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
   - Confirm wording: "This costs £3.50, charged to Visa ending 4242. Continue?" With VAT on: "This costs £3.50 + VAT (£4.20), …".
 - Check: `npm test -- deal-charges && npm run typecheck`, plus the schema smoke test in `supabase/tests`.
 
-  Notes:
+  Notes: schema block appended (not yet run on any database: no local Supabase in this session). deal_id is uuid; user_id references profiles. Static schema test in src/lib/deal-charges/schema.test.ts.
 
 - [ ] **Phase 2 – Handover contract 13** (academy + STR; deps P1).
 - Academy `src/app/api/internal/intelligence/member/route.ts` (+ test): when Intelligence advertises contract ≥13 and status is active, the answer adds `stripe: {account, customer_id}`. `account` comes from the academy's Stripe key (cached); `customer_id` from `memberships.stripe_customer_id`. No academy migration (0060 stays unused). Nothing else in the academy changes.
