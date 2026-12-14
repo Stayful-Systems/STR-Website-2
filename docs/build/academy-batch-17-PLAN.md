@@ -83,13 +83,13 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 
   Notes: schema block appended (not yet run on any database: no local Supabase in this session). deal_id is uuid; user_id references profiles. Static schema test in src/lib/deal-charges/schema.test.ts.
 
-- [ ] **Phase 2 – Handover contract 13** (academy + STR; deps P1).
+- [x] **Phase 2 – Handover contract 13** (academy + STR; deps P1).
 - Academy `src/app/api/internal/intelligence/member/route.ts` (+ test): when Intelligence advertises contract ≥13 and status is active, the answer adds `stripe: {account, customer_id}`. `account` comes from the academy's Stripe key (cached); `customer_id` from `memberships.stripe_customer_id`. No academy migration (0060 stays unused). Nothing else in the academy changes.
 - STR: `member.ts` parses it; `academy-link` stores it on `academy_links`; `HEALTH_BODY` → contract 13; health test updated.
 - Backfill: re-ask the academy for every existing link via a `?dry=1` admin/cron route.
 - Check: academy `npm run test && npm run typecheck`; STR `npm test -- academy-link`.
 
-  Notes: Intelligence side done (contract 13, stripe columns written null unless active, backfill route /api/internal/academy-links-refresh with ?dry=1, bearer auth only). member-feeds/access.ts and academy-build/hold-server.ts refresh member_status without the stripe columns: Phase 3 must use the academy card only when member_status is active. Academy side: see below.
+  Notes: Intelligence side done (contract 13, stripe columns written null unless active, backfill route /api/internal/academy-links-refresh with ?dry=1, bearer auth only). member-feeds/access.ts and academy-build/hold-server.ts refresh member_status without the stripe columns: Phase 3 must use the academy card only when member_status is active. Academy side done: Stayful-training PR #73 (route + stripe-account.ts + 6 tests; full academy suite green).
 
 - [ ] **Phase 3 – Who pays and the card** (STR; deps P1–2). `src/lib/deal-charges/payer.ts` + `card-server.ts` + tests.
 - Academy card when all of these hold: the link is active, tier is full, the account ids match, and the customer has a usable off-session card. The PM is taken from customer invoice default → active subscription default → the single card.
