@@ -1775,3 +1775,31 @@ test('Academy Batch 17: a deal_charge_card setup goes to the deal charge handler
   const r3 = await handleStripeEvent(ev('checkout.session.completed', { mode: 'setup', customer: 'cus_1', client_reference_id: 'u1', setup_intent: 'seti_1', metadata: { kind: 'ad_report_card', user_id: 'u1' } }), ad);
   assert.equal(r3.note, 'ad report card saved');
 });
+
+// ─── Academy Batch 17: deal charge PaymentIntents ───────────────────────────
+
+test('Academy Batch 17: deal_charge PaymentIntent events go to the deal charge handlers only', async () => {
+  const deps = fakeDeps();
+  const seen: string[] = [];
+  deps.dealCharges = {
+    finish: async () => ({ handled: true, note: 'x' }),
+    paid: async (c, pi) => (seen.push(`paid:${c}:${pi.id}:${pi.amount}`), 'deal charge succeeded'),
+    failed: async (c, code) => (seen.push(`failed:${c}:${code}`), 'deal charge failed'),
+    refunded: async (c) => (seen.push(`refunded:${c}`), 'deal charge refunded'),
+    disputed: async (c) => (seen.push(`disputed:${c}`), 'deal charge disputed'),
+  };
+  const meta = { kind: 'deal_charge', charge_id: 'ch_1', user_id: 'u1' };
+  deps.retrievePaymentIntent = async (id) => ({ id, metadata: meta }) as unknown as Stripe.PaymentIntent;
+  const ok = await handleStripeEvent(ev('payment_intent.succeeded', { id: 'pi_1', amount: 350, amount_received: 350, metadata: meta }), deps);
+  assert.deepEqual([ok.handled, ok.note], [true, 'deal charge succeeded']);
+  await handleStripeEvent(ev('payment_intent.payment_failed', { id: 'pi_1', metadata: meta, last_payment_error: { code: 'expired_card' } }), deps);
+  await handleStripeEvent(ev('charge.refunded', { id: 'ch_x', payment_intent: 'pi_1', amount: 350, amount_refunded: 350, refunded: true }), deps);
+  await handleStripeEvent(ev('charge.dispute.created', { id: 'dp_1', payment_intent: 'pi_1', amount: 350 }), deps);
+  assert.deepEqual(seen, ['paid:ch_1:pi_1:350', 'failed:ch_1:expired_card', 'refunded:ch_1', 'disputed:ch_1']);
+  // No top-up was granted for it, and without the handlers it is left alone.
+  assert.equal(deps.calls.grantTopup, undefined);
+  const bare = fakeDeps();
+  const r = await handleStripeEvent(ev('payment_intent.succeeded', { id: 'pi_1', amount: 350, metadata: meta }), bare);
+  assert.equal(r.handled, false);
+  assert.equal(bare.calls.grantTopup, undefined);
+});

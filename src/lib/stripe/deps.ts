@@ -20,6 +20,7 @@ import { monthlyPence } from '../billing/churn';
 import { cancelTrialForRefund, linkAcademyPurchase } from '../academy/deps';
 import { liveAdReportWebhookDeps } from '../ad-reports/stripe-server';
 import { finishDealCardSetup } from '../deal-charges/card-server';
+import { liveDealChargeWebhook } from '../deal-charges/charge-server';
 import type { AcademyWebhookDeps, WebhookDeps } from './webhook';
 
 type UserRow = {
@@ -311,7 +312,7 @@ export function liveWebhookDeps(): WebhookDeps {
     // Batch 69: ad report cards and block payments.
     adReports: liveAdReportWebhookDeps(),
     // Academy Batch 17: a card saved for deal charges (src/lib/deal-charges/card-server.ts).
-    dealCharges: { finish: (session) => finishDealCardSetup(session) },
+    dealCharges: { finish: (session) => finishDealCardSetup(session), ...liveDealChargeWebhook() },
     recordSubscriptionEvent: async (input) => {
       // The price is resolved HERE rather than in the handler, so the handler
       // stays pure and testable and only this file needs the plan table.

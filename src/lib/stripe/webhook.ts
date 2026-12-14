@@ -166,7 +166,14 @@ export interface WebhookDeps {
   /** Batch 69: ad reports (src/lib/ad-reports/stripe-server.ts). Optional: without it the ad_report_* kinds are left alone. */
   adReports?: AdReportWebhookDeps;
   /** Academy Batch 17: saves the card of a deal_charge_card setup (src/lib/deal-charges/card-server.ts finishDealCardSetup). */
-  dealCharges?: { finish(session: Stripe.Checkout.Session): Promise<{ handled: boolean; note: string }> };
+  dealCharges?: {
+    finish(session: Stripe.Checkout.Session): Promise<{ handled: boolean; note: string }>;
+    /** Batch 17 Phase 4: a deal charge's PaymentIntent (metadata.kind 'deal_charge', metadata.charge_id). Optional; must not throw. */
+    paid?(chargeId: string, pi: { id: string; amount: number }): Promise<string>;
+    failed?(chargeId: string, code: string): Promise<string>;
+    refunded?(chargeId: string): Promise<string>;
+    disputed?(chargeId: string): Promise<string>;
+  };
   log?: (msg: string) => void;
 }
 
@@ -647,6 +654,26 @@ async function restorePlanDispute(piId: string, pi: Stripe.PaymentIntent | null,
 }
 
 const AD_BLOCK = 'ad_report_block';
+const DEAL_CHARGE = 'deal_charge';
+
+/** Academy Batch 17: the charge row a deal charge PaymentIntent belongs to. Null when it is not one. */
+function dealChargeId(pi: Stripe.PaymentIntent | null | undefined): string | null {
+  return pi?.metadata?.kind === DEAL_CHARGE && pi.metadata.charge_id ? pi.metadata.charge_id : null;
+}
+
+/** A deal charge's refund or dispute marks its row. Null when the charge is not one (or deal charges are not configured). */
+async function dealChargeRefundOrDispute(event: Stripe.Event, deps: WebhookDeps): Promise<HandleResult | null> {
+  const dc = deps.dealCharges;
+  if (!dc?.refunded || !dc.disputed) return null;
+  const obj = event.data.object as Stripe.Charge | Stripe.Dispute;
+  const piId = id(obj.payment_intent);
+  if (!piId) return null;
+  const pi = deps.retrievePaymentIntentStrict ? await deps.retrievePaymentIntentStrict(piId) : await deps.retrievePaymentIntent(piId);
+  const chargeId = dealChargeId(pi);
+  if (!chargeId) return null;
+  const note = event.type === 'charge.refunded' ? await dc.refunded(chargeId) : await dc.disputed(chargeId);
+  return { handled: true, note };
+}
 
 function adBlockFacts(pi: Stripe.PaymentIntent | null | undefined): { userId: string; blockId: string; blockNo: number; size: number } | null {
   if (pi?.metadata?.kind !== AD_BLOCK) return null;
@@ -791,6 +818,11 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
 
     case 'payment_intent.succeeded': {
       const pi = event.data.object as Stripe.PaymentIntent;
+      if (pi.metadata?.kind === DEAL_CHARGE) {
+        const chargeId = dealChargeId(pi);
+        if (!deps.dealCharges?.paid || !chargeId) return { handled: false, note: 'deal charge not configured' };
+        return { handled: true, note: await deps.dealCharges.paid(chargeId, { id: pi.id, amount: Number(pi.amount_received ?? pi.amount) || 0 }) };
+      }
       if (pi.metadata?.kind === AD_BLOCK) {
         const facts = adBlockFacts(pi);
         if (!deps.adReports || !facts) return { handled: false, note: 'ad report block not configured' };
@@ -819,6 +851,11 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
     // Batch 69: only an ad report block's payment; no other payment failure is handled here.
     case 'payment_intent.payment_failed': {
       const pi = event.data.object as Stripe.PaymentIntent;
+      if (pi.metadata?.kind === DEAL_CHARGE) {
+        const chargeId = dealChargeId(pi);
+        if (!deps.dealCharges?.failed || !chargeId) return { handled: false, note: 'deal charge not configured' };
+        return { handled: true, note: await deps.dealCharges.failed(chargeId, pi.last_payment_error?.code ?? pi.last_payment_error?.decline_code ?? 'card_declined') };
+      }
       const facts = adBlockFacts(pi);
       if (!facts) return { handled: false, note: 'not an ad report block' };
       if (!deps.adReports) return { handled: false, note: 'ad reports not configured' };
@@ -1092,6 +1129,9 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
       // Batch 20: every refund comes off Total paid, whatever the charge was for.
       if (event.type === 'charge.refunded') await recordChargeRefund(deps, event.data.object as Stripe.Charge);
       else await recordDisputeMark(deps, event.data.object as Stripe.Dispute, true);
+      // Academy Batch 17: a deal charge's refund or dispute marks its row (other kinds go on below, unchanged).
+      const dealCharge = await dealChargeRefundOrDispute(event, deps);
+      if (dealCharge) return dealCharge;
       // Batch 69: an ad report block's dispute (other kinds go on below, unchanged).
       if (event.type === 'charge.dispute.created') {
         const adBlock = await adReportDispute(event.data.object as Stripe.Dispute, deps);

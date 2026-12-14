@@ -101,13 +101,13 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 
   Notes: payer.ts (pure) + payer-server.ts (decidePayerFor also returns the academy customer id), card-core/card-server (setup-mode Checkout, metadata kind deal_charge_card; academy target writes academy_links.deal_pm_id only). Webhook branch wired in deps.ts. Own account read with accounts.retrieveCurrent().
 
-- [ ] **Phase 4 – Charge engine** (STR; deps P3). `charge-server.ts`, webhook branch in `src/lib/stripe/webhook.ts`, reconcile cron `/api/internal/deal-charges` (`*/10`, `?dry=1`, registered in `vercel.json`).
+- [x] **Phase 4 – Charge engine** (STR; deps P3). `charge-server.ts`, webhook branch in `src/lib/stripe/webhook.ts`, reconcile cron `/api/internal/deal-charges` (`*/10`, `?dry=1`, registered in `vercel.json`).
 - The order: re-check the deal is live (as Batch 1), then `deal_charge_claim`, then an off-session PI with key `dealcharge:<id>:<attempt>`. The PI carries `receipt_email`, a description, and metadata kind + id only.
 - `requires_action` / `authentication_required`, declines and expired cards → the row is failed, nothing is unlocked, and a plain message offers the update-card path.
 - Unclear Stripe errors leave the row pending for the cron, which finds the PI by metadata. A paid use is never left without a record.
 - Check: tests including a double click with the same key giving one PI, the cap blocking, and SCA.
 
-  Notes:
+  Notes: chargeUse/retryCharge in charge-core/charge-server; deal-live check mirrors open.ts via loadDealById (retired, pending_verify, pending_check = deal_gone). member_payments row id 'pi:<id>', kind deal_charge (PaymentKind + funnel reason 'topup' added). Webhook: paid/failed/refunded/disputed. Dispute ALERT not built yet: Phase 5 adds it with the fulfil-failed alert. Cron /api/internal/deal-charges */10 (reconcile only; Phase 5 adds fulfilment retry).
 
 - [ ] **Phase 5 – Fulfilment** (STR; deps P4). When `deal_charge_enabled` is on:
 - `openDeal` + full analysis and `/api/analyse` take `paidByCharge` and skip credit (house spend). This is called, not changed, for the credit path.

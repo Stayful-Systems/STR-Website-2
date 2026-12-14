@@ -18,7 +18,7 @@
  */
 import { monthlyPence } from '../billing/churn.ts';
 
-export type PaymentKind = 'starter_pack' | 'topup' | 'auto_topup' | 'subscription' | 'ad_report_block';
+export type PaymentKind = 'starter_pack' | 'topup' | 'auto_topup' | 'subscription' | 'ad_report_block' | 'deal_charge';
 
 export interface PaymentRecord {
   /** 'pi:<payment intent>' or 'inv:<invoice>': the row's key, so a second copy changes nothing. */
