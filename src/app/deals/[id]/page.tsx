@@ -79,6 +79,8 @@ import { StarterPackOffer } from "@/components/starter-pack/StarterPackOffer";
 import { StageReminder } from "@/components/pipeline/StageReminder";
 import { ShareDealButton } from "../_components/ShareDealButton";
 import { AnalysisPanel } from "../_components/AnalysisPanel";
+import { DealUnlockButton } from "../_components/DealUnlockButton";
+import { confirmViewFor } from "@/lib/deal-charges/pay-server";
 import { packStateFor } from "@/lib/credit/pack-server";
 import { NOT_PACK, PACK_COPY, capReached, deepNeedsTopUp } from "@/lib/credit/pack-rules";
 import { reportReadyDealIds } from "@/lib/analysis/saved-server";
@@ -231,6 +233,10 @@ export default async function DealPage({ params, searchParams }: { params: Promi
   const pmiLabel = enhancedEnabled(true) ? quoter.label(adminUser ? 0 : pricing.pmiAddonPence, "pmi_addon") : null;
   const quickLook = quoter.label(adminUser ? 0 : ladderPence, "deal_open");
   const canBuy = !report && (opened || deal.status === "live");
+  // Academy Batch 17: with deal charges on, one card confirm unlocks the deal and its full analysis. Off: credit, as before.
+  const chargeView = await confirmViewFor(payerId);
+  const chargeOn = chargeView.enabled;
+  const chargeFree = chargeOn && (adminUser || (await isFreeStandoutOpen(payerId, deal.id)));
   const stagePastKept = tracking.tracked && tracking.stage !== KEPT_STATUS && tracking.stage !== "passed";
 
   // The purchase / rent-to-rent model at the member's own finance settings
@@ -456,7 +462,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
                 <R2rPermissionNotice kind={deal.kind} className="mt-4" />
 
                 {/* Batch 14, Part E: "Knowing the numbers" puts the Full analysis first. */}
-                {analysisFirst && (
+                {analysisFirst && !chargeOn && (
                   <div className="mt-4">
                     <p className="mb-1.5 text-xs text-muted-foreground">{ANALYSIS_LEAD_LINE}</p>
                     <AnalysisPanel dealId={deal.id} initialOpen={analysis === "1"} blocked={blocked} price={analysisPrice} pmi={pmiLabel ? addOnLabel(analysisPrice.withPmi, analysisPrice.without, adminUser ? 0 : pricing.pmiAddonPence) : null} opensDeal={!opened} recommendPmi={tracking.stage === "offer"} sampleHref={SAMPLE_REPORT} from={reminderWhere(from)} pack={packPanel} r2rNotice={r2rNoticeFor(deal.kind)} />
@@ -478,15 +484,26 @@ export default async function DealPage({ params, searchParams }: { params: Promi
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       A Quick look opens the address, postcode, photos and the {SOURCE_LABELS[deal.source]} link. We check it is still on the market before charging, and once opened it’s yours for good.{btlOnly ? "" : " A Full analysis includes the Quick look."}
                     </p>
+                    {chargeOn ? (
+                      <div className="mt-2">
+                        <DealUnlockButton dealId={deal.id} view={chargeView} free={chargeFree} label="Unlock this deal" returnPath={dealPath} />
+                      </div>
+                    ) : (
                     <form action={openDealAction} className="mt-2">
                       <input type="hidden" name="id" value={deal.id} />
                       <button type="submit" className="rounded-md border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted">Quick look{priceText(quickLook) ? ` · ${priceText(quickLook)}` : ""}</button>
                     </form>
+                    )}
                   </div>
                 ) : (
                   <p className="mt-4 text-sm text-muted-foreground">{deal.status === "pending_verify" ? "We’re checking this listing’s page before it goes live. Come back in an hour." : deal.status === "pending_check" ? (heldForProject ? "We’re checking this one’s condition before it goes live. Come back tomorrow." : "We’re checking this property’s own Airbnb comparables before it goes live. Come back tomorrow.") : "This deal is off the market and cannot be opened."}</p>
                 )}
-                {canBuy && !analysisFirst && !btlOnly && (
+                {chargeOn && canBuy && opened && !blocked && !btlOnly && (
+                  <div className="mt-3">
+                    <DealUnlockButton dealId={deal.id} view={chargeView} free={chargeFree} label="Get the full analysis" returnPath={dealPath} />
+                  </div>
+                )}
+                {!chargeOn && canBuy && !analysisFirst && !btlOnly && (
                   <div className="mt-3">
                     <AnalysisPanel dealId={deal.id} initialOpen={analysis === "1"} blocked={blocked} price={analysisPrice} pmi={pmiLabel ? addOnLabel(analysisPrice.withPmi, analysisPrice.without, adminUser ? 0 : pricing.pmiAddonPence) : null} opensDeal={!opened} recommendPmi={tracking.stage === "offer"} sampleHref={SAMPLE_REPORT} from={reminderWhere(from)} pack={packPanel} r2rNotice={r2rNoticeFor(deal.kind)} />
                   </div>

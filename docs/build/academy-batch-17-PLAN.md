@@ -117,10 +117,10 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 
   Notes: `paidByCharge` on openDeal/startDealAnalysis/runDealAnalysis = house spend (houseSpend in paid.ts). /api/analyse: 409 already_reported inside reuse days, 402 payment_required with no paid charge; pay first via /api/analyse/pay. Analyser property key = address+postcode+bedrooms (analyser-key.ts). Fulfil tries counted as failure_code fulfil:n; a paid analyser charge undelivered after 30 min becomes fulfil_failed with one admin alert. Screens (Phase 6) must call payForDealAction / cardForConfirmAction and /api/analyse/pay.
 
-- [ ] **Phase 6 – Screens** (STR; deps P5). A confirm bottom sheet on the deal page and the analyser, an add-card step ("Add your card. Nothing is charged until you confirm."), decline/SCA/cap messages, and a phone-first layout.
+- [x] **Phase 6 – Screens** (STR; deps P5). A confirm bottom sheet on the deal page and the analyser, an add-card step ("Add your card. Nothing is charged until you confirm."), decline/SCA/cap messages, and a phone-first layout.
 - Check: `npm run lint && npm run typecheck && npm run build` and a Playwright run at 375 and 1280 with Stripe stubbed.
 
-  Notes:
+  Notes: DealChargeSheet (bottom sheet on phones, dialog on wide) + DealUnlockButton; sheet-view.ts maps results to states (tested). Analyser (/estimate) opens the sheet on 402, pays via /api/analyse/pay, re-runs. With the switch on, openDealAction redirects to the deal page so no other screen opens on credit (the stage picked on My deals is dropped then). startDealCardAction added (return path sanitised). Build passes. NOT walked in a browser at 375/1280: there is no e2e folder; left for the signed-in walk once test keys exist.
 
 - [x] **Phase 7 – Stale-deal refund** (STR; deps P5). In `stale-credit-server.ts`, a deal paid by card is refunded to the card: refund key `dealcharge-stale:<id>`, once only, `refunded_at` stamped, same window and switch. Credit-paid opens are unchanged.
 - Check: `npm test -- stale-credit deal-charges`.

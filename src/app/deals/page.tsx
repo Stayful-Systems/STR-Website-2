@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { readDealChargeSettings } from "@/lib/deal-charges/settings-server";
 import { btlLookerFor } from "@/lib/btl/view";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -115,6 +116,8 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
     answersReady,
     snapshotReady,
   ]);
+  // Academy Batch 17: deal charges on: cards send the member to the deal page's confirm sheet.
+  const chargeOn = (await readDealChargeSettings()).enabled;
   // Batch 22e: the member's own list (narrowed), and when nothing in it is live, the nearest deals and what each misses.
   const narrowed = "narrowed" in page && page.narrowed;
   const nearest = "nearest" in page ? page.nearest : null;
@@ -199,7 +202,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
                 </div>
                 <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {nearest.cards.map((card) => (
-                    <DealCard key={card.id} card={card} photoUrl={photoUrlFor(card, now)} ladder={settings.dealOpenLadder} now={now} opened={opened.has(card.id)} reaction={reactions.get(card.id) ?? null} earlyAccess={visibility.tier === "paid" ? earlyAccessFor(card.live_since, settings.freeDealDelayHours, now) : null} share={<ShareDealButton dealId={card.id} />} view={views.get(card.id)} emailedOn={emailed.get(card.id) ?? null} misses={(nearest.misses[card.id] ?? []).map(missLabel)} />
+                    <DealCard chargeOn={chargeOn} key={card.id} card={card} photoUrl={photoUrlFor(card, now)} ladder={settings.dealOpenLadder} now={now} opened={opened.has(card.id)} reaction={reactions.get(card.id) ?? null} earlyAccess={visibility.tier === "paid" ? earlyAccessFor(card.live_since, settings.freeDealDelayHours, now) : null} share={<ShareDealButton dealId={card.id} />} view={views.get(card.id)} emailedOn={emailed.get(card.id) ?? null} misses={(nearest.misses[card.id] ?? []).map(missLabel)} />
                   ))}
                 </ul>
               </div>
@@ -231,7 +234,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
             ) : (
               <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {page.cards.map((card) => (
-                  <DealCard key={card.id} card={card} photoUrl={photoUrlFor(card, now)} ladder={settings.dealOpenLadder} now={now} opened={opened.has(card.id)} reaction={reactions.get(card.id) ?? null} earlyAccess={visibility.tier === "paid" ? earlyAccessFor(card.live_since, settings.freeDealDelayHours, now) : null} share={<ShareDealButton dealId={card.id} />} view={views.get(card.id)} emailedOn={emailed.get(card.id) ?? null} />
+                  <DealCard chargeOn={chargeOn} key={card.id} card={card} photoUrl={photoUrlFor(card, now)} ladder={settings.dealOpenLadder} now={now} opened={opened.has(card.id)} reaction={reactions.get(card.id) ?? null} earlyAccess={visibility.tier === "paid" ? earlyAccessFor(card.live_since, settings.freeDealDelayHours, now) : null} share={<ShareDealButton dealId={card.id} />} view={views.get(card.id)} emailedOn={emailed.get(card.id) ?? null} />
                 ))}
               </ul>
             )}

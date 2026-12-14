@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { readDealChargeSettings } from "@/lib/deal-charges/settings-server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
@@ -84,6 +85,8 @@ export default async function FeedPage({ params, searchParams }: { params: Promi
     answersReady,
     snapshotReady,
   ]);
+  // Academy Batch 17: deal charges on: cards send the member to the deal page's confirm sheet.
+  const chargeOn = (await readDealChargeSettings()).enabled;
   const ids = page.cards.map((c) => c.id);
   const [opened, reactions, baseViews, emailed] = await Promise.all([
     openedDealIds((await payerFor(user.id)).payerId, ids),
@@ -115,7 +118,7 @@ export default async function FeedPage({ params, searchParams }: { params: Promi
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {page.cards.map((card) => (
-              <DealCard key={card.id} card={card} photoUrl={photoUrlFor(card, now)} ladder={settings.dealOpenLadder} now={now} opened={opened.has(card.id)} reaction={reactions.get(card.id) ?? null} earlyAccess={visibility.tier === "paid" ? earlyAccessFor(card.live_since, settings.freeDealDelayHours, now) : null} share={<ShareDealButton dealId={card.id} />} view={views.get(card.id)} emailedOn={emailed.get(card.id) ?? null} isNew={isNewSince(card.first_seen_at, previousOpenedAt)} openAction={openFromFeedAction.bind(null, feed.id)} />
+              <DealCard chargeOn={chargeOn} key={card.id} card={card} photoUrl={photoUrlFor(card, now)} ladder={settings.dealOpenLadder} now={now} opened={opened.has(card.id)} reaction={reactions.get(card.id) ?? null} earlyAccess={visibility.tier === "paid" ? earlyAccessFor(card.live_since, settings.freeDealDelayHours, now) : null} share={<ShareDealButton dealId={card.id} />} view={views.get(card.id)} emailedOn={emailed.get(card.id) ?? null} isNew={isNewSince(card.first_seen_at, previousOpenedAt)} openAction={openFromFeedAction.bind(null, feed.id)} />
             ))}
           </ul>
         )}
