@@ -11,6 +11,8 @@ import { fullAnalysisRawCeiling } from '@/lib/credit/estimate';
 import { MAX_RANGE_PCT } from '@/lib/credit/deal-pricing';
 import { pickPrice } from '@/lib/listing/picks';
 import { earliestPricingDate } from '@/lib/credit/pricing-date';
+import { parseSettingsForm } from '@/lib/deal-charges/admin';
+import { DEAL_CHARGE_SETTING_KEYS } from '@/lib/deal-charges/settings';
 
 async function requireAdmin(): Promise<{ email: string }> {
   const supabase = await createSupabaseServerClient();
@@ -49,6 +51,27 @@ export async function updateBriefingsAction(_prev: ActionState, formData: FormDa
     await updateBillingSetting('briefing_ceiling_pence', Math.round(ceiling * 100) / 100);
     revalidatePath('/admin/billing');
     return { ok: true, message: on ? `AI briefings on, never more than ${Math.round(ceiling * 100) / 100}p each.` : 'AI briefings off: template openers, nothing charged.' };
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+}
+
+/** Academy Batch 17: the Deal charges panel. Validated by dealChargeSettingsSchema (net 50p to £1,000, VAT 0 to 100, cap 0 to 1000). */
+export async function updateDealChargesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    await requireAdmin();
+    const parsed = parseSettingsForm(formData);
+    if (!parsed.ok) return { ok: false, message: parsed.message };
+    const v = parsed.value;
+    const k = DEAL_CHARGE_SETTING_KEYS;
+    await updateBillingSetting(k.netPence, v.netPence);
+    await updateBillingSetting(k.vatOn, v.vatOn);
+    await updateBillingSetting(k.vatPct, v.vatPct);
+    await updateBillingSetting(k.dailyCap, v.dailyCap);
+    await updateBillingSetting(k.enabled, v.enabled);
+    revalidatePath('/admin/billing');
+    revalidatePath('/admin/deal-charges');
+    return { ok: true, message: v.enabled ? 'Saved. Card billing is ON: deals and the analyser are charged per use.' : 'Saved. Card billing is OFF: deals and the analyser stay on credit.' };
   } catch (err) {
     return { ok: false, message: (err as Error).message };
   }

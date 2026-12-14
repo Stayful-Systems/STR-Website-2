@@ -1605,7 +1605,7 @@ export const SEED: readonly SeedEntry[] = [
     showWhen: null,
     question: 'What if a deal I opened goes off the market?',
     variants: ['Do I get my money back if the property is sold?', 'What happens if a deal I paid for is no longer available?', 'Will I be refunded if the listing is removed?', 'What does Gone off market mean on my opened deals?', 'Why was credit added back to my balance?'],
-    answer: 'If a deal you opened is sold, goes under offer, is let agreed or is taken off the market within {deal_stale_credit_days} days of you opening it, we put back what you actually spent on it: the open, and the Full analysis too if you bought one. It is added to your credit as an adjustment, once, and My opened deals says “credited back”. If a deal had cost you nothing, nothing is added. A deal that goes off the market later than that is still yours to look at, but there is no credit.',
+    answer: 'If a deal you opened is sold, goes under offer, is let agreed or is taken off the market within {deal_stale_credit_days} days of you opening it, we put back what you actually spent on it: the open, and the Full analysis too if you bought one. It is added to your credit as an adjustment, once, and My opened deals says “credited back”. If a deal had cost you nothing, nothing is added. Later than that there is no credit. With card billing on, a deal paid on your card is refunded to that card instead, once.',
   },
   {
     slug: 'deal_r2r_permission',
@@ -1635,7 +1635,7 @@ export const SEED: readonly SeedEntry[] = [
     showWhen: null,
     question: 'What are custom deal feeds?',
     variants: ['Can I save a deal search?', 'How do I get my own deal feed?', 'How many deal feeds can I make?'],
-    answer: 'A deal feed is a saved search: you choose the deal types, areas, bedrooms and the price or profit you want, name it, and open it any time to see only the deals that fit. Stayful Academy members can save up to three, free. Unlocking a deal from a feed costs credit exactly as it does anywhere else.',
+    answer: 'A deal feed is a saved search: you choose the deal types, areas, bedrooms and the price or profit you want, name it, and open it any time to see only the deals that fit. Stayful Academy members can save up to three, free. Unlocking a deal from a feed is charged exactly as it is anywhere else: from credit now, and per deal use on your card once Stayful switches on card billing.',
   },
   {
     slug: 'academy_intelligence_links',
@@ -1645,7 +1645,38 @@ export const SEED: readonly SeedEntry[] = [
     showWhen: null,
     question: 'Can I open Market Explorer and the Deal Feed from the Academy?',
     variants: ['Do Academy members get the Deal Feed?'],
-    answer: 'Yes. Academy members, paying, free or lead buyers, can open Market Explorer and the Deal Feed from the Academy already signed in. Browsing both is free. Opening a deal and full reports are charged as normal. A first visit may ask three quick welcome questions. Saved deal feeds stay for full Academy members.',
+    answer: 'Yes. Academy members, paying, free or lead buyers, can open Market Explorer and the Deal Feed from the Academy already signed in. Browsing both is free. Opening a deal and full reports are charged as normal (from credit, or per deal use on your card once Stayful switches on card billing). A first visit may ask three quick welcome questions. Saved deal feeds stay for full Academy members.',
+  },
+  // ── Academy Batch 17: £ per deal use on a saved card (drafts for Zac to approve; the price and the cap are settings; on only when deal_charge_enabled is on) ──
+  {
+    slug: 'deal_charge_what',
+    from: 'Academy Batch 17, card per deal use (deal_charge_net_pence, deal_charge_vat_on; wording PROPOSED for Zac to approve)',
+    category: 'credit_billing',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What does it cost to use a deal, and what do I get?',
+    variants: ['How much does a deal report cost?', 'What does one deal use include?', 'How much is an analyser run?', 'Do I pay per deal now?'],
+    answer: 'Each deal use is {deal_charge_cost}, charged once to your card. For a deal it opens the deal (address, photos and listing) and gives you its full report together. For the analyser it is one run for one property. You see the price and your card before anything is charged, and a deal you have already unlocked stays unlocked and is never charged again.',
+  },
+  {
+    slug: 'deal_charge_card',
+    from: 'Academy Batch 17, which card is charged (an active Academy member on the same Stripe account is charged on their academy card; wording PROPOSED for Zac to approve)',
+    category: 'credit_billing',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Which card is charged for a deal, and do I have to add one?',
+    variants: ['Is my Academy card used?', 'How do I pay for a deal?', 'When is my card charged?'],
+    answer: 'If you are an active Stayful Academy member we charge the card you already pay the Academy with, so there is nothing to add. Everyone else saves a card once and it is used from then on. Nothing is charged until you confirm, and your Academy subscription is never touched by a deal charge.',
+  },
+  {
+    slug: 'deal_charge_limits',
+    from: 'Academy Batch 17, the daily cap, receipts, declines and the refund when a deal goes off the market (deal_charge_daily_cap, deal_stale_credit_days; wording PROPOSED for Zac to approve)',
+    category: 'credit_billing',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Is there a limit on deal charges, and what if my card is declined or the deal goes off the market?',
+    variants: ['How many deals can I use in a day?', 'Do I get a receipt?', 'What if my card is declined?', 'Do I get a refund if the deal is sold?', 'Why did it say I reached the daily limit?'],
+    answer: 'You can use up to {deal_charge_daily_cap} deals a day (the limit resets at midnight UK time; ask us if you need more). Stripe emails you a receipt for each charge. If your card is declined, nothing is charged and nothing is unlocked, and you can try another card. If a deal you paid for is sold, goes under offer, is let agreed or is taken off the market within {deal_stale_credit_days} days, the charge goes back to your card, once. A deal you have already unlocked stays unlocked.',
   },
   // ── Academy Batch 5: the done-for-you website and ads for Academy members (drafts for Zac to approve; the target is the academy_build_target_days setting) ──
   {

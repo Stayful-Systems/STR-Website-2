@@ -650,3 +650,27 @@ BUILT, NOT LIVE-TESTED (fakes only; real Vercel and Openprovider never called). 
   and then 404s.
 - **Handover.** `next` also allows exactly `/academy/domain`: it sends a member with a live site to `/leads/setup/website`
   (the domain section) and anyone else to `/academy/website`.
+
+# Academy Batch 17: £3.50 per deal use on a saved card
+
+Opening a deal (with its full report) and an analyser run can be charged to the member's card per use instead of from credit.
+Plan: `docs/build/academy-batch-17-PLAN.md`. Code: `src/lib/deal-charges/`; admin `/admin/deal-charges` and the "Deal charges"
+panel on `/admin/billing`. Schema: the "Academy Batch 17" block in `supabase/schema.sql`.
+
+- **Switch and settings.** `deal_charge_enabled` stays OFF (everything stays on credit) until Zac signs off the Stripe test run. Rows
+  `deal_charge_net_pence` (350), `deal_charge_vat_on`, `deal_charge_vat_pct`, `deal_charge_daily_cap` (10), read by `settings.ts`
+  (defaults pinned to the seeds); the panel validates with `dealChargeSettingsSchema` (net 50 to 100000p, VAT 0 to 100, cap 0 to 1000).
+- **Tables.** `deal_charges` (status `pending|requires_action|failed|succeeded|fulfilled|fulfil_failed|refunded|disputed`) and
+  `deal_charge_caps` (per-member cap, `set_by`); service role only, RLS on, no policies; neither is in `ACCESS_COLUMNS`.
+- **Contract 13.** `/api/health` is `{ok:true, contract:13}` (the academy Stripe customer); never lower it.
+- **Payer.** The academy card only when the member is active and the academy shares this Stripe account; otherwise the member saves a card once.
+- **Flow.** `deal_charge_claim()` (advisory lock, daily cap) → off-session PaymentIntent → fulfil (open + report). Keys: PaymentIntent
+  by charge id and attempt, admin refund `dealcharge-admin-refund:<id>`. Safe to run twice. Reconcile cron `reconcile.ts`.
+- **Webhook.** `payment_intent.succeeded|payment_failed`, `charge.refunded`, `charge.dispute.created` (`webhookPaid|Failed|Refunded|Disputed`).
+- **Stale refund (Phase 7).** A deal paid on a card that goes off the market inside `deal_stale_credit_days` is refunded to the card, once.
+- **Admin.** `/admin/deal-charges` (`admin.ts` pure, `admin-server.ts` reads, `actions.ts`): UK month totals, list (200, month and status
+  filters), per-member cap form, Refund with a confirm step (only succeeded/fulfilled/fulfil_failed; marks `refunded`, reason `admin`; the deal stays unlocked).
+- **Never.** No landlord data in Stripe metadata or logs (ids, counts and codes only); `ledger.ts` and the credit SQL are untouched; the
+  API and MCP analyser stay on credit; `leads.status` and `leads.crm_pushed_at` are never written.
+- **Knowledge.** Drafts `deal_charge_what`, `deal_charge_card`, `deal_charge_limits` and updated deal-open entries in `seed.ts`;
+  placeholders `{deal_charge_cost}` (the name may not contain "price": a call-placeholder rule) and `{deal_charge_daily_cap}`; a DEAL CHARGES block in `service-facts.ts`.

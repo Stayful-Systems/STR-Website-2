@@ -127,14 +127,14 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 
   Notes:
 
-- [ ] **Phase 8 – Admin, knowledge, docs** (STR; deps P4).
+- [x] **Phase 8 – Admin, knowledge, docs** (STR; deps P4).
 - `/admin/deal-charges`: member, item, date, amount, Stripe id, status, filters, monthly and last-month totals, a per-member cap raise, and a refund button.
 - Settings for price, VAT on/rate, cap and the master switch on `/admin/billing`.
 - Knowledge drafts in `seed.ts`: new `deal_charge_*`, and existing deal-open and full-report entries updated. Placeholders `{deal_charge_price}` and `{deal_charge_daily_cap}`; a DEAL CHARGES line in `service-facts.ts`.
 - A CLAUDE.md section.
 - Check: `npm test` (the knowledge seed tests included) and `npm run build`.
 
-  Notes:
+  Notes: Placeholder is `{deal_charge_cost}` (global names may not contain "price"). Monthly totals read at most 5000 rows; list shows 200. Analysis/reports knowledge entries not changed. Build and the mobile walk are left for Phase 9.
 
 - [ ] **Phase 9 – Gates and PRs.** Final review subagent; lint/typecheck/test/build in both repos; draft PRs. The academy PR is tiny and merges first, as the user asked. The Stripe test-mode run is a blocker until test keys exist.
 

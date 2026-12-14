@@ -610,6 +610,17 @@ export const PLACEHOLDERS: Readonly<Record<string, PlaceholderDef>> = {
     const n = whole(g, 'deal_stale_credit_days', 1);
     return n === null || n > 90 ? null : String(n);
   }),
+  // Academy Batch 17: card per deal use (billing_settings.deal_charge_*, seeded in schema.sql's Academy Batch 17 block)
+  deal_charge_cost: g_('What one deal use costs on a card ("£3.50", or "£3.50 + VAT" while VAT is switched on)', 'billing_settings.deal_charge_net_pence, deal_charge_vat_on', (g) => {
+    const n = whole(g, 'deal_charge_net_pence', 50);
+    if (n === null || n > 100000) return null;
+    const vat = flag(g, 'deal_charge_vat_on');
+    return vat === null ? null : vat ? `${formatPence(n)} + VAT` : formatPence(n);
+  }),
+  deal_charge_daily_cap: g_('The most deal uses one member can be charged for in a UK day', 'billing_settings.deal_charge_daily_cap', (g) => {
+    const n = whole(g, 'deal_charge_daily_cap', 0);
+    return n === null || n > 1000 ? null : String(n);
+  }),
   // Academy Batch 5: the target for a done-for-you website and ads build (billing_settings.academy_build_target_days, seeded in schema.sql's Academy Batch 5 block)
   academy_build_target_days: g_('Days from unlock within which an Academy website and ads build is aimed to be done', 'billing_settings.academy_build_target_days', (g) => {
     const n = whole(g, 'academy_build_target_days', 1);
