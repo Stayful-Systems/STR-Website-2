@@ -91,7 +91,7 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 
   Notes: Intelligence side done (contract 13, stripe columns written null unless active, backfill route /api/internal/academy-links-refresh with ?dry=1, bearer auth only). member-feeds/access.ts and academy-build/hold-server.ts refresh member_status without the stripe columns: Phase 3 must use the academy card only when member_status is active. Academy side done: Stayful-training PR #73 (route + stripe-account.ts + 6 tests; full academy suite green).
 
-- [ ] **Phase 3 – Who pays and the card** (STR; deps P1–2). `src/lib/deal-charges/payer.ts` + `card-server.ts` + tests.
+- [x] **Phase 3 – Who pays and the card** (STR; deps P1–2). `src/lib/deal-charges/payer.ts` + `card-server.ts` + tests.
 - Academy card when all of these hold: the link is active, tier is full, the account ids match, and the customer has a usable off-session card. The PM is taken from customer invoice default → active subscription default → the single card.
 - Otherwise the Intelligence profile customer + `stripe_default_payment_method_id` (expiry checked). Otherwise `needs_card`.
 - Membership ended, paused, cancelled or tier none → never the academy card.
@@ -99,7 +99,7 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 - Add or update card: setup-mode Checkout (a SetupIntent) in the ad-reports pattern. For an academy member it saves to the academy customer as `deal_pm_id`, never touching the subscription default. For others it uses `savePaymentMethod`. An abandoned setup saves nothing.
 - Check: `npm test -- deal-charges`.
 
-  Notes:
+  Notes: payer.ts (pure) + payer-server.ts (decidePayerFor also returns the academy customer id), card-core/card-server (setup-mode Checkout, metadata kind deal_charge_card; academy target writes academy_links.deal_pm_id only). Webhook branch wired in deps.ts. Own account read with accounts.retrieveCurrent().
 
 - [ ] **Phase 4 – Charge engine** (STR; deps P3). `charge-server.ts`, webhook branch in `src/lib/stripe/webhook.ts`, reconcile cron `/api/internal/deal-charges` (`*/10`, `?dry=1`, registered in `vercel.json`).
 - The order: re-check the deal is live (as Batch 1), then `deal_charge_claim`, then an off-session PI with key `dealcharge:<id>:<attempt>`. The PI carries `receipt_email`, a description, and metadata kind + id only.

@@ -165,6 +165,8 @@ export interface WebhookDeps {
   academy?: AcademyWebhookDeps;
   /** Batch 69: ad reports (src/lib/ad-reports/stripe-server.ts). Optional: without it the ad_report_* kinds are left alone. */
   adReports?: AdReportWebhookDeps;
+  /** Academy Batch 17: saves the card of a deal_charge_card setup (src/lib/deal-charges/card-server.ts finishDealCardSetup). */
+  dealCharges?: { finish(session: Stripe.Checkout.Session): Promise<{ handled: boolean; note: string }> };
   log?: (msg: string) => void;
 }
 
@@ -679,6 +681,11 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
       if (deps.academy && session.mode === 'payment' && id(session.payment_intent)) {
         academyPi = await deps.retrievePaymentIntent(id(session.payment_intent)!);
         if (academyPi?.metadata?.kind === 'academy') return handleAcademyCheckout(session, academyPi, deps);
+      }
+      // Academy Batch 17: a card saved for deal charges (Checkout in setup mode). Only this kind.
+      if (session.mode === 'setup' && session.metadata?.kind === 'deal_charge_card') {
+        if (!deps.dealCharges) return { handled: false, note: 'deal charges not configured' };
+        return deps.dealCharges.finish(session);
       }
       const customerId = id(session.customer);
       const email = session.customer_details?.email ?? session.customer_email ?? null;

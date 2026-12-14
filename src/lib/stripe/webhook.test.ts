@@ -1753,3 +1753,25 @@ test('Batch 69: a card attached for a member whose ad reports wait on one pays t
   await handleStripeEvent(ev('payment_method.attached', pm), deps);
   assert.deepEqual(ad.cardUpdated![0], ['u1']);
 });
+
+// ─── Academy Batch 17: deal charge card ─────────────────────────────────────
+
+test('Academy Batch 17: a deal_charge_card setup goes to the deal charge handler only', async () => {
+  const deps = fakeDeps();
+  const seen: string[] = [];
+  deps.dealCharges = { finish: async (s) => (seen.push(String(s.metadata?.target)), { handled: true, note: 'saved' }) };
+  const r = await handleStripeEvent(ev('checkout.session.completed', { mode: 'setup', customer: 'cus_a', setup_intent: 'seti_1', metadata: { kind: 'deal_charge_card', user_id: 'u1', target: 'academy' } }), deps);
+  assert.equal(r.handled, true);
+  assert.deepEqual(seen, ['academy']);
+  assert.equal(deps.calls.savePaymentMethod, undefined);
+  assert.equal(deps.calls.updateProfile, undefined);
+  // Not configured: left alone.
+  const bare = fakeDeps();
+  const r2 = await handleStripeEvent(ev('checkout.session.completed', { mode: 'setup', setup_intent: 'seti_1', metadata: { kind: 'deal_charge_card', user_id: 'u1', target: 'academy' } }), bare);
+  assert.equal(r2.handled, false);
+  // An ad report card is unaffected.
+  const { deps: ad } = adDeps();
+  ad.dealCharges = deps.dealCharges;
+  const r3 = await handleStripeEvent(ev('checkout.session.completed', { mode: 'setup', customer: 'cus_1', client_reference_id: 'u1', setup_intent: 'seti_1', metadata: { kind: 'ad_report_card', user_id: 'u1' } }), ad);
+  assert.equal(r3.note, 'ad report card saved');
+});
