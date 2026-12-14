@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { MemberStatus, MemberTier } from "./member.ts";
+import type { AcademyStripe, MemberStatus, MemberTier } from "./member.ts";
+import { stripeColumns } from "./stripe-columns.ts";
 import { isAdminEmail } from "../admin.ts";
 
 /**
@@ -76,7 +77,7 @@ export type LinkResult =
 
 export async function linkAcademyUser(
   admin: SupabaseClient,
-  input: { academyUserId: string; status: MemberStatus; tier?: MemberTier; email: string | null; firstName: string | null; emailProved: boolean },
+  input: { academyUserId: string; status: MemberStatus; tier?: MemberTier; stripe?: AcademyStripe | null; email: string | null; firstName: string | null; emailProved: boolean },
 ): Promise<LinkResult> {
   const { data: linkRow } = await admin.from("academy_links").select("profile_id").eq("academy_user_id", input.academyUserId).maybeSingle();
   const existingLinkProfileId = (linkRow as { profile_id: string } | null)?.profile_id ?? null;
@@ -136,9 +137,9 @@ export async function linkAcademyUser(
 
   const now = new Date().toISOString();
   if (plan.kind === "use_link") {
-    await admin.from("academy_links").update({ member_status: input.status, checked_at: now }).eq("academy_user_id", input.academyUserId);
+    await admin.from("academy_links").update({ member_status: input.status, ...stripeColumns(input.status, input.stripe), checked_at: now }).eq("academy_user_id", input.academyUserId);
   } else {
-    const { error } = await admin.from("academy_links").insert({ academy_user_id: input.academyUserId, profile_id: profileId, member_status: input.status, checked_at: now });
+    const { error } = await admin.from("academy_links").insert({ academy_user_id: input.academyUserId, profile_id: profileId, member_status: input.status, ...stripeColumns(input.status, input.stripe), checked_at: now });
     if (error) {
       // Two tabs racing (same academy user): re-read and use whatever won.
       const { data: won } = await admin.from("academy_links").select("profile_id").eq("academy_user_id", input.academyUserId).maybeSingle();
@@ -146,7 +147,7 @@ export async function linkAcademyUser(
       // No row for this academy user but a unique clash: the profile is already linked to a different academy user.
       if (!wonId) return { ok: false, reason: error.code === "23505" ? "refused" : "failed" };
       profileId = wonId;
-      await admin.from("academy_links").update({ member_status: input.status, checked_at: now }).eq("academy_user_id", input.academyUserId);
+      await admin.from("academy_links").update({ member_status: input.status, ...stripeColumns(input.status, input.stripe), checked_at: now }).eq("academy_user_id", input.academyUserId);
     }
   }
 

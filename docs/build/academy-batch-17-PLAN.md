@@ -89,7 +89,7 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 - Backfill: re-ask the academy for every existing link via a `?dry=1` admin/cron route.
 - Check: academy `npm run test && npm run typecheck`; STR `npm test -- academy-link`.
 
-  Notes:
+  Notes: Intelligence side done (contract 13, stripe columns written null unless active, backfill route /api/internal/academy-links-refresh with ?dry=1, bearer auth only). member-feeds/access.ts and academy-build/hold-server.ts refresh member_status without the stripe columns: Phase 3 must use the academy card only when member_status is active. Academy side: see below.
 
 - [ ] **Phase 3 – Who pays and the card** (STR; deps P1–2). `src/lib/deal-charges/payer.ts` + `card-server.ts` + tests.
 - Academy card when all of these hold: the link is active, tier is full, the account ids match, and the customer has a usable off-session card. The PM is taken from customer invoice default → active subscription default → the single card.

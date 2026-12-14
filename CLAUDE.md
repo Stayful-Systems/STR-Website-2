@@ -579,8 +579,8 @@ Academy members of every tier open Market Explorer and the Deal Feed from the ac
 - **Feeds stay full-only.** `member_status` keeps its meaning, so saved deal feeds are for full academy members only.
 - **`next` allowlist.** `src/lib/academy-link/handover-flow.ts` now also allows exactly `/markets` and `/deals`; anything else
   lands on `/deals/feeds`.
-- **Health.** `GET /api/health` returns exactly `{ok:true, contract:12}` (`src/lib/academy-link/health.ts`, pinned by a test; the contract was 10 for Batch 10 and is
-  11 for Academy Batch 5, now 12 for its own domains), no database or env read. The academy reads `contract` to decide whether to send `tier` and
+- **Health.** `GET /api/health` returns exactly `{ok:true, contract:13}` (`src/lib/academy-link/health.ts`, pinned by a test; the contract was 10 for Batch 10 and is
+  11 for Academy Batch 5, 12 for its own domains, 13 adds the academy Stripe customer for Batch 17 deal charges), no database or env read. The academy reads `contract` to decide whether to send `tier` and
   `website_build`: never remove or lower it.
 - **Knowledge.** Draft `academy_intelligence_links` in `seed.ts` (no figure) and an "Academy links" line in `service-facts.ts`.
 
@@ -591,7 +591,7 @@ their details, then the three Facebook ads of the ad pack. Contract: `Stayful-tr
 (plan: `docs/build/batch-5-PLAN.md`). Code: `src/lib/academy-build/`, `src/app/academy/website/`, `src/app/admin/academy-builds/`.
 Schema: the "Academy Batch 5" block in `supabase/schema.sql`.
 
-- **Health and handover.** `/api/health` is now `{ok:true, contract:12}` (12 adds the own-domain `domain` code, see Phase 3 below); never lower it. The handover `next` allowlist also
+- **Health and handover.** `/api/health` is now `{ok:true, contract:13}` (13 adds the academy Stripe customer for Batch 17 deal charges; 12 adds the own-domain `domain` code, see Phase 3 below); never lower it. The handover `next` allowlist also
   allows exactly `/academy/website` and `/upgrade`. The academy's member answer carries `website_build` (`unlocked`, `held`,
   `locked`), cached on `academy_links.website_build` beside `member_status` (same 10 minute TTL, 24 h grace).
 - **Tables.** `academy_builds` (one row per academy member's build: `problem_code`, `ads_marked_live_at/by`,
@@ -629,7 +629,7 @@ Schema: the "Academy Batch 5" block in `supabase/schema.sql`.
 BUILT, NOT LIVE-TESTED (fakes only; real Vercel and Openprovider never called). Code: `src/lib/domains/own-domain-run.ts`,
 `src/app/leads/setup/website/{OwnDomainForm,DnsRecords,DomainSection}.tsx`, `src/app/academy/domain/page.tsx`.
 
-- **Contract 12.** `/api/health` is `{ok:true, contract:12}` (never lower it). `build-status` also answers
+- **Contract 12.** `/api/health` is `{ok:true, contract:13}` (12 is this phase; never lower it). `build-status` also answers
   `domain`: `none | choose | dns_needed | setting_up | live | waiting` (the `memberDomainView` kinds; codes only), and
   `site_url` is `https://<domain>/` once the domain is live. `dns_needed` = an own (BYO) domain still `connecting`.
 - **Stayful-bought path.** A live Batch 5 site gets `choose` when a registrar is configured. Once its domain is live the ad

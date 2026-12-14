@@ -18,7 +18,7 @@ function fake(status: number, body: unknown, capture?: { init?: RequestInit; url
 test("signs exactly as the contract (known-answer vector) and parses a good answer", async () => {
   const cap: { init?: RequestInit; url?: string } = {};
   const r = await askAcademy("u1", { ...base, fetchImpl: fake(200, answer, cap) });
-  assert.deepEqual(r, { ok: true, status: "active", tier: "none", websiteBuild: null, email: "a@b.co", firstName: "Ann", emailProved: true });
+  assert.deepEqual(r, { ok: true, status: "active", tier: "none", websiteBuild: null, stripe: null, email: "a@b.co", firstName: "Ann", emailProved: true });
   assert.equal(cap.url, "https://academy.test/api/internal/intelligence/member");
   assert.equal(cap.init?.body, '{"academy_user_id":"u1"}');
   const h = cap.init?.headers as Record<string, string>;
@@ -60,12 +60,12 @@ test("an answer missing email_proved is a bad_answer", async () => {
 test("tier: full, free and lead_buyer pass through; missing or unknown reads as none", async () => {
   for (const tier of ["full", "free", "lead_buyer"] as const) {
     const r = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, tier }) });
-    assert.deepEqual(r, { ok: true, status: "active", tier, websiteBuild: null, email: "a@b.co", firstName: "Ann", emailProved: true });
+    assert.deepEqual(r, { ok: true, status: "active", tier, websiteBuild: null, stripe: null, email: "a@b.co", firstName: "Ann", emailProved: true });
   }
   const none = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, status: "none" }) });
-  assert.deepEqual(none, { ok: true, status: "none", tier: "none", websiteBuild: null, email: "a@b.co", firstName: "Ann", emailProved: true });
+  assert.deepEqual(none, { ok: true, status: "none", tier: "none", websiteBuild: null, stripe: null, email: "a@b.co", firstName: "Ann", emailProved: true });
   const unknown = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, tier: "platinum" }) });
-  assert.deepEqual(unknown, { ok: true, status: "active", tier: "none", websiteBuild: null, email: "a@b.co", firstName: "Ann", emailProved: true });
+  assert.deepEqual(unknown, { ok: true, status: "active", tier: "none", websiteBuild: null, stripe: null, email: "a@b.co", firstName: "Ann", emailProved: true });
 });
 
 test("strict is kept: an unknown extra key still fails the answer (control: tier alone is fine)", async () => {
@@ -82,5 +82,17 @@ test("website_build: each value parses; absent or junk is null", async () => {
     const r = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, website_build: v }) });
     assert.ok(r.ok);
     assert.equal(r.ok && r.websiteBuild, null);
+  }
+});
+
+test("a stripe block is parsed; malformed stripe is ignored and the answer still parses", async () => {
+  const good = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, stripe: { account: "acct_1ABC", customer_id: "cus_9Z" } }) });
+  assert.deepEqual(good.ok && good.stripe, { account: "acct_1ABC", customerId: "cus_9Z" });
+  const nullCust = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, stripe: { account: "acct_1ABC", customer_id: null } }) });
+  assert.deepEqual(nullCust.ok && nullCust.stripe, { account: "acct_1ABC", customerId: null });
+  for (const bad of [{ account: "pk_x", customer_id: "cus_1" }, { account: "acct_1", customer_id: "card_1" }, { account: "acct_1", customer_id: null, extra: 1 }, "x", 5]) {
+    const r = await askAcademy("u1", { ...base, fetchImpl: fake(200, { ...answer, stripe: bad }) });
+    assert.equal(r.ok, true);
+    assert.equal(r.ok && r.stripe, null);
   }
 });
