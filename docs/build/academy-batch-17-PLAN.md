@@ -136,9 +136,9 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 
   Notes: Placeholder is `{deal_charge_cost}` (global names may not contain "price"). Monthly totals read at most 5000 rows; list shows 200. Analysis/reports knowledge entries not changed. Build and the mobile walk are left for Phase 9.
 
-- [ ] **Phase 9 – Gates and PRs.** Final review subagent; lint/typecheck/test/build in both repos; draft PRs. The academy PR is tiny and merges first, as the user asked. The Stripe test-mode run is a blocker until test keys exist.
+- [x] **Phase 9 – Gates and PRs.** Final review subagent; lint/typecheck/test/build in both repos; draft PRs. The academy PR is tiny and merges first, as the user asked. The Stripe test-mode run is a blocker until test keys exist.
 
-  Notes:
+  Notes: Fresh review found 7 real problems, all fixed with tests (commit 4e8171c; academy 2eef206). Full suite 6149 pass, typecheck clean, lint 0 errors, Vercel preview builds. Not done: Stripe test-mode run and the signed-in 375/1280 walk (need test keys); schema block not yet applied to any database; Supabase advisors not run (block not applied).
 
 **Must not touch:**
 - the academy subscription, invoices, Batch 11 entitlement logic, or anything else in the academy beyond the member route
