@@ -131,7 +131,7 @@ export async function POST(request: Request) {
   // report and no paid charge is a 402; a paid charge lets the run go ahead as house spend (no credit reserved or debited).
   let paidChargeId: string | null = null;
   if (userId && !isAdmin && !isCalibrationBypass) {
-    const gate = await analyserGateFor(userId, input.property);
+    const gate = await analyserGateFor((await payerFor(userId)).payerId, input.property, userId);
     if (gate.kind === 'reuse') return Response.json({ error: 'You already have a report for this property. It is saved under My deals › Reports.', code: 'already_reported', reportId: gate.reportId }, { status: 409 });
     if (gate.kind === 'payment_required') return Response.json({ error: 'Confirm the payment for this analysis first.', code: 'payment_required' }, { status: 402 });
     if (gate.kind === 'paid') paidChargeId = gate.chargeId;

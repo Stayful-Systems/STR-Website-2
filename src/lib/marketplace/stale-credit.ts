@@ -150,16 +150,13 @@ export function staleRunMode(settings: { staleCreditEnabled: boolean }, dry: boo
 export async function settleStale(deps: StaleDeps, open: StaleOpenFacts, deal: StaleDeal, settings: { staleCreditDays: number }, opts: { ignoreWindow?: boolean; dry?: boolean; now?: Date } = {}): Promise<StaleGrantOutcome> {
   const verdict = staleVerdict(open, deal, settings, { ignoreWindow: opts.ignoreWindow });
   if (verdict !== 'due') return { ok: false, code: verdict };
+  // A card refund applies only to a card charge for this deal; whatever the member paid on credit (ledger debits, 0 for a
+  // card-paid open) is credited back by the ledger path below. Both run, and the open is settled once.
+  let card: Exclude<Awaited<ReturnType<typeof refundStaleCard>>, { kind: 'not_card' }> | null = null;
   if (deps.card) {
-    const card = await refundStaleCard(deps.card, { user_id: open.user_id, deal_id: open.deal_id ?? '' }, opts);
-    if (card.kind === 'failed') return { ok: false, code: 'failed' };
-    if (card.kind !== 'not_card') {
-      if (card.kind === 'dry') return { ok: true, pence: card.pence, granted: false, card: { chargeId: card.chargeId, refunded: false } };
-      // Settled (refunded now, or already refunded earlier): the open is stamped with 0 credited so the cron never reads it again.
-      if (!(await deps.stamp(open.id, 0, (opts.now ?? new Date()).toISOString()))) return { ok: false, code: 'failed' };
-      if (card.kind === 'already') return { ok: true, pence: 0, granted: false };
-      return { ok: true, pence: card.pence, granted: false, card: { chargeId: card.chargeId, refunded: true } };
-    }
+    const c = await refundStaleCard(deps.card, { user_id: open.user_id, deal_id: open.deal_id ?? '' }, opts);
+    if (c.kind === 'failed') return { ok: false, code: 'failed' };
+    if (c.kind !== 'not_card') card = c;
   }
   let pence: number;
   try {
@@ -167,7 +164,10 @@ export async function settleStale(deps: StaleDeps, open: StaleOpenFacts, deal: S
   } catch {
     return { ok: false, code: 'failed' };
   }
-  if (opts.dry) return { ok: true, pence, granted: false };
+  if (opts.dry) {
+    if (card && card.kind === 'dry') return { ok: true, pence: card.pence + pence, granted: false, card: { chargeId: card.chargeId, refunded: false } };
+    return { ok: true, pence, granted: false };
+  }
   let granted = false;
   if (pence > 0) {
     try {
@@ -179,5 +179,6 @@ export async function settleStale(deps: StaleDeps, open: StaleOpenFacts, deal: S
   }
   // Settled either way, so the cron never reads it again. If this write fails the next run grants again, which the ledger's source_ref makes a no-op.
   if (!(await deps.stamp(open.id, pence, (opts.now ?? new Date()).toISOString()))) return { ok: false, code: 'failed' };
+  if (card && card.kind === 'refunded') return { ok: true, pence: card.pence + pence, granted: false, card: { chargeId: card.chargeId, refunded: true } };
   return { ok: true, pence, granted };
 }

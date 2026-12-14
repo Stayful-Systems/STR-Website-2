@@ -19,6 +19,19 @@ export interface PayerLink {
   stripeAccount: string | null;
   stripeCustomerId: string | null;
   dealPmId: string | null;
+  /** When the academy last answered (academy_links.checked_at). Charging never uses an answer older than the cache TTL. */
+  checkedAt: string | null;
+}
+
+/** Same 10 minutes as the academy answer cache (member-feeds/access.ts). The 24 h grace does NOT apply to charging. */
+export const PAYER_ACADEMY_TTL_MS = 10 * 60_000;
+
+export function academyAnswerFresh(checkedAt: string | null | undefined, now: Date): boolean {
+  if (!checkedAt) return false;
+  const t = Date.parse(checkedAt);
+  if (!Number.isFinite(t)) return false;
+  const age = now.getTime() - t;
+  return age >= 0 && age < PAYER_ACADEMY_TTL_MS;
 }
 
 export interface PayerAcademyCustomer {
@@ -79,7 +92,7 @@ function pickAcademyCard(c: PayerAcademyCustomer | null, dealPmId: string | null
 export function choosePayer(f: PayerFacts): PayerDecision {
   const l = f.link;
   const academyEligible = Boolean(
-    l && l.memberStatus === 'active' && l.stripeAccount && f.ownAccountId && l.stripeAccount === f.ownAccountId && l.stripeCustomerId,
+    l && l.memberStatus === 'active' && academyAnswerFresh(l.checkedAt, f.now) && l.stripeAccount && f.ownAccountId && l.stripeAccount === f.ownAccountId && l.stripeCustomerId,
   );
   if (academyEligible && l) {
     const picked = pickAcademyCard(f.academyCustomer, l.dealPmId, f.now);

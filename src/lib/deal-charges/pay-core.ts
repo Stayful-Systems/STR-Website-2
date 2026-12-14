@@ -30,6 +30,8 @@ export type PayResult =
 export interface UnlockState {
   opened: boolean;
   reportDone: boolean;
+  /** A full analysis already bought on credit is still running: it counts as unlocked-in-progress, never charged again. */
+  purchaseRunning?: boolean;
 }
 
 export interface PayDealDeps {
@@ -81,6 +83,7 @@ export async function payForDeal(dealId: string, deps: PayDealDeps): Promise<Pay
   }
   const state = await deps.unlockState(dealId);
   if (state.opened && state.reportDone) return { status: 'unlocked' };
+  if (state.purchaseRunning) return { status: 'pending' };
   const out = await deps.charge(dealId);
   const early = fromChargeOutcome(out);
   if (early) return early;

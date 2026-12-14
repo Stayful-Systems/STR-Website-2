@@ -182,15 +182,12 @@ function cardFake(charge: CardCharge | null, opts: { failRefund?: boolean; failM
   };
   const f = fake(0);
   f.deps.card = card;
-  f.deps.spentPence = async () => {
-    throw new Error('the ledger must not be read for a card-paid open');
-  };
   return { ...f, refunds, marked };
 }
 const paid = (over: Partial<CardCharge> = {}): CardCharge => ({ id: 'c1', status: 'fulfilled', refundedAt: null, totalPence: 420, ...over });
 const cardOpen = (): StaleOpenFacts => open({ deal_id: 'd1' });
 
-test('card-paid and due: one refund with the right key, the row marked, the open settled, no ledger grant', async () => {
+test('card-paid and due: one refund with the right key, the row marked, the open settled, no ledger grant (nothing was debited)', async () => {
   const f = cardFake(paid());
   const out = await settleStale(f.deps, cardOpen(), gone(), S, { now: new Date(T0 + 4 * DAY) });
   assert.deepEqual(out, { ok: true, pence: 420, granted: false, card: { chargeId: 'c1', refunded: true } });
@@ -240,4 +237,14 @@ test('a Stripe error marks nothing and stamps nothing; the next run refunds with
   assert.deepEqual(await settleStale(g.deps, cardOpen(), gone(), S), { ok: false, code: 'failed' });
   assert.equal(g.stamped.length, 0, 'not settled, so it is retried');
   assert.deepEqual(await settleStale(cardFake(paid(), { failFind: true }).deps, cardOpen(), gone(), S), { ok: false, code: 'failed' });
+});
+
+test('open paid on credit but the report on a card: the card is refunded AND the credit for the open is granted, settled once', async () => {
+  const f = cardFake(paid());
+  f.deps.spentPence = async () => 100;
+  const out = await settleStale(f.deps, cardOpen(), gone(), S);
+  assert.deepEqual(out, { ok: true, pence: 520, granted: false, card: { chargeId: 'c1', refunded: true } });
+  assert.deepEqual(f.refunds, [{ id: 'c1', key: 'dealcharge-stale:c1' }]);
+  assert.deepEqual([...f.grants.keys()], [staleSourceRef(open().id)]);
+  assert.equal(f.stamped.length, 1);
 });

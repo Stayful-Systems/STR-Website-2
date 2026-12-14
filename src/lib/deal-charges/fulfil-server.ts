@@ -18,7 +18,27 @@ export function liveFulfilStore(): FulfilStore {
   const admin = () => createAdminClient();
   return {
     get: (id) => base.get(id),
-    update: (id, patch) => base.update(id, patch),
+    update: async (id, patch, from) => {
+      const body: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      const col: Record<string, string> = { status: 'status', failureCode: 'failure_code', fulfilledAt: 'fulfilled_at', refundedAt: 'refunded_at', refundReason: 'refund_reason' };
+      for (const [k, v] of Object.entries(patch)) body[col[k]] = v;
+      const { data, error } = await admin().from('deal_charges').update(body).eq('id', id).in('status', from).select('id');
+      if (error) throw new Error(`update failed: ${error.code ?? 'error'}`);
+      return (data ?? []).length > 0;
+    },
+    claim: async (id, tries, leaseMs) => {
+      const now = new Date();
+      const stale = new Date(now.getTime() - leaseMs).toISOString();
+      const { data, error } = await admin()
+        .from('deal_charges')
+        .update({ failure_code: `fulfilling:${tries}`, updated_at: now.toISOString() })
+        .eq('id', id)
+        .in('status', ['succeeded', 'fulfil_failed'])
+        .or(`failure_code.is.null,failure_code.not.like.fulfilling:%,updated_at.lt.${stale}`)
+        .select('id');
+      if (error) throw new Error(`claim failed: ${error.code ?? 'error'}`);
+      return (data ?? []).length > 0;
+    },
     claimAlert: async (id) => {
       const { data, error } = await admin().from('deal_charges').update({ alerted_at: new Date().toISOString() }).eq('id', id).is('alerted_at', null).select('id');
       if (error) throw new Error(`alert claim failed: ${error.code ?? 'error'}`);

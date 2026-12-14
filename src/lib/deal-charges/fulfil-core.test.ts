@@ -17,7 +17,19 @@ function world(rows: ChargeRow[], step: (r: ChargeRow) => Promise<FulfilStep> | 
   const refunds: { id: string; key: string }[] = [];
   const store: FulfilStore = {
     get: async (id) => map.get(id) ?? null,
-    update: async (id, p: FulfilPatch) => void map.set(id, { ...map.get(id)!, ...p } as ChargeRow),
+    update: async (id, p: FulfilPatch, from) => {
+      const r = map.get(id)!;
+      if (!from.includes(r.status)) return false;
+      map.set(id, { ...r, ...p } as ChargeRow);
+      return true;
+    },
+    claim: async (id, tries) => {
+      const r = map.get(id)!;
+      if (r.status !== 'succeeded' && r.status !== 'fulfil_failed') return false;
+      if (r.failureCode?.startsWith('fulfilling:')) return false;
+      map.set(id, { ...r, failureCode: `fulfilling:${tries}` });
+      return true;
+    },
     claimAlert: async (id) => {
       const r = map.get(id)!;
       if (r.alertedAt) return false;
@@ -159,4 +171,35 @@ test('the alert wording names the charge and the admin page, and nothing about t
   assert.match(m.text, /ch_1/);
   assert.match(m.text, /\/admin\/deal-charges/);
   assert.equal(dealChargeAlertMail('disputed', 'ch_1', 'deal', 'u').subject, 'A deal charge was disputed');
+});
+
+test('two fulfils at once: the second is busy and runs nothing (only one open)', async () => {
+  let runs = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const w = world([row()], async () => {
+    runs += 1;
+    await gate;
+    return { ok: true };
+  });
+  const first = fulfil('ch_1', w.deps);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(await fulfil('ch_1', w.deps), { code: 'busy', id: 'ch_1' });
+  release();
+  assert.equal((await first).code, 'fulfilled');
+  assert.equal(runs, 1);
+});
+
+test('a charge refunded or disputed while fulfilment ran is never overwritten to fulfilled, and no alert goes', async () => {
+  for (const status of ['refunded', 'disputed'] as const) {
+    for (const outcome of [{ ok: true }, { ok: false, code: 'error' }] as FulfilStep[]) {
+      const w = world([row()], () => {
+        w.map.set('ch_1', { ...w.map.get('ch_1')!, status });
+        return outcome;
+      });
+      await fulfil('ch_1', w.deps);
+      assert.equal(w.map.get('ch_1')!.status, status);
+      assert.equal(w.alerts.length, 0);
+    }
+  }
 });

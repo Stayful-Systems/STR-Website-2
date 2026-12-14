@@ -199,7 +199,7 @@ export async function finaliseInstruction(m: ActingMember, supabase: SupabaseCli
 
 // ── Reconciling the steps whose long part ran through a button's route ──────
 
-const FAILURE_CODES = new Set(['insufficient_credit', 'price_changed', 'gone', 'missing', 'held', 'checking', 'running', 'already_done', 'seat_paused', 'unavailable', 'incomplete', 'expired', 'abandoned']);
+const FAILURE_CODES = new Set(['insufficient_credit', 'price_changed', 'pay_by_card', 'gone', 'missing', 'held', 'checking', 'running', 'already_done', 'seat_paused', 'unavailable', 'incomplete', 'expired', 'abandoned']);
 
 function failureCode(raw: string | null | undefined): string {
   const f = String(raw ?? '').split(':').pop() ?? '';

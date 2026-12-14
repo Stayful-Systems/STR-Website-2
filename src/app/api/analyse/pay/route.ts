@@ -1,6 +1,7 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { isAdminEmail } from '@/lib/admin';
 import { parseAnalysisInput } from '@/lib/analysis/input';
+import { payerFor } from '@/lib/team';
 import { payForAnalysisLive } from '@/lib/deal-charges/pay-server';
 
 /**
@@ -27,7 +28,10 @@ export async function POST(request: Request) {
   const parsed = parseAnalysisInput(body);
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
   try {
-    return Response.json(await payForAnalysisLive(user.id, isAdminEmail(user.email), parsed.input.property));
+    // The payer is the account owner for a team member (the same account the confirm line shows and /api/analyse gates on).
+    const payer = await payerFor(user.id);
+    if (payer.suspended) return Response.json({ status: 'declined', failure: 'seat_paused', message: 'Your seat on this account is paused.' });
+    return Response.json(await payForAnalysisLive(payer.payerId, isAdminEmail(user.email), parsed.input.property, user.id));
   } catch (err) {
     console.error('[api/analyse/pay] failed:', (err as { code?: string })?.code ?? 'error');
     return Response.json({ status: 'pending' }, { status: 500 });

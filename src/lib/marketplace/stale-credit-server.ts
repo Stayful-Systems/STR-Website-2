@@ -67,6 +67,8 @@ function cardDepsFor(admin: Admin): CardRefundDeps {
   return {
     async findCharge(userId, dealId) {
       const { data, error } = await admin.from('deal_charges').select('id, status, refunded_at, total_pence, payment_intent_id').eq('user_id', userId).eq('deal_id', dealId).eq('kind', 'deal').in('status', PAID_OR_DONE).order('created_at', { ascending: false }).limit(1);
+      // The table not existing yet (switch never turned on, migration not applied) means no card charge: stale credits keep working.
+      if (error && (error.code === '42P01' || error.code === 'PGRST205')) return null;
       if (error) throw new Error('charge unreadable');
       const r = (data ?? [])[0] as { id: string; status: string; refunded_at: string | null; total_pence: number | null; payment_intent_id: string | null } | undefined;
       return r ? { id: r.id, status: r.status, refundedAt: r.refunded_at, totalPence: r.total_pence === null ? null : Number(r.total_pence) } : null;

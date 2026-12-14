@@ -43,8 +43,9 @@ export async function payForDealLive(actor: PayActor, dealId: string): Promise<P
       const deal = await loadDealById(admin, id);
       if (!deal) return { opened: false, reportDone: false };
       const open = await existingOpen(admin, actor.accountId, deal.canonical_url);
-      const { data } = await admin.from('analysis_purchases').select('id').eq('user_id', actor.accountId).eq('deal_id', id).eq('kind', 'full_analysis').eq('status', 'complete').limit(1);
-      return { opened: open?.status === 'open', reportDone: (data ?? []).length > 0 };
+      const { data } = await admin.from('analysis_purchases').select('status').eq('user_id', actor.accountId).eq('deal_id', id).eq('kind', 'full_analysis').in('status', ['complete', 'pending']);
+      const rows = (data ?? []) as { status: string }[];
+      return { opened: open?.status === 'open', reportDone: rows.some((r) => r.status === 'complete'), purchaseRunning: rows.some((r) => r.status === 'pending') };
     },
     charge: (id) => chargeUse(actor.accountId, { kind: 'deal', dealId: id }),
     fulfil: fulfilCharge,
@@ -52,7 +53,8 @@ export async function payForDealLive(actor: PayActor, dealId: string): Promise<P
 }
 
 /** Deps for the analyser gate: the member's own saved report of this property, and a paid charge for it. */
-export function analyserGateDeps(userId: string, property: AnalysisInput['property']): AnalyserGateDeps & { key: string } {
+/** `userId` is the paying account (a team member's owner); `reportOwnerId` owns the saved reports (the person who ran them). */
+export function analyserGateDeps(userId: string, property: AnalysisInput['property'], reportOwnerId: string = userId): AnalyserGateDeps & { key: string } {
   const key = analyserPropertyKey(property);
   return {
     key,
@@ -63,7 +65,7 @@ export function analyserGateDeps(userId: string, property: AnalysisInput['proper
       const { data } = await createAdminClient()
         .from('saved_searches')
         .select('id, address, postcode, bedrooms, result')
-        .eq('user_id', userId)
+        .eq('user_id', reportOwnerId)
         .eq('postcode', property.postcode)
         .eq('bedrooms', property.bedrooms)
         .gte('created_at', since)
@@ -89,12 +91,12 @@ export function analyserGateDeps(userId: string, property: AnalysisInput['proper
   };
 }
 
-export async function analyserGateFor(userId: string, property: AnalysisInput['property']): Promise<AnalyserGate> {
-  return analyserGate(analyserGateDeps(userId, property));
+export async function analyserGateFor(userId: string, property: AnalysisInput['property'], reportOwnerId: string = userId): Promise<AnalyserGate> {
+  return analyserGate(analyserGateDeps(userId, property, reportOwnerId));
 }
 
-export async function payForAnalysisLive(userId: string, adminUser: boolean, property: AnalysisInput['property']): Promise<PayResult> {
-  const deps = analyserGateDeps(userId, property);
+export async function payForAnalysisLive(userId: string, adminUser: boolean, property: AnalysisInput['property'], reportOwnerId: string = userId): Promise<PayResult> {
+  const deps = analyserGateDeps(userId, property, reportOwnerId);
   return payForAnalysis({ ...deps, adminUser, charge: () => chargeUse(userId, { kind: 'analyser', propertyKey: deps.key }) });
 }
 

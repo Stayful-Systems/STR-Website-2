@@ -31,3 +31,12 @@ export function effectiveCap(defaultCap: number, override: number | null | undef
 export function idempotencyKey(chargeId: string, attempt: number): string {
   return `dealcharge:${chargeId}:${attempt}`;
 }
+
+/**
+ * While deal charges are on, a full analysis is paid by card on the confirm sheet, never bought on credit through the
+ * older routes (/api/deals/[id]/analysis, the guided step). Admins stay free. Off (the default): nothing is refused.
+ * The card path itself (fulfilment) calls startDealAnalysis directly with paidByCharge, so it never passes through here.
+ */
+export function creditPurchaseRefused(settings: { enabled: boolean }, adminUser: boolean): boolean {
+  return settings.enabled && !adminUser;
+}

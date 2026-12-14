@@ -178,3 +178,10 @@ test('the confirm view: price with VAT off and on, the card, or what is needed t
   assert.equal(none.line, null);
   assert.deepEqual(none.needsCard, { reason: 'expired', target: 'intelligence' });
 });
+
+test('a full analysis already running on credit is not charged again', async () => {
+  const w = dealWorld({ unlockState: async () => ({ opened: true, reportDone: false, purchaseRunning: true }) });
+  const r = await payForDeal('d1', w.deps);
+  assert.equal(r.status, 'pending');
+  assert.ok(!w.calls.includes('charge'));
+});

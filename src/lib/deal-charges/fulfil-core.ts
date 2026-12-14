@@ -16,6 +16,10 @@ import type { ChargeRow, ChargeStatus } from './charge-core.ts';
 export const MAX_FULFIL_TRIES = 5;
 export const FULFIL_AFTER_MS = 2 * 60 * 1000;
 export const ANALYSER_GRACE_MS = 30 * 60 * 1000;
+/** A fulfilment lease older than this is treated as abandoned (the worker died). */
+export const FULFIL_LEASE_MS = 10 * 60 * 1000;
+
+const OPEN_STATES: ChargeStatus[] = ['succeeded', 'fulfil_failed'];
 
 export type FulfilStep = { ok: true } | { ok: false; code: 'deal_gone' } | { ok: false; code: 'error'; detail?: string };
 
@@ -29,7 +33,13 @@ export type FulfilPatch = Partial<{
 
 export interface FulfilStore {
   get(id: string): Promise<ChargeRow | null>;
-  update(id: string, patch: FulfilPatch): Promise<void>;
+  /** Writes only while the row is still in one of `from` (a refund or dispute that landed meanwhile is never overwritten). True when it wrote. */
+  update(id: string, patch: FulfilPatch, from: ChargeStatus[]): Promise<boolean>;
+  /**
+   * Takes the row for fulfilment: one conditional update (status succeeded or fulfil_failed, and no live lease), stamping
+   * failure_code `fulfilling:<tries>` and updated_at. False when another fulfil holds it or the status moved on.
+   */
+  claim(id: string, tries: number, leaseMs: number): Promise<boolean>;
   /** True when this call took the alert (alerted_at was null). */
   claimAlert(id: string): Promise<boolean>;
   releaseAlert(id: string): Promise<void>;
@@ -54,11 +64,12 @@ export type FulfilOutcome =
   | { code: 'refunded'; id: string }
   | { code: 'failed'; id: string; tries: number }
   | { code: 'waiting'; id: string }
-  | { code: 'skipped'; id: string; status: ChargeStatus | 'missing' };
+  | { code: 'skipped'; id: string; status: ChargeStatus | 'missing' }
+  | { code: 'busy'; id: string };
 
 /** The tries so far, read from failure_code `fulfil:<n>`. */
 export function fulfilTries(failureCode: string | null | undefined): number {
-  const m = /^fulfil:(\d+)$/.exec(failureCode ?? '');
+  const m = /^fulfil(?:ing)?:(\d+)$/.exec(failureCode ?? '');
   return m ? Number(m[1]) : 0;
 }
 
@@ -66,7 +77,9 @@ export const goneKey = (chargeId: string): string => `dealcharge-gone:${chargeId
 
 async function failRow(row: ChargeRow, deps: FulfilDeps, detail: string): Promise<FulfilOutcome> {
   const tries = fulfilTries(row.failureCode) + 1;
-  await deps.store.update(row.id, { status: 'fulfil_failed', failureCode: `fulfil:${tries}` });
+  const wrote = await deps.store.update(row.id, { status: 'fulfil_failed', failureCode: `fulfil:${tries}` }, OPEN_STATES);
+  // The row moved on (refunded, disputed): no failure state, no false alert.
+  if (!wrote) return { code: 'skipped', id: row.id, status: 'missing' };
   deps.log(`deal charge ${row.id}: fulfil failed (${detail}) try ${tries}`);
   try {
     if (await deps.store.claimAlert(row.id)) {
@@ -91,6 +104,11 @@ export async function fulfil(chargeId: string, deps: FulfilDeps): Promise<Fulfil
     return failRow(row, deps, 'analyser run not completed');
   }
 
+  if (!(await deps.store.claim(row.id, fulfilTries(row.failureCode), FULFIL_LEASE_MS))) return { code: 'busy', id: row.id };
+  // Re-read after the claim: never unlock a row a refund or dispute took in the meantime.
+  const claimed = await deps.store.get(row.id);
+  if (!claimed || !OPEN_STATES.includes(claimed.status)) return { code: 'skipped', id: row.id, status: claimed?.status ?? 'missing' };
+
   let step: FulfilStep;
   try {
     step = await deps.runDeal(row);
@@ -98,7 +116,7 @@ export async function fulfil(chargeId: string, deps: FulfilDeps): Promise<Fulfil
     step = { ok: false, code: 'error', detail: (err as { code?: string })?.code ?? 'threw' };
   }
   if (step.ok) {
-    await deps.store.update(row.id, { status: 'fulfilled', failureCode: null, fulfilledAt: deps.now().toISOString() });
+    await deps.store.update(row.id, { status: 'fulfilled', failureCode: null, fulfilledAt: deps.now().toISOString() }, OPEN_STATES);
     return { code: 'fulfilled', id: row.id };
   }
   if (step.code === 'deal_gone') {
@@ -107,7 +125,7 @@ export async function fulfil(chargeId: string, deps: FulfilDeps): Promise<Fulfil
     } catch {
       return failRow(row, deps, 'deal gone, refund failed');
     }
-    await deps.store.update(row.id, { status: 'refunded', refundedAt: deps.now().toISOString(), refundReason: 'deal_gone' });
+    await deps.store.update(row.id, { status: 'refunded', failureCode: null, refundedAt: deps.now().toISOString(), refundReason: 'deal_gone' }, OPEN_STATES);
     return { code: 'refunded', id: row.id };
   }
   return failRow(row, deps, step.detail ?? 'error');

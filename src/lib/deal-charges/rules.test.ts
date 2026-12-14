@@ -37,3 +37,10 @@ test('idempotencyKey', () => {
   assert.equal(idempotencyKey('abc', 2), 'dealcharge:abc:2');
   assert.notEqual(idempotencyKey('abc', 1), idempotencyKey('abc', 2));
 });
+
+import { creditPurchaseRefused } from './rules.ts';
+test('credit purchase of a full analysis is refused only with the switch on and for non-admins', () => {
+  assert.equal(creditPurchaseRefused({ enabled: true }, false), true);
+  assert.equal(creditPurchaseRefused({ enabled: true }, true), false);
+  assert.equal(creditPurchaseRefused({ enabled: false }, false), false);
+});

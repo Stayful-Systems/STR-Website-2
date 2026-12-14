@@ -5,7 +5,9 @@ import type Stripe from 'stripe';
 import { createAdminClient } from '../supabase/admin';
 import { getStripe } from '../stripe/client';
 import { loadBillingProfile } from '../stripe/customer';
-import { choosePayer, type PayerAcademyCustomer, type PayerCard, type PayerDecision, type PayerFacts, type PayerLink } from './payer';
+import { askAcademy } from '../academy-link/member';
+import { stripeColumns } from '../academy-link/stripe-columns';
+import { academyAnswerFresh, choosePayer, type PayerAcademyCustomer, type PayerCard, type PayerDecision, type PayerFacts, type PayerLink } from './payer';
 
 let ownAccount: string | null = null;
 
@@ -45,23 +47,36 @@ async function readAcademyCustomer(customerId: string): Promise<PayerAcademyCust
   }
 }
 
-async function readLink(userId: string): Promise<PayerLink | null> {
+async function readLink(userId: string, now: Date): Promise<PayerLink | null> {
   try {
-    const { data } = await createAdminClient()
+    const db = createAdminClient();
+    const { data } = await db
       .from('academy_links')
-      .select('member_status, stripe_account, stripe_customer_id, deal_pm_id')
+      .select('academy_user_id, member_status, stripe_account, stripe_customer_id, deal_pm_id, checked_at')
       .eq('profile_id', userId)
       .maybeSingle();
     if (!data) return null;
-    const r = data as { member_status: string | null; stripe_account: string | null; stripe_customer_id: string | null; deal_pm_id: string | null };
-    return { memberStatus: r.member_status, stripeAccount: r.stripe_account, stripeCustomerId: r.stripe_customer_id, dealPmId: r.deal_pm_id };
+    const r = data as { academy_user_id: string; member_status: string | null; stripe_account: string | null; stripe_customer_id: string | null; deal_pm_id: string | null; checked_at: string | null };
+    const link: PayerLink = { memberStatus: r.member_status, stripeAccount: r.stripe_account, stripeCustomerId: r.stripe_customer_id, dealPmId: r.deal_pm_id, checkedAt: r.checked_at };
+    // Charging never trusts an old answer: ask the academy again. If it cannot answer, the link stays stale and the
+    // payer falls back to the Intelligence card (the 24 h grace used for feeds does not apply here).
+    if (link.memberStatus === 'active' && !academyAnswerFresh(link.checkedAt, now)) {
+      const a = await askAcademy(r.academy_user_id);
+      if (a.ok) {
+        const cols = stripeColumns(a.status, a.stripe);
+        const checkedAt = now.toISOString();
+        await db.from('academy_links').update({ member_status: a.status, ...cols, checked_at: checkedAt }).eq('profile_id', userId);
+        return { ...link, memberStatus: a.status, stripeAccount: cols.stripe_account, stripeCustomerId: cols.stripe_customer_id, checkedAt };
+      }
+    }
+    return link;
   } catch {
     return null;
   }
 }
 
 export async function gatherPayerFacts(userId: string, now: Date = new Date()): Promise<PayerFacts> {
-  const [link, profile, ownAccountId] = await Promise.all([readLink(userId), loadBillingProfile(userId).catch(() => null), ownStripeAccountId()]);
+  const [link, profile, ownAccountId] = await Promise.all([readLink(userId, now), loadBillingProfile(userId).catch(() => null), ownStripeAccountId()]);
   const academyLive = link?.memberStatus === 'active' && link.stripeAccount && link.stripeCustomerId && ownAccountId === link.stripeAccount;
   const academyCustomer = academyLive && link?.stripeCustomerId ? await readAcademyCustomer(link.stripeCustomerId) : null;
 
