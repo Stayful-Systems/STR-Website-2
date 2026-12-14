@@ -10,6 +10,7 @@
  * 'stale:<open id>', which the credit ledger keeps unique, so it can only ever happen once.
  */
 import type { RetiredReason } from './types.ts';
+import { refundStaleCard, type CardRefundDeps } from '../deal-charges/stale-refund.ts';
 
 /** The retirements that mean the listing went: the only ones that earn the credit. */
 export const STALE_REASONS: ReadonlySet<RetiredReason> = new Set<RetiredReason>(['sold', 'under_offer', 'let_agreed', 'removed']);
@@ -116,6 +117,7 @@ export function staleCreditLine(days: number, pence: number): string {
 export interface StaleOpenFacts extends StaleOpen {
   id: string;
   user_id: string;
+  deal_id?: string;
 }
 
 export interface StaleDeps {
@@ -125,10 +127,14 @@ export interface StaleDeps {
   grant(userId: string, pence: number, sourceRef: string, description: string): Promise<void>;
   /** Marks the open settled (only while it is not already); false on a write error. */
   stamp(openId: string, pence: number, atIso: string): Promise<boolean>;
+  /** Academy Batch 17 Phase 7: when present, an open paid by card is refunded to the card instead of credited. */
+  card?: CardRefundDeps;
 }
 
 export type StaleGrantOutcome =
   | { ok: true; pence: number; granted: boolean }
+  /** A card-paid open: `pence` is the card refund (or, on a dry run, what it would be); nothing is credited to the ledger. */
+  | { ok: true; pence: number; granted: false; card: { chargeId: string; refunded: boolean } }
   | { ok: false; code: StaleVerdict | 'failed' | 'missing' };
 
 /** Whether a run does anything: nothing while the switch is off, except a dry run, which only lists. */
@@ -144,6 +150,17 @@ export function staleRunMode(settings: { staleCreditEnabled: boolean }, dry: boo
 export async function settleStale(deps: StaleDeps, open: StaleOpenFacts, deal: StaleDeal, settings: { staleCreditDays: number }, opts: { ignoreWindow?: boolean; dry?: boolean; now?: Date } = {}): Promise<StaleGrantOutcome> {
   const verdict = staleVerdict(open, deal, settings, { ignoreWindow: opts.ignoreWindow });
   if (verdict !== 'due') return { ok: false, code: verdict };
+  if (deps.card) {
+    const card = await refundStaleCard(deps.card, { user_id: open.user_id, deal_id: open.deal_id ?? '' }, opts);
+    if (card.kind === 'failed') return { ok: false, code: 'failed' };
+    if (card.kind !== 'not_card') {
+      if (card.kind === 'dry') return { ok: true, pence: card.pence, granted: false, card: { chargeId: card.chargeId, refunded: false } };
+      // Settled (refunded now, or already refunded earlier): the open is stamped with 0 credited so the cron never reads it again.
+      if (!(await deps.stamp(open.id, 0, (opts.now ?? new Date()).toISOString()))) return { ok: false, code: 'failed' };
+      if (card.kind === 'already') return { ok: true, pence: 0, granted: false };
+      return { ok: true, pence: card.pence, granted: false, card: { chargeId: card.chargeId, refunded: true } };
+    }
+  }
   let pence: number;
   try {
     pence = await deps.spentPence(open);

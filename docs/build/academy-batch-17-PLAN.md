@@ -122,10 +122,10 @@ Branch `claude/elegant-volta-y886l6` in both repos. Plan files: STR-Website-2 `d
 
   Notes:
 
-- [ ] **Phase 7 – Stale-deal refund** (STR; deps P5). In `stale-credit-server.ts`, a deal paid by card is refunded to the card: refund key `dealcharge-stale:<id>`, once only, `refunded_at` stamped, same window and switch. Credit-paid opens are unchanged.
+- [x] **Phase 7 – Stale-deal refund** (STR; deps P5). In `stale-credit-server.ts`, a deal paid by card is refunded to the card: refund key `dealcharge-stale:<id>`, once only, `refunded_at` stamped, same window and switch. Credit-paid opens are unchanged.
 - Check: `npm test -- stale-credit deal-charges`.
 
-  Notes:
+  Notes: Card-paid opens checked first (stale-refund.ts, deps.card); full refund, key dealcharge-stale:<id>, row marked refunded/refund_reason stale. charge_already_refunded counts as done. If the webhook marks the row first, refund_reason stays null. Summary gains cardRefunds/cardPence/cardRows; the admin Grant button refunds card-paid opens too.
 
 - [x] **Phase 8 – Admin, knowledge, docs** (STR; deps P4).
 - `/admin/deal-charges`: member, item, date, amount, Stripe id, status, filters, monthly and last-month totals, a per-member cap raise, and a refund button.
