@@ -23,6 +23,7 @@ import { getBillingSettings } from '../credit/unit-costs';
 import { runMetered } from '../credit/context';
 import { serverFetchEnabled } from '../listing/fetch';
 import { postcodeAreaOf } from '../listing/normalise';
+import { houseSpend } from '../deal-charges/paid';
 import { openPricePence } from './ladder';
 import { openProfitFor } from '../btl/view';
 import { parseBtlCard } from '../btl/card';
@@ -63,7 +64,7 @@ async function flipToOpen(admin: Admin, row: DealOpenRow, transactionId: number 
  * removed. `memberId` is the team member who pressed the button, recorded on
  * the debit for the owner's usage history.
  */
-export async function openDeal(input: { userId: string; adminUser: boolean; dealId: string; memberId?: string | null; visibility: DealVisibility; profileId?: string | null }): Promise<OpenOutcome> {
+export async function openDeal(input: { userId: string; adminUser: boolean; dealId: string; memberId?: string | null; visibility: DealVisibility; profileId?: string | null; /** Batch 17: a deal_charges id. The card paid for this open, so no credit is touched (price 0, no debit). */ paidByCharge?: string }): Promise<OpenOutcome> {
   if (!hasServiceRole()) return { ok: false, code: 'failed' };
   const admin = createAdminClient();
   const now = new Date();
@@ -97,7 +98,7 @@ export async function openDeal(input: { userId: string; adminUser: boolean; deal
   const settings = await getBillingSettings();
   // Batch 25: a deal Stayful Intelligence saved for this account opens free (that deal only; the ladder is untouched).
   const freeStandout = !input.adminUser && (await isFreeStandoutOpen(input.userId, deal.id));
-  const pence = input.adminUser || freeStandout ? 0 : openPricePence(await openBasisOf(admin, deal), settings.dealOpenLadder);
+  const pence = houseSpend(input.adminUser, input.paidByCharge) || freeStandout ? 0 : openPricePence(await openBasisOf(admin, deal), settings.dealOpenLadder);
   if (pence > 0 && isEnforcing()) {
     const bal = await getBalance(input.userId).catch(() => null);
     if (!bal || bal.spendableBasePence < pence) return { ok: false, code: 'insufficient_credit', requiredPence: pence, availablePence: Math.max(0, Math.round(bal?.spendableBasePence ?? 0)) };

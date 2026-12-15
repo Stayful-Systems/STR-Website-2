@@ -271,6 +271,10 @@
 			"schedule": "43 9 * * *"
 		},
 		{
+			"path": "/api/internal/deal-charges",
+			"schedule": "*/10 * * * *"
+		},
+		{
 			"path": "/api/internal/website-transfers",
 			"schedule": "6-59/10 * * * *"
 		}

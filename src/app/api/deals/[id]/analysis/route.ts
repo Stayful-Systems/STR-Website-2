@@ -2,6 +2,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { isAdminEmail } from '@/lib/admin';
 import { insufficientCreditResponse } from '@/lib/credit/http';
 import { startDealAnalysis } from '@/lib/analysis/deal-analysis';
+import { readDealChargeSettings } from '@/lib/deal-charges/settings-server';
+import { creditPurchaseRefused } from '@/lib/deal-charges/rules';
 import { analysisHttpStatus } from '@/lib/analysis/deal-analysis-rules';
 
 /**
@@ -31,7 +33,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   } catch {
     return Response.json({ error: 'Invalid request body.', code: 'invalid' }, { status: 400 });
   }
-  const outcome = await startDealAnalysis({ supabase, userId: user.id, adminUser: isAdminEmail(user.email), dealId: id, withPmi: body.withPmi === true, quotedBasePence: body.quotedBasePence, quotedFacePence: body.quotedFacePence, from: body.from });
+  const adminUser = isAdminEmail(user.email);
+  // Academy Batch 17: with deal charges on, a full analysis is paid by card on the confirm sheet, not bought on credit here.
+  if (creditPurchaseRefused(await readDealChargeSettings(), adminUser)) return Response.json({ error: 'Confirm the payment for this analysis on the deal page.', code: 'pay_by_card' }, { status: 402 });
+  const outcome = await startDealAnalysis({ supabase, userId: user.id, adminUser, dealId: id, withPmi: body.withPmi === true, quotedBasePence: body.quotedBasePence, quotedFacePence: body.quotedFacePence, from: body.from });
   if (outcome.ok) return Response.json({ purchaseId: outcome.purchaseId, openedNow: outcome.openedNow });
   if (outcome.code === 'insufficient_credit' && outcome.requiredPence !== undefined) {
     const res = insufficientCreditResponse({ requiredPence: outcome.requiredPence, availablePence: outcome.availablePence ?? 0 }, 'full_analysis');

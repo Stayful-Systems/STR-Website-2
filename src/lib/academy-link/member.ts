@@ -27,9 +27,24 @@ export type MemberTier = "full" | "free" | "lead_buyer" | "none";
 /** Batch 5: whether the academy has unlocked this member's done-for-you website build. Absent or unknown reads as null. */
 export type WebsiteBuild = "unlocked" | "held" | "locked";
 
+/** Batch 17 (contract 13): the academy's Stripe account and the member's customer there. Ids only. */
+export interface AcademyStripe {
+  account: string | null;
+  customerId: string | null;
+}
+
 export type AcademyAnswer =
-  | { ok: true; status: MemberStatus; tier?: MemberTier; websiteBuild?: WebsiteBuild | null; email: string | null; firstName: string | null; emailProved: boolean }
+  | { ok: true; status: MemberStatus; tier?: MemberTier; websiteBuild?: WebsiteBuild | null; stripe?: AcademyStripe | null; email: string | null; firstName: string | null; emailProved: boolean }
   | { ok: false; reason: "not_configured" | "timeout" | "server_error" | "bad_signature" | "bad_answer" };
+
+const STRIPE_ACCOUNT = /^acct_[A-Za-z0-9]+$/;
+const STRIPE_CUSTOMER = /^cus_[A-Za-z0-9]+$/;
+const stripeSchema = z
+  .object({
+    account: z.string().regex(STRIPE_ACCOUNT).nullable(),
+    customer_id: z.string().regex(STRIPE_CUSTOMER).nullable(),
+  })
+  .strict();
 
 const answerSchema = z
   .object({
@@ -44,6 +59,11 @@ const answerSchema = z
       (v) => (v === "unlocked" || v === "held" || v === "locked" ? v : null),
       z.enum(["unlocked", "held", "locked"]).nullable(),
     ),
+    // Optional (contract 13). Anything malformed reads as absent (null); it never fails the whole answer.
+    stripe: z.preprocess((v) => {
+      const r = stripeSchema.safeParse(v);
+      return r.success ? r.data : null;
+    }, z.object({ account: z.string().nullable(), customer_id: z.string().nullable() }).nullable()),
     email: z.string().nullable(),
     first_name: z.string().nullable(),
     email_proved: z.boolean(),
@@ -91,7 +111,7 @@ export async function askAcademy(academyUserId: string, opts: AskOptions = {}): 
     const parsed = answerSchema.safeParse(json);
     if (!parsed.success) return { ok: false, reason: "bad_answer" };
     const a = parsed.data;
-    return { ok: true, status: a.status, tier: a.tier, websiteBuild: a.website_build, email: a.email, firstName: a.first_name, emailProved: a.email_proved };
+    return { ok: true, status: a.status, tier: a.tier, websiteBuild: a.website_build, stripe: a.stripe ? { account: a.stripe.account, customerId: a.stripe.customer_id } : null, email: a.email, firstName: a.first_name, emailProved: a.email_proved };
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") return { ok: false, reason: "timeout" };
     return { ok: false, reason: "server_error" };

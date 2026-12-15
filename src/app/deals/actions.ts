@@ -18,6 +18,10 @@ import { activeProfileFor } from '@/lib/profiles/server';
 import { logActivity } from '@/lib/activity/log';
 import { noteRevealKeep } from '@/lib/intelligence/reveal-server';
 import { todaysRateAction } from '@/app/welcome/actions';
+import { payForDealLive, confirmViewFor } from '@/lib/deal-charges/pay-server';
+import { readDealChargeSettings } from '@/lib/deal-charges/settings-server';
+import { startDealCardSetup } from '@/lib/deal-charges/card-server';
+import type { PayResult, ConfirmView } from '@/lib/deal-charges/pay-core';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -42,6 +46,9 @@ export async function openDealAction(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '');
   if (!UUID.test(id)) redirect('/deals?msg=missing');
   const { user, adminUser } = await member();
+  // Academy Batch 17: while deal charges are on, an open is paid by card on the deal page's confirm sheet, never from
+  // credit. Any other screen that still posts here lands on the deal page. Off (the default): unchanged.
+  if ((await readDealChargeSettings()).enabled) redirect(`/deals/${encodeURIComponent(id)}`);
   // A team member opens deals for the team, on the owner's credit.
   const payer = await payerFor(user.id);
   if (payer.suspended) redirect(`/deals/${encodeURIComponent(id)}?msg=insufficient_credit`);
@@ -160,4 +167,55 @@ export async function shareDealAction(dealId: unknown): Promise<ShareActionResul
 export async function resetRateAction(): Promise<void> {
   await member();
   await todaysRateAction();
+}
+
+// ── Academy Batch 17: unlocking a deal with the card ──
+// Used only while deal_charge_enabled is on. While it is off payForDealAction answers 'off' after one settings read
+// and the screen keeps calling openDealAction (credit), which is unchanged.
+
+export type PayForDealResult = PayResult | { status: 'signed_out' };
+
+/**
+ * One tap on the confirm sheet: opens the deal and runs its full analysis for one card charge (src/lib/deal-charges).
+ * Already unlocked (open and a full analysis, at any old price) costs nothing; an old open without a report costs one
+ * charge and starts only the analysis. Awaits the fulfilment (the deal page's maxDuration covers it); 'processing'
+ * means the card was charged and the cron is finishing the job.
+ */
+export async function payForDealAction(dealId: unknown): Promise<PayForDealResult> {
+  if (typeof dealId !== 'string' || !UUID.test(dealId)) return { status: 'missing' };
+  const me = await signedIn();
+  if (!me) return { status: 'signed_out' };
+  const payer = await payerFor(me.user.id);
+  if (payer.suspended) return { status: 'declined', failure: 'seat_paused', message: 'Your seat on this account is paused.' };
+  try {
+    const result = await payForDealLive({ userId: me.user.id, accountId: payer.payerId, memberId: payer.memberId, adminUser: me.adminUser }, dealId);
+    if (result.status === 'unlocked' && (result.chargeId || result.free)) logActivity(me.user.id, 'deal_open', { dealId, dedupeKey: `deal_open:${dealId}` });
+    return result;
+  } catch (err) {
+    console.error('[deals] pay for deal failed:', (err as { code?: string })?.code ?? 'error');
+    return { status: 'pending' };
+  }
+}
+
+/** The confirm line's facts: the price (VAT on or off), the card it would be charged to, or what is needed to add one. */
+export async function cardForConfirmAction(): Promise<ConfirmView | { enabled: false; signedOut: true }> {
+  const me = await signedIn();
+  if (!me) return { enabled: false, signedOut: true };
+  const payer = await payerFor(me.user.id);
+  return confirmViewFor(payer.payerId);
+}
+
+/** Starts the card form (Stripe setup mode) and says where to send the member. They come back to `returnPath`. */
+export async function startDealCardAction(returnPath: unknown): Promise<{ ok: true; url: string } | { ok: false }> {
+  if (typeof returnPath !== 'string') return { ok: false };
+  const me = await signedIn();
+  if (!me) return { ok: false };
+  const payer = await payerFor(me.user.id);
+  if (payer.suspended) return { ok: false };
+  try {
+    const r = await startDealCardSetup(payer.payerId, returnPath);
+    return r.ok ? { ok: true, url: r.url } : { ok: false };
+  } catch {
+    return { ok: false };
+  }
 }

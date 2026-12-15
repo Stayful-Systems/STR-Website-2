@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatGbp } from "@/lib/credit/client";
 import type { BillingSettings } from "@/lib/credit/unit-costs";
-import { createPromoCodeAction, grantAdjustmentAction, reseedUnitCostsAction, toggleCodeAction, updateBriefingsAction, updateDealPricingAction, updateRatesAction, updateUnitCostAction, type ActionState } from "./actions";
+import type { DealChargeSettings } from "@/lib/deal-charges/settings";
+import { createPromoCodeAction, grantAdjustmentAction, reseedUnitCostsAction, toggleCodeAction, updateBriefingsAction, updateDealChargesAction, updateDealPricingAction, updateRatesAction, updateUnitCostAction, type ActionState } from "./actions";
 
 interface Row {
   provider: string;
@@ -123,6 +124,41 @@ function DealPricingForm({ settings, guards }: { settings: BillingSettings; guar
   );
 }
 
+/** Academy Batch 17: card per deal use. The switch moves deals and the analyser from credit to card, so it carries a warning. */
+function DealChargesForm({ s }: { s: DealChargeSettings }) {
+  const [state, action, pending] = useActionState(updateDealChargesAction, idle);
+  return (
+    <>
+      <h2 className="mt-8 mb-2 text-lg font-semibold text-foreground">Deal charges (£ per deal use)</h2>
+      <form action={action} className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">
+        <p className="rounded-md bg-muted p-3 text-foreground">
+          Warning: switching this on moves opening a deal and the analyser from credit to a card charge, for every member, at once. Switch it on only after the Stripe test run is signed off. The API and MCP analyser stay on credit.{" "}
+          <a href="/admin/deal-charges" className="text-primary hover:underline">See the charges</a>
+        </p>
+        <label className="flex min-h-11 items-center gap-2 text-foreground">
+          <input type="checkbox" name="enabled" defaultChecked={s.enabled} className="h-5 w-5" /> Charge a card for each deal use
+        </label>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">Price before VAT (£)
+            <Input name="net_pounds" type="number" step="0.01" min={0.5} max={1000} defaultValue={(s.netPence / 100).toFixed(2)} className="h-11 w-32 text-base" />
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-foreground">
+            <input type="checkbox" name="vat_on" defaultChecked={s.vatOn} className="h-5 w-5" /> Add VAT
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">VAT rate (%)
+            <Input name="vat_pct" type="number" step="0.5" min={0} max={100} defaultValue={s.vatPct} className="h-11 w-24 text-base" />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">Default deals a member a day
+            <Input name="daily_cap" type="number" step="1" min={0} max={1000} defaultValue={s.dailyCap} className="h-11 w-32 text-base" />
+          </label>
+        </div>
+        <Button type="submit" className="min-h-11" disabled={pending}>Save deal charges</Button>
+        <Msg s={state} />
+      </form>
+    </>
+  );
+}
+
 /** Batch 23b: AI morning briefings on or off (billing_settings.briefings_enabled); Review R3: the most one may cost (briefing_ceiling_pence). */
 function BriefingsSwitch({ enabled, ceilingPence }: { enabled: boolean; ceilingPence: number }) {
   const [state, action, pending] = useActionState(updateBriefingsAction, idle);
@@ -143,7 +179,7 @@ function BriefingsSwitch({ enabled, ceilingPence }: { enabled: boolean; ceilingP
   );
 }
 
-export function BillingAdminClient({ rows, settings, guards, codes, adjNonce }: { rows: Row[]; settings: BillingSettings; guards: PricingGuards; codes: Code[]; /** Batch 21 (B37): keys the adjustment grant; the page renders a new one after each save. */ adjNonce: string }) {
+export function BillingAdminClient({ rows, settings, guards, codes, adjNonce, dealCharge }: { rows: Row[]; settings: BillingSettings; guards: PricingGuards; dealCharge: DealChargeSettings; codes: Code[]; /** Batch 21 (B37): keys the adjustment grant; the page renders a new one after each save. */ adjNonce: string }) {
   const [rates, ratesAction, ratesPending] = useActionState(updateRatesAction, idle);
   const [adj, adjAction, adjPending] = useActionState(grantAdjustmentAction, idle);
   const [promo, promoAction, promoPending] = useActionState(createPromoCodeAction, idle);
@@ -177,6 +213,8 @@ export function BillingAdminClient({ rows, settings, guards, codes, adjNonce }: 
       <p className="mt-2 text-xs text-muted-foreground">Base markup is the default for new unit rows; each row&apos;s own multiplier below is what is charged. Spend rates apply to grants created after the change.</p>
 
       <DealPricingForm settings={settings} guards={guards} />
+
+      <DealChargesForm s={dealCharge} />
 
       <BriefingsSwitch enabled={settings.briefingsEnabled} ceilingPence={settings.briefingCeilingPence} />
 

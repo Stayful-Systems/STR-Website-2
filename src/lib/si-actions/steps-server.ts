@@ -29,6 +29,8 @@ import { openCreditBase } from '../credit/deal-pricing';
 import { analysisQuote } from '../analysis/deal-analysis-rules';
 import { offeredPmiAddonFor, offeredPricesFor } from '../analysis/offers-server';
 import { startDealAnalysis } from '../analysis/deal-analysis';
+import { readDealChargeSettings } from '../deal-charges/settings-server';
+import { creditPurchaseRefused } from '../deal-charges/rules';
 import { existingOpen, openBasisOf } from '../marketplace/open';
 import { loadDealById } from '../marketplace/server';
 import { openPricePence } from '../marketplace/ladder';
@@ -290,6 +292,8 @@ export type ChargedStart =
 
 /** A Full analysis or a Deep report with no report yet: started (and any open charged) by startDealAnalysis; the run is the button's own route. */
 export async function startAnalysis(m: ActingMember, supabase: SupabaseClient, stepId: string, s: { dealId: string; withPmi: boolean; quotedBasePence: number }): Promise<ChargedStart> {
+  // Academy Batch 17: with deal charges on, a full analysis is paid by card on the deal page's confirm sheet.
+  if (creditPurchaseRefused(await readDealChargeSettings(), m.admin)) return { ok: false, code: 'pay_by_card' };
   const r = await startDealAnalysis({ supabase, userId: m.userId, adminUser: m.admin, dealId: s.dealId, withPmi: s.withPmi, quotedBasePence: s.quotedBasePence });
   if (r.ok) return { ok: true, handOut: { kind: 'analysis', stepId, dealId: s.dealId, purchaseId: r.purchaseId }, ledgerRef: r.purchaseId, after: null, done: false };
   if (r.code === 'already_done') return { ok: true, handOut: null, ledgerRef: null, after: r.reportId ? { reportId: r.reportId } : null, done: true };

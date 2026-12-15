@@ -86,6 +86,10 @@ import { ListingLinkBox } from "./_components/ListingLinkBox";
 import { ReportOptions } from "@/components/credit/ReportOptions";
 import { dealReturnPath, returnLabel } from "@/lib/listing/return-path";
 import { averageReviewCount, averageRating } from "@/lib/listing/competitors";
+import { DealChargeSheet } from "@/app/deals/_components/DealChargeSheet";
+import { cardForConfirmAction } from "@/app/deals/actions";
+import type { ConfirmView } from "@/lib/deal-charges/pay-core";
+import type { SheetAnswer } from "@/lib/deal-charges/sheet-view";
 import { creditFetch, preflight, notifyCreditChanged, formatGbp as formatCredit } from "@/lib/credit/client";
 import { type FunnelMode, type FunnelPrefill, funnelAnalyseUrl, funnelLabel, reportPdfUrl } from "@/lib/funnels/mode";
 import { stripStayfulPitch } from "@/lib/funnels/whitelabel";
@@ -477,6 +481,10 @@ export default function HomePage({ initialResult, initialExpensesExpanded, funne
   const setupSnapshotRef = useRef<import("@/components/SetupCalculator").SetupCalculatorSnapshot | null>(null);
 
   const [loading, setLoading] = useState(false);
+  // Academy Batch 17: the card confirm sheet, opened when /api/analyse answers 402 payment_required.
+  const [chargeSheet, setChargeSheet] = useState<ConfirmView | null>(null);
+  const analyseBodyRef = useRef<string | null>(null);
+  const reusedRef = useRef(false);
 
   const creditCtx = useCreditOptional();
   // Standard report by default; the PMI second opinion is a paid add-on chosen per report.
@@ -701,6 +709,25 @@ export default function HomePage({ initialResult, initialExpensesExpanded, funne
     }
   };
 
+  // Academy Batch 17: the sheet's Continue pays for this analysis (POST /api/analyse/pay, same body), then runSubmit runs it.
+  const payForAnalysisSheet = async (): Promise<SheetAnswer> => {
+    const body = analyseBodyRef.current;
+    if (!body) return { status: "pending" };
+    try {
+      const res = await fetch("/api/analyse/pay", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+      if (res.status === 401) return { status: "signed_out" };
+      const data = (await res.json()) as { status?: unknown; reused?: boolean; reportId?: string };
+      if (typeof data.status !== "string") return { status: "pending" };
+      if (data.status === "unlocked" && data.reused && typeof data.reportId === "string") {
+        reusedRef.current = true;
+        window.location.assign(`/reports/${encodeURIComponent(data.reportId)}`);
+      }
+      return data as SheetAnswer;
+    } catch {
+      return { status: "pending" };
+    }
+  };
+
   const runSubmit = async () => {
     setError(null);
     // A report for the deal this page was opened from (?listing= with ?back=),
@@ -714,7 +741,17 @@ export default function HomePage({ initialResult, initialExpensesExpanded, funne
       setError("This is a preview. Submissions are disabled here — share your funnel link to take real enquiries.");
       return;
     }
-    if (!funnel && !(await preflight(enhanced ? "report_enhanced" : "report"))) return;
+    // Card charges on: the credit check does not apply, the confirm sheet does.
+    let cardCharges = false;
+    if (!funnel) {
+      try {
+        const v = await cardForConfirmAction();
+        cardCharges = "price" in v && v.enabled;
+      } catch {
+        cardCharges = false;
+      }
+    }
+    if (!funnel && !cardCharges && !(await preflight(enhanced ? "report_enhanced" : "report"))) return;
     setLoading(true);
     setProgress(0);
     setCompletedStages(new Set());
@@ -724,10 +761,7 @@ export default function HomePage({ initialResult, initialExpensesExpanded, funne
       // creditFetch exists to intercept a 402 into the member's top-up modal.
       // On a funnel there is no member and no modal, so plain fetch.
       const doFetch = funnel ? fetch : creditFetch;
-      const res = await doFetch(funnel ? funnelAnalyseUrl(funnel.token) : "/api/analyse", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const requestBody = JSON.stringify({
           address,
           postcode,
           email,
@@ -751,11 +785,29 @@ export default function HomePage({ initialResult, initialExpensesExpanded, funne
             checkedListingId: listing.checkedListingId ?? undefined,
             fromDeal,
           }),
-        }),
+        });
+      if (!funnel) analyseBodyRef.current = requestBody;
+      const res = await doFetch(funnel ? funnelAnalyseUrl(funnel.token) : "/api/analyse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: requestBody,
       });
 
       if (!res.ok) {
         const data = await res.json();
+        // Card charges: pay on the confirm sheet, then run it again.
+        if (res.status === 402 && data.code === "payment_required" && !funnel) {
+          try {
+            const v = await cardForConfirmAction();
+            if ("price" in v && v.enabled) {
+              setChargeSheet(v);
+              setLoading(false);
+              return;
+            }
+          } catch {
+            /* fall through to the error line */
+          }
+        }
         // The deal already has its report (or a tab ran it first): open it, never run it again.
         if (res.status === 409 && typeof data.reportId === "string") {
           window.location.assign(`/reports/${encodeURIComponent(data.reportId)}${fromDeal && backHref ? `?back=${encodeURIComponent(backHref)}` : ""}`);
@@ -3312,6 +3364,19 @@ export default function HomePage({ initialResult, initialExpensesExpanded, funne
 
   return (
     <main className="min-h-screen bg-background">
+      {chargeSheet && (
+        <DealChargeSheet
+          view={chargeSheet}
+          returnPath="/estimate"
+          pay={payForAnalysisSheet}
+          onDone={() => {
+            setChargeSheet(null);
+            if (reusedRef.current) return;
+            void runSubmit();
+          }}
+          onClose={() => setChargeSheet(null)}
+        />
+      )}
       {/* Hero Section */}
       <section className="relative overflow-hidden bg-primary py-12 sm:py-16 lg:py-20">
         <div className="absolute inset-0 bg-[url('/grid.svg')] opacity-10"></div>

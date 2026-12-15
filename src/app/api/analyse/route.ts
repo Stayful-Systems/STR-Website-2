@@ -17,6 +17,8 @@ import { analysisComplete } from '@/lib/analysis/reuse';
 import { actionSpend, refundAction } from '@/lib/credit/action';
 import { recordConversion } from '@/lib/meta/conversions';
 import { clientDetails } from '@/lib/tracking/request';
+import { analyserGateFor } from '@/lib/deal-charges/pay-server';
+import { markAnalyserFulfilled } from '@/lib/deal-charges/fulfil-server';
 
 // This route streams SSE while `runAnalysis` makes several sequential
 // external API calls; the default 10s function timeout (Hobby) would cut
@@ -123,6 +125,18 @@ export async function POST(request: Request) {
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
   const input = { ...parsed.input };
 
+  // ─── Academy Batch 17: paid by card, when deal_charge_enabled is on ───
+  // Off: the gate answers 'off' after one settings read and nothing below changes. On (members only; admins and
+  // calibration runs stay free): a property already analysed inside analysis_reuse_days gives that report back free; no
+  // report and no paid charge is a 402; a paid charge lets the run go ahead as house spend (no credit reserved or debited).
+  let paidChargeId: string | null = null;
+  if (userId && !isAdmin && !isCalibrationBypass) {
+    const gate = await analyserGateFor((await payerFor(userId)).payerId, input.property, userId);
+    if (gate.kind === 'reuse') return Response.json({ error: 'You already have a report for this property. It is saved under My deals › Reports.', code: 'already_reported', reportId: gate.reportId }, { status: 409 });
+    if (gate.kind === 'payment_required') return Response.json({ error: 'Confirm the payment for this analysis first.', code: 'payment_required' }, { status: 402 });
+    if (gate.kind === 'paid') paidChargeId = gate.chargeId;
+  }
+
   // ─── One report at a time per listing ─────────────────────────
   // Claimed before any credit is reserved, so a double click, a second tab
   // or a refresh cannot start (and charge) a second report for the same
@@ -166,7 +180,7 @@ export async function POST(request: Request) {
 
   const runOpts: AnalysisRunOptions = {
     billedUserId: userId,
-    admin: isAdmin || Boolean(isCalibrationBypass),
+    admin: isAdmin || Boolean(isCalibrationBypass) || Boolean(paidChargeId),
     finance,
   };
 
@@ -292,6 +306,8 @@ export async function POST(request: Request) {
               send({ stage: 'error', progress: 0, message: 'Your report couldn’t be saved, so you haven’t been charged for it. Please try again.' });
               return;
             }
+            // Batch 17: the paid use is delivered; the charge is fulfilled.
+            if (paidChargeId) await markAnalyserFulfilled(paidChargeId);
           }
 
           send({

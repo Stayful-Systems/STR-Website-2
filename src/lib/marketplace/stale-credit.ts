@@ -10,6 +10,7 @@
  * 'stale:<open id>', which the credit ledger keeps unique, so it can only ever happen once.
  */
 import type { RetiredReason } from './types.ts';
+import { refundStaleCard, type CardRefundDeps } from '../deal-charges/stale-refund.ts';
 
 /** The retirements that mean the listing went: the only ones that earn the credit. */
 export const STALE_REASONS: ReadonlySet<RetiredReason> = new Set<RetiredReason>(['sold', 'under_offer', 'let_agreed', 'removed']);
@@ -116,6 +117,7 @@ export function staleCreditLine(days: number, pence: number): string {
 export interface StaleOpenFacts extends StaleOpen {
   id: string;
   user_id: string;
+  deal_id?: string;
 }
 
 export interface StaleDeps {
@@ -125,10 +127,14 @@ export interface StaleDeps {
   grant(userId: string, pence: number, sourceRef: string, description: string): Promise<void>;
   /** Marks the open settled (only while it is not already); false on a write error. */
   stamp(openId: string, pence: number, atIso: string): Promise<boolean>;
+  /** Academy Batch 17 Phase 7: when present, an open paid by card is refunded to the card instead of credited. */
+  card?: CardRefundDeps;
 }
 
 export type StaleGrantOutcome =
   | { ok: true; pence: number; granted: boolean }
+  /** A card-paid open: `pence` is the card refund (or, on a dry run, what it would be); nothing is credited to the ledger. */
+  | { ok: true; pence: number; granted: false; card: { chargeId: string; refunded: boolean } }
   | { ok: false; code: StaleVerdict | 'failed' | 'missing' };
 
 /** Whether a run does anything: nothing while the switch is off, except a dry run, which only lists. */
@@ -144,13 +150,24 @@ export function staleRunMode(settings: { staleCreditEnabled: boolean }, dry: boo
 export async function settleStale(deps: StaleDeps, open: StaleOpenFacts, deal: StaleDeal, settings: { staleCreditDays: number }, opts: { ignoreWindow?: boolean; dry?: boolean; now?: Date } = {}): Promise<StaleGrantOutcome> {
   const verdict = staleVerdict(open, deal, settings, { ignoreWindow: opts.ignoreWindow });
   if (verdict !== 'due') return { ok: false, code: verdict };
+  // A card refund applies only to a card charge for this deal; whatever the member paid on credit (ledger debits, 0 for a
+  // card-paid open) is credited back by the ledger path below. Both run, and the open is settled once.
+  let card: Exclude<Awaited<ReturnType<typeof refundStaleCard>>, { kind: 'not_card' }> | null = null;
+  if (deps.card) {
+    const c = await refundStaleCard(deps.card, { user_id: open.user_id, deal_id: open.deal_id ?? '' }, opts);
+    if (c.kind === 'failed') return { ok: false, code: 'failed' };
+    if (c.kind !== 'not_card') card = c;
+  }
   let pence: number;
   try {
     pence = await deps.spentPence(open);
   } catch {
     return { ok: false, code: 'failed' };
   }
-  if (opts.dry) return { ok: true, pence, granted: false };
+  if (opts.dry) {
+    if (card && card.kind === 'dry') return { ok: true, pence: card.pence + pence, granted: false, card: { chargeId: card.chargeId, refunded: false } };
+    return { ok: true, pence, granted: false };
+  }
   let granted = false;
   if (pence > 0) {
     try {
@@ -162,5 +179,6 @@ export async function settleStale(deps: StaleDeps, open: StaleOpenFacts, deal: S
   }
   // Settled either way, so the cron never reads it again. If this write fails the next run grants again, which the ledger's source_ref makes a no-op.
   if (!(await deps.stamp(open.id, pence, (opts.now ?? new Date()).toISOString()))) return { ok: false, code: 'failed' };
+  if (card && card.kind === 'refunded') return { ok: true, pence: card.pence + pence, granted: false, card: { chargeId: card.chargeId, refunded: true } };
   return { ok: true, pence, granted };
 }

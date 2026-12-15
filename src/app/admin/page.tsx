@@ -123,6 +123,9 @@ export default async function AdminPage() {
           <Link href="/admin/academy-builds" className="text-sm font-medium text-primary hover:underline">
             Academy builds
           </Link>
+          <Link href="/admin/deal-charges" className="text-sm font-medium text-primary hover:underline">
+            Deal charges
+          </Link>
           <Link href="/admin/picks" className="text-sm font-medium text-primary hover:underline">
             Daily picks
           </Link>

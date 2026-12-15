@@ -11723,3 +11723,134 @@ insert into public.billing_settings (key, value) values
 on conflict (key) do nothing;
 
 notify pgrst, 'reload schema';
+
+-- =========================
+-- Academy Batch 17: deal charges (card per deal use)
+-- =========================
+-- One card charge per deal use (open + full report together) or per analyser property. Service role only: RLS on,
+-- no policies. Nothing here is in ACCESS_COLUMNS, and leads.status / leads.crm_pushed_at are never written by it.
+-- Additive and safe to run twice. Settings are seeded OFF; with the switch off every flow stays on credit.
+
+create table if not exists public.deal_charges (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  kind text not null check (kind in ('deal', 'analyser')),
+  deal_id uuid,
+  property_key text,
+  status text not null default 'pending'
+    check (status in ('pending', 'requires_action', 'failed', 'succeeded', 'fulfilled', 'fulfil_failed', 'refunded', 'disputed')),
+  net_pence integer,
+  vat_pence integer,
+  total_pence integer,
+  payer text check (payer in ('academy', 'intelligence')),
+  stripe_customer_id text,
+  payment_method_id text,
+  payment_intent_id text,
+  attempt integer not null default 1,
+  failure_code text,
+  alerted_at timestamptz,
+  created_at timestamptz not null default now(),
+  charged_at timestamptz,
+  fulfilled_at timestamptz,
+  refunded_at timestamptz,
+  refund_reason text,
+  updated_at timestamptz not null default now(),
+  constraint deal_charges_target_check check (
+    (kind = 'deal' and deal_id is not null) or (kind = 'analyser' and property_key is not null)
+  )
+);
+-- One live deal charge per (user, deal). A failed or refunded one does not block a new try.
+create unique index if not exists deal_charges_live_deal_uidx on public.deal_charges (user_id, deal_id)
+  where kind = 'deal' and status in ('pending', 'requires_action', 'succeeded', 'fulfilled', 'fulfil_failed');
+-- Analyser: only an in-flight row is unique (a re-run after the reuse window is allowed).
+create unique index if not exists deal_charges_live_property_uidx on public.deal_charges (user_id, property_key)
+  where kind = 'analyser' and status in ('pending', 'requires_action');
+create unique index if not exists deal_charges_pi_uidx on public.deal_charges (payment_intent_id)
+  where payment_intent_id is not null;
+create index if not exists deal_charges_user_day_idx on public.deal_charges (user_id, created_at desc);
+alter table public.deal_charges enable row level security;  -- no policies: service role only
+revoke all on public.deal_charges from anon, authenticated;
+
+create table if not exists public.deal_charge_caps (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  cap integer not null check (cap between 0 and 1000),
+  set_by uuid,
+  updated_at timestamptz not null default now()
+);
+alter table public.deal_charge_caps enable row level security;  -- no policies: service role only
+revoke all on public.deal_charge_caps from anon, authenticated;
+
+alter table public.academy_links add column if not exists stripe_account text;
+alter table public.academy_links add column if not exists stripe_customer_id text;
+alter table public.academy_links add column if not exists deal_pm_id text;
+
+-- deal_charge_claim(...): the one place a pending charge row is made.
+--   {ok:false, code:'already', id, status} | {ok:false, code:'cap'} | {ok:true, id}
+-- An advisory lock per user makes two clicks wait for each other; the count is the user's rows created this UK day
+-- that are still live or paid (a failed or refunded one is not counted).
+create or replace function public.deal_charge_claim(
+  p_user uuid, p_kind text, p_deal_id uuid, p_property_key text,
+  p_net integer, p_vat integer, p_payer text, p_customer text, p_pm text, p_cap integer
+)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_existing public.deal_charges;
+  v_cap integer;
+  v_today date := (now() at time zone 'Europe/London')::date;
+  v_n integer;
+  v_id uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext('deal_charge:' || p_user::text));
+
+  if p_kind = 'deal' then
+    select * into v_existing from public.deal_charges
+     where user_id = p_user and kind = 'deal' and deal_id = p_deal_id
+       and status in ('pending', 'requires_action', 'succeeded', 'fulfilled', 'fulfil_failed')
+     limit 1;
+  elsif p_kind = 'analyser' then
+    select * into v_existing from public.deal_charges
+     where user_id = p_user and kind = 'analyser' and property_key = p_property_key
+       and status in ('pending', 'requires_action')
+     limit 1;
+  else
+    raise exception 'bad kind';
+  end if;
+  if found then
+    return jsonb_build_object('ok', false, 'code', 'already', 'id', v_existing.id, 'status', v_existing.status);
+  end if;
+
+  select coalesce((select cap from public.deal_charge_caps where user_id = p_user), p_cap) into v_cap;
+  select count(*) into v_n from public.deal_charges
+   where user_id = p_user
+     and status in ('pending', 'requires_action', 'succeeded', 'fulfilled', 'fulfil_failed')
+     and (created_at at time zone 'Europe/London')::date = v_today;
+  if v_n >= v_cap then
+    return jsonb_build_object('ok', false, 'code', 'cap');
+  end if;
+
+  insert into public.deal_charges (user_id, kind, deal_id, property_key, net_pence, vat_pence, total_pence, payer, stripe_customer_id, payment_method_id)
+  values (p_user, p_kind, p_deal_id, p_property_key, p_net, p_vat, p_net + p_vat, p_payer, p_customer, p_pm)
+  returning id into v_id;
+  return jsonb_build_object('ok', true, 'id', v_id);
+end;
+$$;
+revoke all on function public.deal_charge_claim(uuid, text, uuid, text, integer, integer, text, text, text, integer) from public, anon, authenticated;
+grant execute on function public.deal_charge_claim(uuid, text, uuid, text, integer, integer, text, text, text, integer) to service_role;
+
+-- A deal charge is a member payment of its own kind (restates every earlier kind, so a re-run never narrows it).
+do $$
+begin
+  alter table public.member_payments drop constraint if exists member_payments_kind_check;
+  alter table public.member_payments add constraint member_payments_kind_check
+    check (kind in ('starter_pack', 'topup', 'auto_topup', 'subscription', 'ad_report_block', 'deal_charge'));
+end $$;
+
+insert into public.billing_settings (key, value) values
+  ('deal_charge_enabled', 'false'::jsonb),
+  ('deal_charge_net_pence', '350'::jsonb),
+  ('deal_charge_vat_on', 'false'::jsonb),
+  ('deal_charge_vat_pct', '20'::jsonb),
+  ('deal_charge_daily_cap', '10'::jsonb)
+on conflict (key) do nothing;
+
+notify pgrst, 'reload schema';

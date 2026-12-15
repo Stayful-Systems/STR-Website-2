@@ -40,6 +40,7 @@ import 'server-only';
  * which therefore buys each deal's analysis once.
  */
 import { createAdminClient, hasServiceRole } from '../supabase/admin';
+import { houseSpend } from '../deal-charges/paid';
 import type { createSupabaseServerClient } from '../supabase/server';
 import { payerFor } from '../team';
 import { getBillingSettings } from '../credit/unit-costs';
@@ -256,13 +257,14 @@ export type StartResult = { ok: true; purchaseId: string; openedNow: boolean } |
  * `from`: 'stage' or 'kept_step' when the member came from a reminder's
  * button (the deal page's ?from=), for the reminder_acted event.
  */
-export async function startDealAnalysis(input: { supabase: ServerClient; userId: string; adminUser: boolean; dealId: string; withPmi: boolean; quotedBasePence: unknown; quotedFacePence?: unknown; from?: unknown }): Promise<StartResult> {
+export async function startDealAnalysis(input: { supabase: ServerClient; userId: string; adminUser: boolean; dealId: string; withPmi: boolean; quotedBasePence: unknown; quotedFacePence?: unknown; from?: unknown; /** Batch 17: a deal_charges id; the card paid, so no credit is reserved or debited. */ paidByCharge?: string }): Promise<StartResult> {
   if (!hasServiceRole()) return fail('failed');
   const admin = createAdminClient();
   const now = new Date();
   const payer = await payerFor(input.userId);
   if (payer.suspended) return fail('seat_paused');
   const accountId = payer.payerId;
+  const house = houseSpend(input.adminUser, input.paidByCharge);
   const deal = await loadDealById(admin, input.dealId);
   if (!deal) return fail('missing');
 
@@ -308,7 +310,7 @@ export async function startDealAnalysis(input: { supabase: ServerClient; userId:
   const withPmi = Boolean(input.withPmi);
   if (withPmi && !enhancedEnabled(true)) return fail('pmi_unavailable');
   // Batch 29 (section G): a pack-only member's second opinion needs credit beyond the pack.
-  const pack: PackState = input.adminUser ? NOT_PACK : await packStateForPayer(accountId);
+  const pack: PackState = house ? NOT_PACK : await packStateForPayer(accountId);
   if (withPmi && deepNeedsTopUp(pack)) return fail('pack_topup_needed');
   const { listing, snapshot } = await dealListingFor(admin, deal);
   if (!snapshot) return fail('invalid');
@@ -322,19 +324,19 @@ export async function startDealAnalysis(input: { supabase: ServerClient; userId:
   const settings = await getBillingSettings();
   // Batch 22, Part H: the welcome / first-time price, worked out here (offers-server.ts), never from the page.
   // It reaches BOTH price calculations below (the quote and the one after the open).
-  const offered = input.adminUser ? null : await offeredPricesFor(input.userId, deal.id, withPmi).catch(() => null);
+  const offered = house ? null : await offeredPricesFor(input.userId, deal.id, withPmi).catch(() => null);
   const pricing = offered && offered.offer ? { ...settings.dealPricing, fullAnalysisPence: offered.fullPence, pmiAddonPence: offered.pmiPence } : settings.dealPricing;
   // An offer-priced purchase is never run into an overdraft, whatever the enforcement setting.
   const mustAfford = isEnforcing() || Boolean(offered?.offer);
   const ladderPence = openPricePence(await openBasisOf(admin, deal), settings.dealOpenLadder);
-  const quote = analysisQuote({ admin: input.adminUser, pricing, opened: isOpen, openPaidBasePence: isOpen ? openCreditBase(open) : 0, openPricePence: ladderPence, withPmi });
+  const quote = analysisQuote({ admin: house, pricing, opened: isOpen, openPaidBasePence: isOpen ? openCreditBase(open) : 0, openPricePence: ladderPence, withPmi });
   if (!quoteMatches(input.quotedBasePence, quote.due)) return fail('price_changed', { quote });
   // Batch 29: a saved analysis of this deal on these inputs is held as one (the
   // starter pack's bonus may pay for it, and it never counts toward the cap);
   // anything else is a fresh one. The run checks again.
   const saved = await savedAnalysisExists(admin, deal.id, inputs.key, settings.dealPricing.analysisReuseDays, now);
   const holdAction = analysisHoldAction(saved, withPmi);
-  if (!input.adminUser && quote.due.purchaseBasePence > 0 && mustAfford) {
+  if (!house && quote.due.purchaseBasePence > 0 && mustAfford) {
     // Everything the purchase takes (the open included), and the analysis itself from what IT may spend.
     const [all, forHold] = await Promise.all([
       spendableFor(accountId, 'deal_open').catch(() => 0),
@@ -349,7 +351,7 @@ export async function startDealAnalysis(input: { supabase: ServerClient; userId:
   }
   // And what they pay from their own credit, as the button showed it: a
   // daily charge or a top-up since the page loaded can move it.
-  if (!input.adminUser && quote.due.purchaseBasePence > 0) {
+  if (!house && quote.due.purchaseBasePence > 0) {
     const walk = (await quoterFor(accountId, false)).quoteDue(quote.due, { saved });
     if (walk.shortfallBasePence <= 0 && !faceMatches(input.quotedFacePence, walk.facePence)) return fail('price_changed', { quote });
   }
@@ -380,7 +382,7 @@ export async function startDealAnalysis(input: { supabase: ServerClient; userId:
   if (claimErr?.code === '23505') {
     // An offer already used (another tab, a double tap) is not "already running": the price is now the list price.
     if (/welcome_uidx|first_deep_uidx/.test(claimErr.message ?? '')) {
-      return fail('price_changed', { quote: analysisQuote({ admin: input.adminUser, pricing: settings.dealPricing, opened: isOpen, openPaidBasePence: isOpen ? openCreditBase(open) : 0, openPricePence: ladderPence, withPmi }) });
+      return fail('price_changed', { quote: analysisQuote({ admin: house, pricing: settings.dealPricing, opened: isOpen, openPaidBasePence: isOpen ? openCreditBase(open) : 0, openPricePence: ladderPence, withPmi }) });
     }
     return fail('running');
   }
@@ -391,7 +393,7 @@ export async function startDealAnalysis(input: { supabase: ServerClient; userId:
   const purchaseId = String(claimed.id);
 
   // ── Batch 29: a pack-only member's fresh-report slot, before anything is charged ──
-  if (!input.adminUser && !saved) {
+  if (!house && !saved) {
     const slot = await claimFreshReport({ payerId: accountId, actionId: purchaseId, kind: 'full_analysis', state: pack });
     if (!slot.ok) {
       await failPurchase(admin, { id: purchaseId, reservation_id: null }, slot.reason);
@@ -403,10 +405,10 @@ export async function startDealAnalysis(input: { supabase: ServerClient; userId:
   let openCredit = quote.openPaidBasePence;
   let openedNow = false;
   let openActionId: string | null = null;
-  if (!quote.opened && visibility) {
+  if ((!quote.opened || (Boolean(input.paidByCharge) && !isOpen)) && visibility) {
     let outcome;
     try {
-      outcome = await openDeal({ userId: accountId, adminUser: false, dealId: deal.id, memberId: payer.memberId, visibility, profileId: payer.memberId ? null : await activeProfileIdOf(accountId) });
+      outcome = await openDeal({ userId: accountId, adminUser: false, dealId: deal.id, memberId: payer.memberId, visibility, ...(input.paidByCharge ? { paidByCharge: input.paidByCharge } : {}), profileId: payer.memberId ? null : await activeProfileIdOf(accountId) });
     } catch (err) {
       console.error('[deal-analysis] open threw:', err);
       outcome = { ok: false as const, code: 'failed' as const };
@@ -423,11 +425,11 @@ export async function startDealAnalysis(input: { supabase: ServerClient; userId:
     // The same event (and key) as a Quick look's, so the deal counts as opened once.
     if (openedNow) logActivity(input.userId, 'deal_open', { dealId: deal.id, dedupeKey: `deal_open:${deal.id}`, extras: { via: 'full_analysis' } });
   }
-  const due = analysisQuote({ admin: input.adminUser, pricing, opened: true, openPaidBasePence: openCredit, openPricePence: 0, withPmi }).due;
+  const due = analysisQuote({ admin: house, pricing, opened: true, openPaidBasePence: openCredit, openPricePence: 0, withPmi }).due;
 
   // ── Hold the rest ──
   let reservationId: string | null = null;
-  if (!input.adminUser && due.totalBasePence > 0) {
+  if (!house && due.totalBasePence > 0) {
     try {
       reservationId = await reserve(accountId, holdAction, purchaseId, due.totalBasePence, ANALYSIS_RESERVATION_MINUTES);
     } catch (err) {
@@ -536,8 +538,9 @@ async function rawCostOf(admin: Admin, actionId: string): Promise<{ total: numbe
   return { total, pmi };
 }
 
-export async function runDealAnalysis(row: PurchaseRow, opts: { adminUser: boolean; onProgress?: (e: { stage: string; progress: number; message: string }) => void }): Promise<RunResult> {
+export async function runDealAnalysis(row: PurchaseRow, opts: { adminUser: boolean; /** Batch 17: a deal_charges id; house spend, nothing debited. */ paidByCharge?: string; onProgress?: (e: { stage: string; progress: number; message: string }) => void }): Promise<RunResult> {
   let purchase = row;
+  const house = houseSpend(opts.adminUser, opts.paidByCharge);
   const admin = createAdminClient();
   const progress = (stage: string, pct: number, message: string) => opts.onProgress?.({ stage, progress: pct, message });
   const failed = async (code: AnalysisErrorCode, reason: string): Promise<AnalysisFailure> => {
@@ -564,7 +567,7 @@ export async function runDealAnalysis(row: PurchaseRow, opts: { adminUser: boole
     let analysedAt = nowIso;
     let rawCost = { total: 0, pmi: 0 };
     const saved = await latestSaved(admin, purchase.deal_id, purchase.input_key, pricing.analysisReuseDays, now);
-    if (!saved && !opts.adminUser) {
+    if (!saved && !house) {
       // Batch 29: held as a saved analysis at the start, but the saved copy has
       // gone since: a fresh one now. It takes a fresh-report slot and is held
       // again as fresh (the pack's bonus may not pay for it), or fails with
@@ -594,7 +597,7 @@ export async function runDealAnalysis(row: PurchaseRow, opts: { adminUser: boole
       let pmiNotice: EnhancedNotice | null = null;
       if (pmiWanted && !shared.result.secondOpinion) {
         progress('second_opinion', 50, 'Asking PMI for a second opinion...');
-        const action = await startAction({ userId: purchase.buyer_id, admin: opts.adminUser, action: 'full_analysis', actionId: purchase.id, fixedPrice: true });
+        const action = await startAction({ userId: purchase.buyer_id, admin: house, action: 'full_analysis', actionId: purchase.id, fixedPrice: true });
         try {
           const outcome = await runMetered(action.ctx, () =>
             fetchSecondOpinion({ postcode: input.property.postcode, bedrooms: input.property.bedrooms, bathrooms: input.bathrooms, propertyType: input.propertyType }, { mode: 'full', userId: purchase.buyer_id }),
@@ -618,9 +621,9 @@ export async function runDealAnalysis(row: PurchaseRow, opts: { adminUser: boole
       if (pmiWanted && !result.secondOpinion) result.enhancedNotice = pmiNotice ?? noticeForEmptyResult();
       rawCost = await rawCostOf(admin, purchase.id);
     } else {
-      const action = await startAction({ userId: purchase.buyer_id, admin: opts.adminUser, action: 'full_analysis', actionId: purchase.id, fixedPrice: true });
+      const action = await startAction({ userId: purchase.buyer_id, admin: house, action: 'full_analysis', actionId: purchase.id, fixedPrice: true });
       const prepared: PreparedAnalysis = { ctx: action.ctx, finish: action.finish, reportKind: pmiWanted ? 'report_enhanced' : 'report', maxBasePence: 0 };
-      const run = await runAnalysis(prepared, { ...input, enhancedRequested: pmiWanted }, { billedUserId: purchase.buyer_id, admin: opts.adminUser, finance, onProgress: opts.onProgress });
+      const run = await runAnalysis(prepared, { ...input, enhancedRequested: pmiWanted }, { billedUserId: purchase.buyer_id, admin: house, finance, onProgress: opts.onProgress });
       result = run.result;
       if (!analysisComplete(result)) return failed('incomplete', 'no short-let figures');
       rawCost = await rawCostOf(admin, purchase.id);
@@ -678,9 +681,9 @@ export async function runDealAnalysis(row: PurchaseRow, opts: { adminUser: boole
     let charged = 0;
     const memberId = purchase.buyer_id !== purchase.user_id ? purchase.buyer_id : null;
     // Batch 13: the Usage split names the profile the member was on (their own spend only).
-    const profileId = memberId || opts.adminUser ? null : await activeProfileIdOf(purchase.user_id);
+    const profileId = memberId || house ? null : await activeProfileIdOf(purchase.user_id);
     const charge = async (basePence: number, meta: Record<string, unknown>) => {
-      if (opts.adminUser || basePence <= 0) return;
+      if (house || basePence <= 0) return;
       try {
         const tx = await debit(purchase.user_id, basePence, { reservationId: purchase.reservation_id, allowNegative: true, meta: { action_id: purchase.id, quantity: 1, unit_cost_pence: 0, markup: 1, deal_id: purchase.deal_id, ...(memberId ? { member_id: memberId } : {}), ...(profileId ? { profile_id: profileId } : {}), ...meta } });
         if (tx !== null) txIds.push(tx);
