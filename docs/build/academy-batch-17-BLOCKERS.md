@@ -23,3 +23,12 @@ Plan: `docs/build/academy-batch-17-PLAN.md`. Everything is built behind the swit
 7. **Switching on:** after the test-mode sign-off, turn on `deal_charge_enabled` in /admin/billing.
 8. **Not checked:** `stayful-os-overlap.md` does not exist in any repo, so the "does it duplicate Stayful OS"
    check could not be done. Tell us if it lives somewhere else.
+
+## Update 15 Dec 2026
+- **Step 1:** the academy Vercel project has **no `STRIPE_SECRET_KEY` at all**, so the academy has no Stripe account yet. Academy
+  members therefore save a card once in Intelligence. When a key is added there, use the "Stayful Systems" account's key; then the academy
+  card is used automatically (contract 13 compares the account ids).
+- **Step 3 done:** the schema block was applied to the live Intelligence database (switch OFF, RLS on, security advisors: only the expected
+  "RLS on, no policies" notes).
+- **VAT:** Zac confirmed Stayful is **not VAT registered**. VAT stays off: a use costs £3.50. Do not turn the VAT setting on.
+- Academy PR #73 merged.
