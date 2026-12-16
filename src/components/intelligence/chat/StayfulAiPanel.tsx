@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import { Mic, Square, X } from "lucide-react";
 import type { EyeLevel } from "@/components/StayfulEye";
 import { ChatEye } from "./ChatEye";
+import { useListen } from "./useListen";
 import { AI_COPY, errorText } from "@/lib/stayful-ai-link/copy";
 import { destinationFor, hasUnsavedFields, takeEvents, type AiCard, type AiEvent } from "@/lib/stayful-ai-link/ndjson";
 
@@ -28,7 +29,8 @@ function pageRef(path: string) {
   return { path, ...(m && m[1] !== "feeds" ? { dealId: m[1] } : {}) };
 }
 
-export function StayfulAiPanel({ level, style, onDark, academyOrigin = null }: { level: EyeLevel; style?: CSSProperties; onDark: CSSProperties; academyOrigin?: string | null }) {
+/** `voiceInput` (2e) comes from the server (the academy says voice is on). The microphone puts words in the box; it never sends or confirms. */
+export function StayfulAiPanel({ level, style, onDark, academyOrigin = null, voiceInput = false }: { level: EyeLevel; style?: CSSProperties; onDark: CSSProperties; academyOrigin?: string | null; voiceInput?: boolean }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [text, setText] = useState("");
@@ -38,6 +40,15 @@ export function StayfulAiPanel({ level, style, onDark, academyOrigin = null }: {
   const abort = useRef<AbortController | null>(null);
   const pathname = usePathname();
   const router = useRouter();
+  const [micNote, setMicNote] = useState<string | null>(null);
+  const listen = useListen({
+    enabled: voiceInput,
+    onHeard: (heard) => {
+      setMicNote(null);
+      setText((t) => `${t.trim() ? `${t.trim()} ` : ""}${heard}`.slice(0, 2000));
+    },
+    onMessage: setMicNote,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -105,7 +116,7 @@ export function StayfulAiPanel({ level, style, onDark, academyOrigin = null }: {
 
   function ask() {
     const message = text.trim();
-    if (!message || busy) return;
+    if (!message || busy || listen.phase !== "idle") return;
     setText("");
     add({ kind: "me", text: message });
     void turn({ message });
@@ -190,6 +201,13 @@ export function StayfulAiPanel({ level, style, onDark, academyOrigin = null }: {
             {busy && <p className="text-[#B9D5C6]">{AI_COPY.thinking}</p>}
             <div ref={end} />
           </div>
+          {listen.phase !== "idle" ? (
+            <p role="status" aria-live="polite" className="mt-2 shrink-0 text-sm font-semibold text-[#B9D5C6]">
+              {listen.phase === "listening" ? AI_COPY.listening : AI_COPY.hearing}
+            </p>
+          ) : micNote ? (
+            <p role="status" className="mt-2 shrink-0 text-sm text-[#B9D5C6]">{micNote}</p>
+          ) : null}
           <form
             className="mt-3 flex shrink-0 gap-2"
             onSubmit={(e) => {
@@ -198,7 +216,20 @@ export function StayfulAiPanel({ level, style, onDark, academyOrigin = null }: {
             }}
           >
             <input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} placeholder={AI_COPY.placeholder} aria-label={AI_COPY.placeholder} className="min-h-11 min-w-0 flex-1 rounded-full bg-white px-4 text-base text-[#1f2a1d]" />
-            <button type="submit" disabled={busy || !text.trim()} className={`${btn} bg-[#B9D5C6] text-[#1f2a1d] disabled:opacity-50`}>
+            {listen.supported && (
+              <button
+                type="button"
+                data-stayful-ai-mic
+                aria-pressed={listen.phase === "listening"}
+                aria-label={listen.phase === "listening" ? AI_COPY.micStop : AI_COPY.micStart}
+                disabled={busy || listen.phase === "hearing"}
+                onClick={listen.toggle}
+                className={`flex size-11 shrink-0 items-center justify-center rounded-full border border-white/40 disabled:opacity-50 ${listen.phase === "listening" ? "bg-white text-[#2E3D2B]" : ""}`}
+              >
+                {listen.phase === "listening" ? <Square className="size-4" aria-hidden /> : <Mic className="size-5" aria-hidden />}
+              </button>
+            )}
+            <button type="submit" disabled={busy || listen.phase !== "idle" || !text.trim()} className={`${btn} bg-[#B9D5C6] text-[#1f2a1d] disabled:opacity-50`}>
               {AI_COPY.send}
             </button>
           </form>

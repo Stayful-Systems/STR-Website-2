@@ -7,7 +7,7 @@ import 'server-only';
 import { createSupabaseServerClient } from '../supabase/server';
 import { createAdminClient, hasServiceRole } from '../supabase/admin';
 import { STAYFUL_AI_SWITCH_KEY, stayfulAiOn } from './settings';
-import { eligibleFor, type ProxyDeps } from './proxy';
+import { eligibleFor, voiceFor, type ProxyDeps } from './proxy';
 
 async function switchOn(): Promise<boolean> {
   if (!hasServiceRole()) return false;
@@ -46,6 +46,16 @@ export async function stayfulAiPanelFor(profileId: string): Promise<boolean> {
     return await eligibleFor({ profileId, findLink, switchOn });
   } catch (err) {
     console.warn('[stayful-ai] eligibility failed:', err instanceof Error ? err.name : 'unknown');
+    return false;
+  }
+}
+
+/** AppShell: does this eligible member's panel show the microphone? Never throws; false on any doubt. */
+export async function stayfulAiVoiceFor(profileId: string): Promise<boolean> {
+  try {
+    return await voiceFor({ profileId, findLink, switchOn });
+  } catch (err) {
+    console.warn('[stayful-ai] voice flag failed:', err instanceof Error ? err.name : 'unknown');
     return false;
   }
 }

@@ -8,8 +8,9 @@
  */
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER, signatureHeader } from '../crm/signature.ts';
 import { MIN_SECRET_LENGTH } from '../academy-link/member.ts';
+import { listenCode, parseListenForm } from './listen.ts';
 
-export const ACADEMY_AI_PATH = { turn: '/api/internal/stayful-ai/turn', eligible: '/api/internal/stayful-ai/eligible' } as const;
+export const ACADEMY_AI_PATH = { turn: '/api/internal/stayful-ai/turn', eligible: '/api/internal/stayful-ai/eligible', listen: '/api/internal/stayful-ai/listen' } as const;
 export const SITE = 'intelligence';
 export const ELIGIBLE_TTL_MS = 10 * 60 * 1000;
 export const MAX_MESSAGE_CHARS = 2000;
@@ -54,7 +55,7 @@ export interface ProxyDeps {
   nowSeconds?: number;
   signal?: AbortSignal;
   /** Eligibility cache (profile id → answer); defaults to a module one. */
-  cache?: Map<string, { at: number; eligible: boolean }>;
+  cache?: Map<string, { at: number; eligible: boolean; voice?: boolean }>;
   nowMs?: number;
 }
 
@@ -111,17 +112,48 @@ export async function eligibleFor(d: ProxyDeps): Promise<boolean> {
   const res = await callAcademy(ACADEMY_AI_PATH.eligible, JSON.stringify({ academyUserId, site: SITE }), d);
   if (!res || !res.ok) return false; // not cached: a hiccup must not lock a member out for 10 minutes
   let eligible = false;
+  let voice = false;
   try {
     const a = (await res.json()) as unknown;
     eligible = isObj(a) && a.eligible === true;
+    voice = eligible && isObj(a) && a.voice === true;
   } catch {
     return false;
   }
-  cache.set(d.profileId, { at: now, eligible });
+  cache.set(d.profileId, { at: now, eligible, voice });
   return eligible;
 }
 
-const defaultCache = new Map<string, { at: number; eligible: boolean }>();
+const defaultCache = new Map<string, { at: number; eligible: boolean; voice?: boolean }>();
+
+/** 2e: show the microphone only for an eligible member whose academy answer said `voice` (the owner's voice-input switch). Same 10 minute cache. */
+export async function voiceFor(d: ProxyDeps): Promise<boolean> {
+  if (!(await eligibleFor(d)) || !d.profileId) return false;
+  return (d.cache ?? defaultCache).get(d.profileId)?.voice === true;
+}
+
+/**
+ * 2e: a spoken question as text. Same order as `proxyTurn` (switch, session, link), but the recording (at most 2 MB and 60
+ * seconds, checked in `parseListenForm` BEFORE anything is forwarded) goes to the academy as base64 in the signed JSON, and only
+ * `{text}` or a code comes back. The academy id is the link row's, never the form's. Nothing here stores or logs audio or text.
+ */
+export async function proxyListen(form: FormData | null, d: ProxyDeps): Promise<Response> {
+  const parsed = form ? await parseListenForm(form) : ({ ok: false, status: 400, code: 'bad_request' } as const);
+  if (!parsed.ok) return json({ ok: false, code: parsed.code }, parsed.status);
+  const g = await gate(d);
+  if (g instanceof Response) return g;
+  const res = await callAcademy(ACADEMY_AI_PATH.listen, JSON.stringify({ academyUserId: g.academyUserId, site: SITE, ...parsed.value }), d);
+  if (!res) return json({ ok: false, code: 'unavailable' }, 502);
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    /* handled below */
+  }
+  if (!res.ok) return json({ ok: false, code: listenCode(isObj(body) ? body.code : null) }, res.status === 403 || res.status === 413 ? res.status : 502);
+  if (!isObj(body) || typeof body.text !== 'string') return json({ ok: false, code: 'unavailable' }, 502);
+  return json({ text: body.text }, 200);
+}
 
 export async function proxyEligible(d: ProxyDeps): Promise<Response> {
   if (!d.profileId) return json({ ok: false, code: 'signed_out' }, 401);

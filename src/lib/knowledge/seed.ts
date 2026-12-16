@@ -1781,6 +1781,16 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['Why does my header say Stayful AI?', 'Where do I find Stayful AI in Stayful Intelligence?', 'Can I ask Stayful AI about a deal while I browse?', 'Why can I not see Stayful AI?'],
     answer: 'Stayful AI is the Academy helper, now in the header for full Academy members whose Academy account is linked here, once Stayful switches it on. Ask about your deals, picks or credit, or tell it what to do. Anything that costs money or changes your account shows as a card with the price, and nothing happens until you tap Confirm. Keep, pass and stage moves can be undone for {si_action_undo_hours} hours. Pages it suggests open in the same tab, so Back returns you, after a warning about unsaved changes. Otherwise you keep the usual Ask Stayful Intelligence box.',
   },
+  {
+    slug: 'stayful_ai_voice',
+    from: 'Batch 22, Phase 2e (the microphone in the Stayful AI panel, behind the Academy\'s voice-input switch; wording PROPOSED for Zac to approve)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Can I speak to Stayful AI instead of typing?',
+    variants: ['Is there a microphone in Stayful AI?', 'Can I talk to Stayful AI?', 'Why does my browser ask for the microphone?', 'Is what I say to Stayful AI recorded?'],
+    answer: 'When Stayful switches voice on, a microphone button appears beside the box in the Stayful AI panel. Tap it, speak, and it stops by itself when you pause. Your words appear in the box for you to read, change and send; nothing is sent for you, and saying yes never confirms anything, only tapping Confirm on a card does. The recording is turned into text and is not kept. If your browser blocks the microphone, allow it in the browser settings, or just type.',
+  },
 ];
 
 /**
