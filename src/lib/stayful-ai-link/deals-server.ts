@@ -17,6 +17,7 @@ import { getBillingSettings } from '../credit/unit-costs';
 import { feedAccess } from '../member-feeds/access';
 import { createFeed, deleteFeed, getFeed, listFeeds } from '../member-feeds/store';
 import type { ActAnswer, ReadAnswer, UndoAnswer } from './core';
+import { readActionConfig } from '@/lib/si-actions/store-server';
 import { actSaveFeed, dealSearchArgs, marketExplorerArgs, readDealSearch, readMarketExplorer, readMyFeeds, saveFeedArgs, undoSaveFeed, FEED_TOKEN, type FeedsDeps } from './deals-core';
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -29,6 +30,7 @@ export function liveFeedsDeps(admin: Admin): FeedsDeps {
     get: (owner, id) => getFeed(owner, id, admin as never),
     remove: (owner, id) => deleteFeed(owner, id, admin as never),
     now: () => new Date(),
+    undoHours: async () => (await readActionConfig(admin)).undoHours,
   };
 }
 

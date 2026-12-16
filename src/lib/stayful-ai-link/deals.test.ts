@@ -163,6 +163,19 @@ test("undo save_feed: deletes within 24h when unchanged; else the right code", a
   assert.equal(feedFingerprint("a", w.feeds[0].filters).length, 12);
 });
 
+test("undo save_feed follows the si_action_undo_hours setting, not a fixed 24", async () => {
+  const w = feedsWorld();
+  const start = w.deps.now();
+  const saved = await actSaveFeed(OWNER, { name: "A", filters: {} }, w.deps);
+  const deps2 = { ...w.deps, undoHours: async () => 48 };
+  w.setClock(new Date(start.getTime() + 30 * 3_600_000));
+  assert.equal((await undoSaveFeed(OWNER, saved.undoToken!, deps2)).code, "undone");
+  const again = await actSaveFeed(OWNER, { name: "B", filters: {} }, w.deps);
+  const deps3 = { ...w.deps, undoHours: async () => 2 };
+  w.setClock(new Date(w.deps.now().getTime() + 3 * 3_600_000));
+  assert.equal((await undoSaveFeed(OWNER, again.undoToken!, deps3)).code, "too_late");
+});
+
 test("my_feeds returns at most 3, with a path and no filters object", async () => {
   const w = feedsWorld();
   for (const n of ["a", "b", "c"]) await actSaveFeed(OWNER, { name: n, filters: {} }, w.deps);

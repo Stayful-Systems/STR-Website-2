@@ -173,6 +173,8 @@ export interface FeedsDeps {
   get(owner: string, feedId: string): Promise<Feed | null>;
   remove(owner: string, feedId: string): Promise<StoreResult>;
   now(): Date;
+  /** Hours an AI-saved feed can be undone: the same `si_action_undo_hours` setting as Keep, Pass and stage moves. */
+  undoHours?(): Promise<number>;
 }
 
 export function feedView(f: Feed): { id: string; name: string; summary: string; path: string } {
@@ -213,13 +215,14 @@ export async function actSaveFeed(owner: string, args: z.output<typeof saveFeedA
   return { ok: true, code: 'done', summary: `Saved "${name}": ${summariseFilters(filters)}.`, undoToken: `feed:${made.value}:${feedFingerprint(name, filters)}` };
 }
 
-/** Delete the feed only inside 24 hours and only while its name and filters are as saved. */
+/** Delete the feed only inside the undo window (si_action_undo_hours, default 24) and only while its name and filters are as saved. */
 export async function undoSaveFeed(owner: string, token: string, deps: FeedsDeps): Promise<UndoAnswer> {
   const m = FEED_TOKEN.exec(token);
   if (!m || !UUID.test(m[1])) return { ok: false, code: 'not_undoable' };
   const feed = await deps.get(owner, m[1]);
   if (!feed) return { ok: false, code: 'already_undone' };
-  if (deps.now().getTime() - Date.parse(feed.createdAt) > FEED_UNDO_HOURS * 3_600_000) return { ok: false, code: 'too_late' };
+  const hours = deps.undoHours ? await deps.undoHours().catch(() => FEED_UNDO_HOURS) : FEED_UNDO_HOURS;
+  if (deps.now().getTime() - Date.parse(feed.createdAt) > hours * 3_600_000) return { ok: false, code: 'too_late' };
   if (feedFingerprint(feed.name, feed.filters) !== m[2]) return { ok: false, code: 'changed_since' };
   const r = await deps.remove(owner, feed.id);
   return r.ok ? { ok: true, code: 'undone' } : { ok: false, code: r.code === 'not_found' ? 'already_undone' : 'unavailable' };

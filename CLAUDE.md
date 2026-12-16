@@ -733,6 +733,6 @@ Code: `src/lib/stayful-ai-link/deals-core.ts` (pure), `deals-server.ts` (live), 
   (`not_member` unless the academy says `active`).
 - **Act** `save_feed {name, filters}` goes through `createFeed` (`create_member_feed`: advisory lock, 4th refused as `feed_limit`), only for `feedAccess === 'active'`
   (`not_member` otherwise); filters are re-parsed by the grid's parser. Idempotent through the existing `stayful_ai_acts` claim. Undo token `feed:<id>:<hash of name+filters>`:
-  deletes the feed within 24 hours only while unchanged (`changed_since`, `too_late`, `already_undone`).
+  deletes the feed within `si_action_undo_hours` (default 24) only while unchanged (`changed_since`, `too_late`, `already_undone`).
 - **Never.** A log line carries an error name only (the folder test reads the source); no address, figure or feed content.
 - **Knowledge.** Draft `stayful_ai_deals` in `seed.ts` and a line in the STAYFUL AI block of `service-facts.ts`.
