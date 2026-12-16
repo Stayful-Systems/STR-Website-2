@@ -697,3 +697,22 @@ The academy's Stayful AI reads and acts here for a linked full member, signed wi
   is service role only and not in `ACCESS_COLUMNS`. The act path reads and writes through the admin client where si-actions
   expects a session client, so each call is scoped by the owner id taken from the link row.
 - **Knowledge.** Drafts `stayful_ai_what` and `stayful_ai_no_charge` in `seed.ts` (placeholders only) and a STAYFUL AI block in `service-facts.ts`.
+
+## Phase 2d: the Stayful AI panel and proxy
+
+An eligible member sees Stayful AI in the header in place of `HeaderEyeChat`; everyone else keeps `HeaderEyeChat` exactly as before.
+Code: `src/lib/stayful-ai-link/{proxy,proxy-server,ndjson,copy,settings}.ts`, `src/components/intelligence/chat/StayfulAiPanel.tsx`,
+routes `src/app/api/stayful-ai/{turn,eligible}/route.ts` (`maxDuration` 60).
+
+- **Switch.** `billing_settings.stayful_ai_on_intelligence`, seeded OFF in the "Batch 22" block; unreadable or malformed reads as off.
+- **Proxy.** Session to profile to its `academy_links` row to a signed POST to `${ACADEMY_API_URL}/api/internal/stayful-ai/{turn,eligible}`
+  (`ACADEMY_INTELLIGENCE_SECRET`, the `signatureHeader` helper). The academy id comes ONLY from the link row; the browser's body is parsed
+  to a closed field set (`parseTurnInput`) and an `academyUserId` in it is never read. No link answers `not_linked` and calls nothing.
+  The NDJSON stream is passed back unchanged; an academy failure is a plain 502 `unavailable`. The body field is `site: 'intelligence'` (contract).
+- **Eligibility.** `eligibleFor`: switch on, linked, the academy says `eligible: true`; cached 10 minutes per profile in the server process;
+  a failed call is false and not cached. AppShell asks it (`stayfulAiPanelFor`) and passes `aiPanel` down to `HeaderEyeLink`.
+- **Panel.** Text, cards (Confirm posts the token), Undo, errors, navigate (same tab through the router so Back works; `safeDestination`
+  accepts only a same-site path; a `window.confirm` first when a field outside the panel has unsaved changes, `hasUnsavedFields`).
+  `guide` events are ignored until Phase 2e. Name shown is "Stayful AI". Words in `copy.ts`, marked DRAFT.
+- **Never.** Logs carry an error name or a code only (a test reads the folder). No new column in `ACCESS_COLUMNS`.
+- **Knowledge.** Draft `stayful_ai_panel` in `seed.ts` (placeholders only) and a line in the STAYFUL AI block of `service-facts.ts`.

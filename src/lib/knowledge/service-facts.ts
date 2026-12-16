@@ -190,6 +190,7 @@ ACTING FOR THE MEMBER (THE FULL VIEW)
 
 STAYFUL AI IN THE ACADEMY
 - A full Academy member whose Academy account is linked to Stayful Intelligence can ask Stayful AI in the Academy about their deals. The Academy calls signed routes here: reads (profile, today's picks, their deals, one deal's facts, their credit), and actions: Keep, Pass and stage moves (free, undoable for {si_action_undo_hours} hours unless the member changed it since), a profile change, and a report (priced on the card in the Academy and run only after the member taps).
+- The Stayful AI panel (the header panel): when the stayful_ai_on_intelligence setting is on, a full Academy member with a linked account sees Stayful AI in the header in place of the Ask Stayful Intelligence box (everyone else keeps the box). It streams the Academy's Stayful AI through a signed proxy, shows answers, cards (tap Confirm before anything is paid for or changed), an Undo button and suggested pages that open in the same tab with the Back button working, warning first about unsaved changes. Draft knowledge entry: stayful_ai_panel.
 - No per-question charge applies to this path. A Full analysis keeps its price ({full_analysis_cost} from credit, or {deal_charge_cost} on the saved card once card billing is on); a report is charged once however many times the same request is sent, and never when it fails.
 - It only ever acts for the member the Academy link names, never for an id from a browser, and it never pays, tops up, cancels or contacts anyone.
 

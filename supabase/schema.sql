@@ -11872,4 +11872,9 @@ create table if not exists public.stayful_ai_acts (
 alter table public.stayful_ai_acts enable row level security;  -- no policies: service role only
 revoke all on public.stayful_ai_acts from anon, authenticated;
 
+-- Phase 2d: the Stayful AI panel on Intelligence. OFF until Zac switches it on; read through billing_settings.
+insert into public.billing_settings (key, value) values
+  ('stayful_ai_on_intelligence', 'false'::jsonb)
+on conflict (key) do nothing;
+
 notify pgrst, 'reload schema';

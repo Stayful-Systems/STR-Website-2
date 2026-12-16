@@ -1771,6 +1771,16 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['Does Stayful AI cost me credit for each question?', 'Do I pay to chat with the Academy AI?', 'What does a report cost through Stayful AI?'],
     answer: 'Full Academy members are not charged per question. Reading your deals, picks, profile and credit through Stayful AI is free, and so are keep, pass, stage moves and profile changes. A report still costs what it always does: a Full analysis is {full_analysis_cost}, taken from your credit, or {deal_charge_cost} on your card once Stayful switches on card billing. You see the price and confirm before a report starts, and nothing that fails is charged.',
   },
+  {
+    slug: 'stayful_ai_panel',
+    from: 'Batch 22, Phase 2d (the Stayful AI panel in the header of Stayful Intelligence, behind the stayful_ai_on_intelligence switch; wording PROPOSED for Zac to approve)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What is Stayful AI in the header, and who gets it?',
+    variants: ['Why does my header say Stayful AI?', 'Where do I find Stayful AI in Stayful Intelligence?', 'Can I ask Stayful AI about a deal while I browse?', 'Why can I not see Stayful AI?'],
+    answer: 'Stayful AI is the Academy helper, now in the header for full Academy members whose Academy account is linked here, once Stayful switches it on. Ask about your deals, picks or credit, or tell it what to do. Anything that costs money or changes your account shows as a card with the price, and nothing happens until you tap Confirm. Keep, pass and stage moves can be undone for {si_action_undo_hours} hours. Pages it suggests open in the same tab, so Back returns you, after a warning about unsaved changes. Otherwise you keep the usual Ask Stayful Intelligence box.',
+  },
 ];
 
 /**
