@@ -1750,6 +1750,27 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['My ad report payment failed, what now?', 'Why are my ad leads only leaving their details?', 'How do I fix my card for ad reports?', 'Will I be told if the card fails?'],
     answer: 'If a block payment is declined, reports keep running while you still have some left, and landlords from your ads wait for their report once you have none. We email and text you at once and again before {ad_report_grace_hours} hours are up. After {ad_report_grace_hours} hours, landlords who arrive from your ads see a short contact form instead of a report, so you still get their details. Update your card at /account/billing and the payment is taken, the held reports are sent, and everything goes back to normal. Pause your ads in Meta meanwhile, as they keep spending.',
   },
+  // ── Batch 22: Stayful AI in the academy (drafts for Zac to approve; the prices are the settings') ──
+  {
+    slug: 'stayful_ai_what',
+    from: 'Batch 22, Stayful AI routes (signed reads and actions for the academy\'s Stayful AI; wording PROPOSED for Zac to approve)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Can Stayful AI in the Academy see and do things in my Stayful Intelligence account?',
+    variants: ['Can the Academy AI keep or pass a deal for me?', 'Can Stayful AI run a report for me?', 'Can I undo what Stayful AI did?', 'What can Stayful AI see of my deals?'],
+    answer: 'Yes, for full Academy members whose Academy account is linked to Stayful Intelligence. Stayful AI can read your profile, today\'s picks, your deals, one deal\'s facts and your credit. It can keep, pass or move a deal, change a profile answer you ask for, and run a report once you tap to confirm. Keep, pass, moves and profile changes can be undone for {si_action_undo_hours} hours if you have not changed the same thing since. It never pays, tops up, cancels or contacts anyone for you.',
+  },
+  {
+    slug: 'stayful_ai_no_charge',
+    from: 'Batch 22, Stayful AI routes (no per-question charge on this path; a report keeps its normal price; wording PROPOSED for Zac to approve)',
+    category: 'credit_billing',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Am I charged for asking Stayful AI questions in the Academy?',
+    variants: ['Does Stayful AI cost me credit for each question?', 'Do I pay to chat with the Academy AI?', 'What does a report cost through Stayful AI?'],
+    answer: 'Full Academy members are not charged per question. Reading your deals, picks, profile and credit through Stayful AI is free, and so are keep, pass, stage moves and profile changes. A report still costs what it always does: a Full analysis is {full_analysis_cost}, taken from your credit, or {deal_charge_cost} on your card once Stayful switches on card billing. You see the price and confirm before a report starts, and nothing that fails is charged.',
+  },
 ];
 
 /**

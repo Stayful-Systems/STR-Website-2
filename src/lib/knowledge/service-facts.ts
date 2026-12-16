@@ -188,6 +188,11 @@ ACTING FOR THE MEMBER (THE FULL VIEW)
 - Free members can use it with credit; new deals still wait {free_delay_hours} hours for them.
 - When something's wrong it files a bug report for the member (shown under Your feedback with a reference; that question isn't charged), and when it can't help it offers a filled-in feature request for the member to check and send (in their words; its own one-line summary is added only when it carries no figure they didn't give and no advice). A step that fails unexpectedly is reported to the team automatically.
 
+STAYFUL AI IN THE ACADEMY
+- A full Academy member whose Academy account is linked to Stayful Intelligence can ask Stayful AI in the Academy about their deals. The Academy calls signed routes here: reads (profile, today's picks, their deals, one deal's facts, their credit), and actions: Keep, Pass and stage moves (free, undoable for {si_action_undo_hours} hours unless the member changed it since), a profile change, and a report (priced on the card in the Academy and run only after the member taps).
+- No per-question charge applies to this path. A Full analysis keeps its price ({full_analysis_cost} from credit, or {deal_charge_cost} on the saved card once card billing is on); a report is charged once however many times the same request is sent, and never when it fails.
+- It only ever acts for the member the Academy link names, never for an id from a browser, and it never pays, tops up, cancels or contacts anyone.
+
 MEMORY
 - Stayful Intelligence can remember a lasting preference or plan (for example "prefers flats near stations") only after asking "Want me to remember that?" and hearing yes. Members see and delete everything it remembers in Account → What Stayful Intelligence remembers about you. It never keeps health, money beyond the profile, or anything about other people.
 
