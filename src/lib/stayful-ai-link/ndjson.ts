@@ -1,6 +1,6 @@
 /**
  * Batch 22, Phase 2d: reads the academy's NDJSON turn stream in the browser. Pure. Unknown event types and malformed
- * lines are skipped, never thrown on. A destination is only ever a same-site path (`safeDestination`).
+ * lines are skipped, never thrown on. A destination is a same-site path or the academy's /login or /stayful-ai/go page (`destinationFor`).
  */
 export interface AiCard { id: string; kind: string; title: string; lines: string[]; price?: string; token: string }
 export type AiEvent =
@@ -64,6 +64,29 @@ export function takeEvents(buffer: string): { events: AiEvent[]; rest: string } 
 export function safeDestination(url: string): string | null {
   if (!url.startsWith('/') || url.startsWith('//') || url.includes('\\') || /[\u0000-\u001f]/.test(url)) return null;
   return url;
+}
+
+/**
+ * Where a navigate event may take the member: a same-site path (followed with the router), or exactly the academy's own
+ * /login or /stayful-ai/go page (the academy's way across to its own pages and the lead database), query kept, followed as a
+ * plain link. Anything else, including another origin or another academy path, is refused (null).
+ */
+export function destinationFor(url: string, academyOrigin: string | null): { href: string; external: boolean } | null {
+  const local = safeDestination(url);
+  if (local) return { href: local, external: false };
+  if (!academyOrigin || /[\u0000-\u001f\\]/.test(url)) return null;
+  let target: URL;
+  let base: URL;
+  try {
+    target = new URL(url);
+    base = new URL(academyOrigin);
+  } catch {
+    return null;
+  }
+  if (target.protocol !== 'https:' && base.protocol === 'https:') return null;
+  if (target.origin !== base.origin || target.username || target.password) return null;
+  if (target.pathname !== '/login' && target.pathname !== '/stayful-ai/go') return null;
+  return { href: target.origin + target.pathname + target.search, external: true };
 }
 
 /** Minimal shape of a form field, so the unsaved-fields check runs without a DOM in tests. */

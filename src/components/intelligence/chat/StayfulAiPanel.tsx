@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import type { EyeLevel } from "@/components/StayfulEye";
 import { ChatEye } from "./ChatEye";
 import { AI_COPY, errorText } from "@/lib/stayful-ai-link/copy";
-import { hasUnsavedFields, safeDestination, takeEvents, type AiCard, type AiEvent } from "@/lib/stayful-ai-link/ndjson";
+import { destinationFor, hasUnsavedFields, takeEvents, type AiCard, type AiEvent } from "@/lib/stayful-ai-link/ndjson";
 
 /**
  * Batch 22, Phase 2d: Stayful AI in the header, for an eligible member only (the server decides; everyone else keeps
@@ -18,7 +18,7 @@ type Item =
   | { kind: "ai"; text: string }
   | { kind: "card"; card: AiCard; state: "open" | "sending" | "used" }
   | { kind: "undo"; label: string; token: string; state: "open" | "sending" | "used" }
-  | { kind: "go"; url: string; label: string }
+  | { kind: "go"; url: string; external: boolean; label: string }
   | { kind: "error"; text: string };
 
 const DEAL_PATH = /^\/deals\/([A-Za-z0-9_-]{1,64})(?:\/|$)/;
@@ -28,7 +28,7 @@ function pageRef(path: string) {
   return { path, ...(m && m[1] !== "feeds" ? { dealId: m[1] } : {}) };
 }
 
-export function StayfulAiPanel({ level, style, onDark }: { level: EyeLevel; style?: CSSProperties; onDark: CSSProperties }) {
+export function StayfulAiPanel({ level, style, onDark, academyOrigin = null }: { level: EyeLevel; style?: CSSProperties; onDark: CSSProperties; academyOrigin?: string | null }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [text, setText] = useState("");
@@ -60,8 +60,8 @@ export function StayfulAiPanel({ level, style, onDark }: { level: EyeLevel; styl
     else if (e.type === "card") add({ kind: "card", card: e.card, state: "open" });
     else if (e.type === "undo") add({ kind: "undo", label: e.label, token: e.token, state: "open" });
     else if (e.type === "navigate") {
-      const url = safeDestination(e.url);
-      if (url) add({ kind: "go", url, label: e.label });
+      const dest = destinationFor(e.url, academyOrigin);
+      if (dest) add({ kind: "go", url: dest.href, external: dest.external, label: e.label });
     } else if (e.type === "error") add({ kind: "error", text: errorText(e.code) });
     // guide events are for the voice and walkthrough phase (2e): ignored here.
   }
@@ -121,11 +121,12 @@ export function StayfulAiPanel({ level, style, onDark }: { level: EyeLevel; styl
     mark(index, "used");
   }
 
-  function go(url: string) {
+  function go(url: string, external: boolean) {
     const fields = Array.from(document.querySelectorAll<HTMLInputElement>("input, textarea, select")).filter((f) => !wrap.current?.contains(f));
     if (hasUnsavedFields(fields) && !window.confirm(AI_COPY.leaveWarning)) return;
     setOpen(false);
-    router.push(url); // same tab, so Back brings the member back here
+    if (external) window.location.assign(url); // the academy's own sign-in or go page, same tab
+    else router.push(url); // same tab, so Back brings the member back here
   }
 
   const linkStyle: CSSProperties = { ...onDark, ...style, alignItems: "center", gap: 6, whiteSpace: "nowrap", background: "none", border: 0, cursor: "pointer", font: "inherit", minHeight: 44 };
@@ -163,7 +164,7 @@ export function StayfulAiPanel({ level, style, onDark }: { level: EyeLevel; styl
               if (it.kind === "error") return <p key={i} role="alert" className="rounded-2xl bg-red-900/40 px-3 py-2">{it.text}</p>;
               if (it.kind === "go")
                 return (
-                  <button key={i} type="button" className={`${btn} bg-white text-[#2E3D2B]`} onClick={() => go(it.url)}>
+                  <button key={i} type="button" className={`${btn} bg-white text-[#2E3D2B]`} onClick={() => go(it.url, it.external)}>
                     {it.label}
                   </button>
                 );

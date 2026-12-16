@@ -134,7 +134,7 @@ export async function AppShell({ active, redirectTo, children }: { active: Secti
 
   return (
     <CreditProvider initial={credit}>
-      <AppSwitcher active={active} admin={admin} leads={leads} saved={saved} eyeLevel={eyeLevel} chat={chat} aiPanel={aiPanel} profile={profile && !profile.teamMember ? { percent: profile.progress.percent, complete: profile.progress.complete } : null} />
+      <AppSwitcher active={active} admin={admin} leads={leads} saved={saved} eyeLevel={eyeLevel} chat={chat} aiPanel={aiPanel} academyOrigin={aiPanel ? process.env.ACADEMY_URL?.trim().replace(/\/+$/, "") || null : null} profile={profile && !profile.teamMember ? { percent: profile.progress.percent, complete: profile.progress.complete } : null} />
       <CreditBanner />
       <AnnouncementBanner items={announcements} />
       <VisitHeartbeat />

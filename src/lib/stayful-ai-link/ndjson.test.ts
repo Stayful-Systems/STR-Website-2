@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hasUnsavedFields, safeDestination, takeEvents } from "./ndjson.ts";
+import { destinationFor, hasUnsavedFields, safeDestination, takeEvents } from "./ndjson.ts";
 import { AI_COPY } from "./copy.ts";
 
 test("takeEvents reads whole lines, keeps a split line for the next chunk, skips junk and unknown types", () => {
@@ -19,6 +19,15 @@ test("a card without a token is dropped (nothing to confirm)", () => {
 test("safeDestination keeps only same-site paths", () => {
   assert.equal(safeDestination("/deals/abc"), "/deals/abc");
   for (const bad of ["https://evil.test", "//evil.test", "javascript:alert(1)", "\\evil", "/a\nb"]) assert.equal(safeDestination(bad), null);
+});
+
+test("destinationFor: same-site paths and only the academy's /login and /stayful-ai/go, query kept", () => {
+  const A = "https://academy.example";
+  assert.deepEqual(destinationFor("/deals/abc", A), { href: "/deals/abc", external: false });
+  assert.deepEqual(destinationFor(`${A}/login?next=%2Flessons%2Fx`, A), { href: `${A}/login?next=%2Flessons%2Fx`, external: true });
+  assert.deepEqual(destinationFor(`${A}/stayful-ai/go?site=leads&next=%2Fdashboard`, A), { href: `${A}/stayful-ai/go?site=leads&next=%2Fdashboard`, external: true });
+  for (const bad of ["https://evil.test/login", `${A}/admin`, `${A}.evil.test/login`, `http://academy.example/login`, `https://u:p@academy.example/login`, "javascript:alert(1)"]) assert.equal(destinationFor(bad, A), null, bad);
+  assert.equal(destinationFor(`${A}/login`, null), null);
 });
 
 test("hasUnsavedFields: changed text/checkbox is unsaved; untouched, hidden and password are not", () => {
