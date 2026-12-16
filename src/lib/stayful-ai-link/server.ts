@@ -28,6 +28,9 @@ import { readDealChargeSettings } from '../deal-charges/settings-server';
 import { creditPurchaseRefused } from '../deal-charges/rules';
 import type { PayResult } from '../deal-charges/pay-core';
 import { payerFor } from '../team';
+import { cardReportPrice, creditReportPrice, type ReportPrice } from './price';
+import { quoteAnalysis } from '../si-actions/steps-server';
+import { quoterFor } from '../credit/quote-server';
 import { undoCodeFor, type ActAnswer, type ActName, type AiDeps, type Claim, type ReadAnswer, type ReadName, type StepSnap, type UndoAnswer } from './core';
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -162,6 +165,27 @@ async function actLive(admin: Admin, owner: string, action: ActName, args: Recor
   return runInstruction(member, admin, [step], step.dealId ? [step.dealId] : [], false);
 }
 
+/**
+ * What run_report would charge this member now, from the same sources as actLive: with deal charges on and a member who
+ * is not an admin, the card price from the deal charge settings; otherwise the Full analysis credit price si-actions quotes
+ * (quoteAnalysis: the open ladder and the analysis price, less what the member already paid to open). Null when unreadable.
+ */
+async function reportPriceLive(admin: Admin, owner: string, dealId: string): Promise<ReportPrice | null> {
+  try {
+    const user = await memberUser(admin, owner);
+    const { member } = await actingMemberFor(user);
+    const settings = await readDealChargeSettings();
+    if (creditPurchaseRefused(settings, member.admin)) return cardReportPrice(settings);
+    const quote = await quoteAnalysis(member, dealId, false);
+    if (!quote) return null;
+    const face = member.admin ? 0 : (await quoterFor(member.payerId, member.admin)).quote(quote.basePence).facePence;
+    return creditReportPrice(face);
+  } catch (err) {
+    console.error('[stayful-ai] price failed:', err instanceof Error ? err.name : 'unknown');
+    return null;
+  }
+}
+
 async function snapshots(admin: Admin, owner: string, token: string): Promise<StepSnap[] | null> {
   const loaded = await instructionFor(admin, owner, token);
   if (!loaded) return null;
@@ -199,6 +223,7 @@ export function liveAiDeps(): AiDeps {
     read: (owner, name, args) => readLive(admin, owner, name, args),
     act: (owner, action, args) => actLive(admin, owner, action, args),
     undo: (owner, token) => undoLive(admin, owner, token),
+    reportPrice: (owner, dealId) => reportPriceLive(admin, owner, dealId),
     claim: (owner, key, action) => claimLive(admin, owner, key, action),
     finish: async (owner, key, result) => {
       await admin.from('stayful_ai_acts').update({ state: 'done', result, updated_at: new Date().toISOString() }).eq('user_id', owner).eq('idempotency_key', key);

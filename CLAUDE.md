@@ -689,6 +689,11 @@ The academy's Stayful AI reads and acts here for a linked full member, signed wi
   (`proposeActions` then `finaliseInstruction`; the academy's tap is the confirm, so no countdown). The undo token is the instruction id.
   `run_report`: with `deal_charge_enabled` on it is `payForDealLive` (card, once per use); off, a Full analysis on credit through
   si-actions, the run started in `after()`. Nothing on this path touches the chat's per-question billing.
+- **Report price (Phase 2d).** The signed `deal_facts` read also answers `reportPrice` (display text) and `reportPricePence` (card total
+  with VAT, null when paid from credit), from the same sources `run_report` charges by (`reportPriceLive` in `server.ts`, text in `price.ts`):
+  deal charges on and not an admin, the `deal_charge_*` settings (`chargePrice`); otherwise the credit face price from si-actions'
+  `quoteAnalysis` through the member's quoter. Unreadable is null (the academy then refuses the card). `run_report` takes an optional
+  `args.expectedPricePence`; when sent, the price is re-read at act time and a difference answers `price_changed` with nothing claimed or charged.
 - **Idempotency.** `stayful_ai_acts` (user, key): the first call claims the key and stores its answer; the same key returns that
   answer and runs nothing. A throw is stored as `failed` and never re-run under that key (a charge may have happened).
 - **Undo** maps si-actions' outcome to `undone | changed_since | too_late | already_undone | not_undoable` (`undoCodeFor`, from the steps before and after).

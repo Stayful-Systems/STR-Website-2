@@ -46,6 +46,7 @@ function world(over: Partial<AiDeps> = {}): { w: World; deps: AiDeps } {
       const code = undoCodeFor(before, w.steps, w.now, HOURS);
       return { ok: code === "undone", code };
     },
+    reportPrice: async () => ({ reportPrice: "2 credits", reportPricePence: null }),
     claim: async (o, key): Promise<Claim> => {
       const k = `${o}:${key}`;
       const had = w.acts.get(k);
@@ -169,4 +170,42 @@ test("an act that throws is stored as failed and never runs again under that key
   }
   assert.ok(logged.length >= 2);
   assert.ok(logged.every((l) => !l.includes("Acacia") && !l.includes("LS6")), "a log line carried the address");
+});
+
+test("deal_facts carries reportPrice and reportPricePence; other reads do not", async () => {
+  const card = world({ reportPrice: async () => ({ reportPrice: "£3.50 + VAT (£4.20)", reportPricePence: 420 }) });
+  const r = (await handleRead({ academyUserId: ACADEMY, read: "deal_facts", args: { dealId: DEAL } }, card.deps)).body;
+  assert.deepEqual(r.data, { name: "deal_facts", reportPrice: "£3.50 + VAT (£4.20)", reportPricePence: 420 });
+  const credit = world();
+  const c = (await handleRead({ academyUserId: ACADEMY, read: "deal_facts", args: { dealId: DEAL } }, credit.deps)).body;
+  assert.deepEqual(c.data, { name: "deal_facts", reportPrice: "2 credits", reportPricePence: null });
+  assert.deepEqual((await handleRead({ academyUserId: ACADEMY, read: "credit" }, credit.deps)).body.data, { name: "credit" });
+});
+
+test("an unreadable price (null or a throw) is reportPrice null, never an error", async () => {
+  for (const reportPrice of [async () => null, async () => { throw new Error("boom"); }]) {
+    const { deps } = world({ reportPrice });
+    const r = (await handleRead({ academyUserId: ACADEMY, read: "deal_facts", args: { dealId: DEAL } }, deps)).body;
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.data, { name: "deal_facts", reportPrice: null, reportPricePence: null });
+  }
+});
+
+test("run_report with a mismatched expectedPricePence is price_changed and nothing is charged", async () => {
+  const { w, deps } = world({ reportPrice: async () => ({ reportPrice: "£4.20", reportPricePence: 420 }) });
+  const bad = (await handleAct(actBody("run_report", "r1", { dealId: DEAL, expectedPricePence: 350 }), deps)).body as ActAnswer;
+  assert.equal(bad.code, "price_changed");
+  assert.equal(bad.ok, false);
+  assert.equal(w.runs, 0);
+  assert.equal(w.charged, 0);
+  // The refusal is not stored against the key: the same key may be tried again at the right price.
+  const ok = (await handleAct(actBody("run_report", "r1", { dealId: DEAL, expectedPricePence: 420 }), deps)).body as ActAnswer;
+  assert.equal(ok.code, "running");
+  assert.equal(w.charged, 1);
+  // No expectation sent: unchanged behaviour.
+  assert.equal(((await handleAct(actBody("run_report", "r2"), deps)).body as ActAnswer).code, "running");
+  // Unreadable price with an expectation: refused.
+  const none = world({ reportPrice: async () => null });
+  assert.equal(((await handleAct(actBody("run_report", "r3", { dealId: DEAL, expectedPricePence: 420 }), none.deps)).body as ActAnswer).code, "price_changed");
+  assert.equal(none.w.charged, 0);
 });

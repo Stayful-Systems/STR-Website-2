@@ -8,6 +8,7 @@
  */
 import { z } from 'zod';
 import { undoOpen } from '../si-actions/undo.ts';
+import { priceChanged, type ReportPrice } from './price.ts';
 import { UNDOABLE_KINDS, type StepKind, type StepStatus } from '../si-actions/config.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,7 +36,7 @@ const actArgs: Record<ActName, z.ZodType<Record<string, unknown>>> = {
   pass: z.object({ dealId }).passthrough().transform((a) => ({ dealId: a.dealId })),
   stage_move: z.object({ dealId, stage: z.enum(STAGES) }).passthrough().transform((a) => ({ dealId: a.dealId, stage: a.stage })),
   change_criteria: z.object({ question: z.string().min(1).max(40), value: z.string().min(1).max(80) }).passthrough().transform((a) => ({ question: a.question, value: a.value })),
-  run_report: z.object({ dealId }).passthrough().transform((a) => ({ dealId: a.dealId })),
+  run_report: z.object({ dealId, expectedPricePence: z.number().int().min(0).max(10_000_000).optional() }).passthrough().transform((a) => ({ dealId: a.dealId, ...(a.expectedPricePence === undefined ? {} : { expectedPricePence: a.expectedPricePence }) })),
 };
 
 const readBody = z.object({ academyUserId: academyId, read: z.string().min(1).max(40), args: z.unknown().optional() });
@@ -69,6 +70,8 @@ export interface AiDeps {
   read(owner: string, name: ReadName, args: Record<string, unknown>): Promise<ReadAnswer>;
   act(owner: string, action: ActName, args: Record<string, unknown>): Promise<ActOutcome>;
   undo(owner: string, token: string): Promise<UndoAnswer>;
+  /** What run_report would charge this member for this deal right now, or null when it cannot be read. */
+  reportPrice(owner: string, dealId: string): Promise<ReportPrice | null>;
   /** Idempotency: claim a key for an owner, or read the first answer. */
   claim(owner: string, key: string, action: string): Promise<Claim>;
   finish(owner: string, key: string, result: ActAnswer): Promise<void>;
@@ -97,7 +100,16 @@ export async function handleRead(raw: unknown, deps: AiDeps): Promise<Handled<Re
     const name = b.data.read as ReadName;
     const args = readArgs[name].safeParse(b.data.args ?? {});
     if (!args.success) return { status: 200, body: { ok: false, code: 'bad_args' } };
-    return { status: 200, body: await deps.read(owner, name, args.data) };
+    const answer = await deps.read(owner, name, args.data);
+    if (name !== 'deal_facts' || !answer.ok || !answer.data || typeof answer.data !== 'object') return { status: 200, body: answer };
+    // No price, no card: a price that cannot be read is null, and the academy then refuses the report card.
+    let price: ReportPrice | null = null;
+    try {
+      price = await deps.reportPrice(owner, String(args.data.dealId));
+    } catch (err) {
+      logFailure('price', err);
+    }
+    return { status: 200, body: { ...answer, data: { ...(answer.data as object), reportPrice: price?.reportPrice ?? null, reportPricePence: price?.reportPricePence ?? null } } };
   } catch (err) {
     logFailure('read', err);
     return { status: 200, body: { ok: false, code: 'unavailable' } };
@@ -114,6 +126,17 @@ export async function handleAct(raw: unknown, deps: AiDeps): Promise<Handled<Act
     const action = b.data.action as ActName;
     const args = actArgs[action].safeParse(b.data.args ?? {});
     if (!args.success) return { status: 200, body: { ok: false, code: 'bad_args', summary: '' } };
+
+    // The price is checked again now, before anything is claimed or charged: the card the member tapped showed another one.
+    if (action === 'run_report' && args.data.expectedPricePence !== undefined) {
+      let live: ReportPrice | null = null;
+      try {
+        live = await deps.reportPrice(owner, String(args.data.dealId));
+      } catch (err) {
+        logFailure('price', err);
+      }
+      if (priceChanged(args.data.expectedPricePence as number, live)) return { status: 200, body: { ok: false, code: 'price_changed', summary: '' } };
+    }
 
     // The same key again returns the first answer and runs nothing.
     const claim = await deps.claim(owner, b.data.idempotencyKey, action);
@@ -179,4 +202,4 @@ export function undoCodeFor(before: readonly StepSnap[], after: readonly StepSna
 }
 
 /** A deterministic note a unit test can pin: the codes the academy may ever see. */
-export const KNOWN_ACT_CODES = ['done', 'running', 'not_linked', 'unknown_action', 'bad_args', 'in_progress', 'switched_off', 'rate_limited', 'failed', 'unavailable', 'seat_paused', 'insufficient_credit', 'needs_card', 'cap', 'declined', 'processing', 'blocked', 'nothing_done'] as const;
+export const KNOWN_ACT_CODES = ['done', 'running', 'not_linked', 'unknown_action', 'bad_args', 'in_progress', 'switched_off', 'rate_limited', 'failed', 'unavailable', 'seat_paused', 'insufficient_credit', 'needs_card', 'cap', 'declined', 'processing', 'blocked', 'nothing_done', 'price_changed'] as const;

@@ -16,6 +16,7 @@ const deps = (): AiDeps => {
     read: async () => ({ ok: true }),
     act: async () => ({ ok: true, code: "done", summary: "" }),
     undo: async () => ({ ok: true, code: "undone" }),
+    reportPrice: async () => null,
     claim: async () => ({ kind: "new" }),
     finish: async () => undefined,
   };
