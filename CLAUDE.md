@@ -721,3 +721,18 @@ routes `src/app/api/stayful-ai/{turn,eligible}/route.ts` (`maxDuration` 60).
   `guide` events are ignored until Phase 2e. Name shown is "Stayful AI". Words in `copy.ts`, marked DRAFT.
 - **Never.** Logs carry an error name or a code only (a test reads the folder). No new column in `ACCESS_COLUMNS`.
 - **Knowledge.** Draft `stayful_ai_panel` in `seed.ts` (placeholders only) and a line in the STAYFUL AI block of `service-facts.ts`.
+
+## Phase 4c: deals and areas (reads `market_explorer`, `deal_search`, `my_feeds`; act `save_feed`)
+
+Code: `src/lib/stayful-ai-link/deals-core.ts` (pure), `deals-server.ts` (live), wired in `core.ts` and `server.ts`. No new table, no schema change.
+
+- **Reads** (args are zod-checked; an area that is not a postcode, area code, slug or name is `unknown_area`): `market_explorer {area | postcode}` is the
+  `getAreaCards()` snapshot Market Explorer shows (no_data when the area has none); `deal_search {kind?: rent|sale|all, area?, beds?, maxPrice?}` is `listDeals`
+  under `dealVisibilityFor`, so dupe hiding, early access and the member's passes apply exactly as on `/deals`; at most 10 rows of a closed field set
+  (`id, label, where, type, price, figure, figureNote, freshness, path: /deals/<id>`), never an address, link or photo; `my_feeds {}` is the member's feeds
+  (`not_member` unless the academy says `active`).
+- **Act** `save_feed {name, filters}` goes through `createFeed` (`create_member_feed`: advisory lock, 4th refused as `feed_limit`), only for `feedAccess === 'active'`
+  (`not_member` otherwise); filters are re-parsed by the grid's parser. Idempotent through the existing `stayful_ai_acts` claim. Undo token `feed:<id>:<hash of name+filters>`:
+  deletes the feed within `si_action_undo_hours` (default 24) only while unchanged (`changed_since`, `too_late`, `already_undone`).
+- **Never.** A log line carries an error name only (the folder test reads the source); no address, figure or feed content.
+- **Knowledge.** Draft `stayful_ai_deals` in `seed.ts` and a line in the STAYFUL AI block of `service-facts.ts`.

@@ -31,11 +31,12 @@ import { payerFor } from '../team';
 import { cardReportPrice, creditReportPrice, type ReportPrice } from './price';
 import { quoteAnalysis } from '../si-actions/steps-server';
 import { quoterFor } from '../credit/quote-server';
+import { dealsReadLive, isDealsRead, isFeedToken, saveFeedLive, undoFeedLive } from './deals-server';
 import { undoCodeFor, type ActAnswer, type ActName, type AiDeps, type Claim, type ReadAnswer, type ReadName, type StepSnap, type UndoAnswer } from './core';
 
 type Admin = ReturnType<typeof createAdminClient>;
 
-const READ_TOOL: Record<ReadName, (a: Record<string, unknown>) => ToolInput> = {
+const READ_TOOL: Record<Exclude<ReadName, 'market_explorer' | 'deal_search' | 'my_feeds'>, (a: Record<string, unknown>) => ToolInput> = {
   profile: () => ({ tool: 'my_profile_summary' }),
   picks: () => ({ tool: 'todays_picks' }),
   credit: () => ({ tool: 'credit_state' }),
@@ -49,6 +50,7 @@ async function memberUser(admin: Admin, owner: string): Promise<{ id: string; em
 }
 
 async function readLive(admin: Admin, owner: string, name: ReadName, args: Record<string, unknown>): Promise<ReadAnswer> {
+  if (isDealsRead(name)) return dealsReadLive(admin, owner, name, args);
   const user = await memberUser(admin, owner);
   const member = await chatMemberFor(user);
   const ctx = await chatContext(user, member.admin);
@@ -66,7 +68,7 @@ async function readLive(admin: Admin, owner: string, name: ReadName, args: Recor
 /** si-actions' own words for why a plan was refused, as the contract's codes. */
 const PLAN_CODES: Record<string, string> = { switched_off: 'switched_off', rate_limited: 'rate_limited', one_plan: 'failed' };
 
-const STEP_FOR: Record<Exclude<ActName, 'run_report'>, (a: Record<string, unknown>) => { action: string; dealId: string | null; stage: string | null; url: null; question: string | null; value: string | null }> = {
+const STEP_FOR: Record<Exclude<ActName, 'run_report' | 'save_feed'>, (a: Record<string, unknown>) => { action: string; dealId: string | null; stage: string | null; url: null; question: string | null; value: string | null }> = {
   keep: (a) => ({ action: 'keep', dealId: String(a.dealId), stage: null, url: null, question: null, value: null }),
   pass: (a) => ({ action: 'pass', dealId: String(a.dealId), stage: null, url: null, question: null, value: null }),
   stage_move: (a) => ({ action: 'stage_move', dealId: String(a.dealId), stage: String(a.stage), url: null, question: null, value: null }),
@@ -147,6 +149,8 @@ function payCode(r: PayResult): ActAnswer {
 }
 
 async function actLive(admin: Admin, owner: string, action: ActName, args: Record<string, unknown>): Promise<ActAnswer> {
+  // Free, no deal touched: the Batch 3 feed store, not si-actions. Whether the member may have feeds is checked there.
+  if (action === 'save_feed') return saveFeedLive(admin, owner, args);
   const user = await memberUser(admin, owner);
   const { member, seatPaused } = await actingMemberFor(user);
   if (seatPaused) return { ok: false, code: 'seat_paused', summary: '' };
@@ -193,6 +197,7 @@ async function snapshots(admin: Admin, owner: string, token: string): Promise<St
 }
 
 async function undoLive(admin: Admin, owner: string, token: string): Promise<UndoAnswer> {
+  if (isFeedToken(token)) return undoFeedLive(admin, owner, token);
   const before = await snapshots(admin, owner, token);
   if (!before) return { ok: false, code: 'not_undoable' };
   const user = await memberUser(admin, owner);
