@@ -47,3 +47,8 @@ test("the panel says Stayful AI, never Stayful Intelligence, and its copy is mar
   assert.match(panel, /text-base/); // 16px input
   assert.match(panel, /min-h-11/); // 44px targets
 });
+
+test("destinationFor: an http academy origin is refused unless it is localhost (Batch 22 review finding)", () => {
+  assert.equal(destinationFor('http://academy.example.com/login?next=/home', 'http://academy.example.com'), null);
+  assert.deepEqual(destinationFor('http://localhost:3000/login?next=/home', 'http://localhost:3000'), { href: 'http://localhost:3000/login?next=/home', external: true });
+});

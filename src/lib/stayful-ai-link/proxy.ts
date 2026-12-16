@@ -14,7 +14,8 @@ export const ACADEMY_AI_PATH = { turn: '/api/internal/stayful-ai/turn', eligible
 export const SITE = 'intelligence';
 export const ELIGIBLE_TTL_MS = 10 * 60 * 1000;
 export const MAX_MESSAGE_CHARS = 2000;
-const MAX_TOKEN_CHARS = 200;
+/** A card or undo token from the academy: a signed JSON payload of about 350 characters (the academy accepts up to 4000). */
+const MAX_TOKEN_CHARS = 2000;
 const MAX_PATH_CHARS = 200;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 

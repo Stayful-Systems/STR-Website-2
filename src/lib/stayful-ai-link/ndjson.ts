@@ -83,7 +83,8 @@ export function destinationFor(url: string, academyOrigin: string | null): { hre
   } catch {
     return null;
   }
-  if (target.protocol !== 'https:' && base.protocol === 'https:') return null;
+  // https only (the contract), whatever ACADEMY_URL says; plain http is allowed for a local academy on localhost alone.
+  if (target.protocol !== 'https:' && !(target.protocol === 'http:' && (target.hostname === 'localhost' || target.hostname === '127.0.0.1'))) return null;
   if (target.origin !== base.origin || target.username || target.password) return null;
   if (target.pathname !== '/login' && target.pathname !== '/stayful-ai/go') return null;
   return { href: target.origin + target.pathname + target.search, external: true };

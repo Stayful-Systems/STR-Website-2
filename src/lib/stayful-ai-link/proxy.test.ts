@@ -134,3 +134,13 @@ test("routes: maxDuration 60 and the id comes from the session, not the body", (
   assert.equal(/academyUserId/.test(turn), false);
   assert.match(readFileSync(new URL("../../app/api/stayful-ai/eligible/route.ts", import.meta.url), "utf8"), /maxDuration = 60/);
 });
+
+test("parseTurnInput: a confirm token the length the academy really signs (review finding, Batch 22)", () => {
+  // The academy's card token: base64url of {userId, app, action, argsHash, idempotencyKey, exp}, a dot, a 43-character signature.
+  const payload = { userId: "11111111-2222-4333-8444-555555555555", app: "intelligence", action: "run_report", argsHash: "a".repeat(64), idempotencyKey: "66666666-7777-4888-9999-000000000000", exp: 1797420000 };
+  const token = `${Buffer.from(JSON.stringify(payload)).toString("base64url")}.${"s".repeat(43)}`;
+  assert.ok(token.length > 300);
+  assert.equal(parseTurnInput({ page, confirm: { token } })?.confirm?.token, token);
+  assert.equal(parseTurnInput({ page, undo: { token } })?.undo?.token, token);
+  assert.equal(parseTurnInput({ page, confirm: { token: "x".repeat(2001) } }), null);
+});
