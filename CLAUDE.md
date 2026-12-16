@@ -736,3 +736,18 @@ Code: `src/lib/stayful-ai-link/deals-core.ts` (pure), `deals-server.ts` (live), 
   deletes the feed within `si_action_undo_hours` (default 24) only while unchanged (`changed_since`, `too_late`, `already_undone`).
 - **Never.** A log line carries an error name only (the folder test reads the source); no address, figure or feed content.
 - **Knowledge.** Draft `stayful_ai_deals` in `seed.ts` and a line in the STAYFUL AI block of `service-facts.ts`.
+
+## Phase 2e: voice (Stayful AI panel)
+
+The panel shows a microphone only when the academy says voice is on. `src/app/api/stayful-ai/listen/route.ts` (`maxDuration` 60,
+same-origin, multipart only) takes a recording of at most 2 MB and 60 seconds, checked in `src/lib/stayful-ai-link/listen.ts`
+BEFORE anything is forwarded, and `proxyListen` sends it signed to the academy, which answers `{text}`. The text lands in the box
+for the member to read and send; voice never sends or confirms. The academy id comes only from the link row. Audio is never stored
+or logged. Hook: `src/components/intelligence/chat/useListen.ts`. Knowledge: draft `stayful_ai_voice`.
+
+## Phase 3c: "Show me how" guides
+
+`src/lib/stayful-ai-link/guide-steps.ts` is this site's copy of the academy's guide registry (job `create_deal_feed`: New feed,
+name, filters, Save feed). A `guide` event only picks a job by key; its own selectors and words are ignored. Every selector is a
+`data-ai-guide="job.step"` marker in this repo's source and `guide-steps.test.ts` fails the build if one is moved or deleted.
+`GuideOverlay.tsx` outlines one control at a time and never presses, types or focuses. Knowledge: draft `stayful_ai_guides`.
