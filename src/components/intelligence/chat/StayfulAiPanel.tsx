@@ -8,6 +8,8 @@ import { ChatEye } from "./ChatEye";
 import { useListen } from "./useListen";
 import { AI_COPY, errorText } from "@/lib/stayful-ai-link/copy";
 import { destinationFor, hasUnsavedFields, takeEvents, type AiCard, type AiEvent } from "@/lib/stayful-ai-link/ndjson";
+import { acceptGuideEvent, guideJobs, guideRunFor, type GuideRunCopy } from "@/lib/stayful-ai-link/guide-steps";
+import { GuideMenu, GuideOverlay } from "./GuideOverlay";
 
 /**
  * Batch 22, Phase 2d: Stayful AI in the header, for an eligible member only (the server decides; everyone else keeps
@@ -41,6 +43,8 @@ export function StayfulAiPanel({ level, style, onDark, academyOrigin = null, voi
   const pathname = usePathname();
   const router = useRouter();
   const [micNote, setMicNote] = useState<string | null>(null);
+  const [guide, setGuide] = useState<GuideRunCopy | null>(null);
+  const guidePath = useRef<string | null>(null);
   const listen = useListen({
     enabled: voiceInput,
     onHeard: (heard) => {
@@ -57,6 +61,13 @@ export function StayfulAiPanel({ level, style, onDark, academyOrigin = null, voi
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
   useEffect(() => end.current?.scrollIntoView?.({ block: "end" }), [items]);
+  // A walkthrough belongs to the page it started on.
+  useEffect(() => {
+    if (guidePath.current !== null && guidePath.current !== pathname) {
+      guidePath.current = null;
+      setGuide(null);
+    }
+  }, [pathname]);
   useEffect(() => () => abort.current?.abort(), []);
 
   const add = (i: Item) => setItems((xs) => [...xs, i]);
@@ -74,7 +85,19 @@ export function StayfulAiPanel({ level, style, onDark, academyOrigin = null, voi
       const dest = destinationFor(e.url, academyOrigin);
       if (dest) add({ kind: "go", url: dest.href, external: dest.external, label: e.label });
     } else if (e.type === "error") add({ kind: "error", text: errorText(e.code) });
-    // guide events are for the voice and walkthrough phase (2e): ignored here.
+    else if (e.type === "guide") startGuide(acceptGuideEvent(e)); // only a job in this site's own copy; the event's steps and words are never used
+  }
+
+  /** Start a walkthrough: it only points; the panel steps aside so the page is visible. */
+  function startGuide(run: GuideRunCopy | null) {
+    if (!run) return;
+    guidePath.current = pathname ?? "/";
+    setGuide(run);
+    setOpen(false);
+  }
+  function stopGuide() {
+    guidePath.current = null;
+    setGuide(null);
   }
 
   async function turn(body: Record<string, unknown>) {
@@ -151,6 +174,7 @@ export function StayfulAiPanel({ level, style, onDark, academyOrigin = null, voi
         </span>
         <span>{AI_COPY.open}</span>
       </button>
+      {guide ? <GuideOverlay run={guide} onStop={stopGuide} /> : null}
       {open && (
         <div
           role="dialog"
@@ -208,8 +232,11 @@ export function StayfulAiPanel({ level, style, onDark, academyOrigin = null, voi
           ) : micNote ? (
             <p role="status" className="mt-2 shrink-0 text-sm text-[#B9D5C6]">{micNote}</p>
           ) : null}
+          <div className="mt-2 shrink-0 text-[#1f2a1d]">
+            <GuideMenu jobs={guideJobs()} disabled={busy} onPick={(job) => startGuide(guideRunFor(job))} />
+          </div>
           <form
-            className="mt-3 flex shrink-0 gap-2"
+            className="mt-1 flex shrink-0 gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               ask();

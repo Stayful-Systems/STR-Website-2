@@ -1791,6 +1791,16 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['Is there a microphone in Stayful AI?', 'Can I talk to Stayful AI?', 'Why does my browser ask for the microphone?', 'Is what I say to Stayful AI recorded?'],
     answer: 'When Stayful switches voice on, a microphone button appears beside the box in the Stayful AI panel. Tap it, speak, and it stops by itself when you pause. Your words appear in the box for you to read, change and send; nothing is sent for you, and saying yes never confirms anything, only tapping Confirm on a card does. The recording is turned into text and is not kept. If your browser blocks the microphone, allow it in the browser settings, or just type.',
   },
+  {
+    slug: 'stayful_ai_guides',
+    from: 'Batch 22, Phase 3c (Show me how in the Stayful AI panel; wording PROPOSED for Zac to approve)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Can Stayful AI show me how to save a deal feed?',
+    variants: ['What is Show me how in Stayful AI?', 'Can Stayful AI point at the button for me?', 'Does Stayful AI press the buttons for me?', 'How do I make a saved deal feed?'],
+    answer: 'Yes. Open Stayful AI and tap Show me how, or ask it to show you how to save a deal feed. It outlines one thing at a time on the page with a short line of words beside it, and you use Next and Back to move on. It only points: it never presses a button or types for you, and Stop is always on screen. If the thing it wants to show is not on the page yet, it tells you the step in words instead. A feed is free, and you can keep up to three.',
+  },
 ];
 
 /**

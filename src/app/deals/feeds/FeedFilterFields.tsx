@@ -22,7 +22,7 @@ export function FeedFilterFields({ filters }: { filters: FeedFilters }) {
   );
   return (
     <div className="space-y-3">
-      <fieldset className="text-sm text-muted-foreground">
+      <fieldset data-ai-guide="create_deal_feed.filters" className="text-sm text-muted-foreground">
         <legend className="mb-1 block">Deals</legend>
         <span className="flex flex-wrap gap-2">
           {AVAILABLE_DEAL_TYPES.map((t) => (
