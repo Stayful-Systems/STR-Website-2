@@ -8,6 +8,7 @@
  */
 import { z } from 'zod';
 import { undoOpen } from '../si-actions/undo.ts';
+import { dealSearchArgs, marketExplorerArgs, saveFeedArgs } from './deals-core.ts';
 import { priceChanged, type ReportPrice } from './price.ts';
 import { UNDOABLE_KINDS, type StepKind, type StepStatus } from '../si-actions/config.ts';
 
@@ -15,9 +16,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const academyId = z.string().min(1).max(128);
 const dealId = z.string().regex(UUID);
 
-export const READ_NAMES = ['profile', 'picks', 'deals', 'deal_facts', 'credit'] as const;
+export const READ_NAMES = ['profile', 'picks', 'deals', 'deal_facts', 'credit', 'market_explorer', 'deal_search', 'my_feeds'] as const;
 export type ReadName = (typeof READ_NAMES)[number];
-export const ACT_NAMES = ['keep', 'pass', 'stage_move', 'change_criteria', 'run_report'] as const;
+export const ACT_NAMES = ['keep', 'pass', 'stage_move', 'change_criteria', 'run_report', 'save_feed'] as const;
 export type ActName = (typeof ACT_NAMES)[number];
 export const STAGES = ['watching', 'contacted', 'viewing', 'offer', 'secured', 'passed'] as const;
 export const UNDO_CODES = ['undone', 'changed_since', 'too_late', 'already_undone', 'not_undoable'] as const;
@@ -28,6 +29,9 @@ const readArgs: Record<ReadName, z.ZodType<Record<string, unknown>>> = {
   picks: z.object({}).passthrough().transform(() => ({})),
   credit: z.object({}).passthrough().transform(() => ({})),
   deals: z.object({ stage: z.enum(STAGES).nullish() }).passthrough().transform((a) => ({ stage: a.stage ?? null })),
+  market_explorer: marketExplorerArgs,
+  deal_search: dealSearchArgs,
+  my_feeds: z.object({}).passthrough().transform(() => ({})),
   deal_facts: z.object({ dealId: dealId.optional(), deal_id: dealId.optional() }).passthrough().refine((a) => Boolean(a.dealId ?? a.deal_id)).transform((a) => ({ dealId: (a.dealId ?? a.deal_id) as string })),
 };
 
@@ -36,6 +40,7 @@ const actArgs: Record<ActName, z.ZodType<Record<string, unknown>>> = {
   pass: z.object({ dealId }).passthrough().transform((a) => ({ dealId: a.dealId })),
   stage_move: z.object({ dealId, stage: z.enum(STAGES) }).passthrough().transform((a) => ({ dealId: a.dealId, stage: a.stage })),
   change_criteria: z.object({ question: z.string().min(1).max(40), value: z.string().min(1).max(80) }).passthrough().transform((a) => ({ question: a.question, value: a.value })),
+  save_feed: saveFeedArgs,
   run_report: z.object({ dealId, expectedPricePence: z.number().int().min(0).max(10_000_000).optional() }).passthrough().transform((a) => ({ dealId: a.dealId, ...(a.expectedPricePence === undefined ? {} : { expectedPricePence: a.expectedPricePence }) })),
 };
 
@@ -202,4 +207,4 @@ export function undoCodeFor(before: readonly StepSnap[], after: readonly StepSna
 }
 
 /** A deterministic note a unit test can pin: the codes the academy may ever see. */
-export const KNOWN_ACT_CODES = ['done', 'running', 'not_linked', 'unknown_action', 'bad_args', 'in_progress', 'switched_off', 'rate_limited', 'failed', 'unavailable', 'seat_paused', 'insufficient_credit', 'needs_card', 'cap', 'declined', 'processing', 'blocked', 'nothing_done', 'price_changed'] as const;
+export const KNOWN_ACT_CODES = ['done', 'running', 'not_linked', 'unknown_action', 'bad_args', 'in_progress', 'switched_off', 'rate_limited', 'failed', 'unavailable', 'seat_paused', 'insufficient_credit', 'needs_card', 'cap', 'declined', 'processing', 'blocked', 'nothing_done', 'price_changed', 'not_member', 'feed_limit'] as const;

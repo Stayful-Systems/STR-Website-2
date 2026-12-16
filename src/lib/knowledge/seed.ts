@@ -1781,6 +1781,16 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['Why does my header say Stayful AI?', 'Where do I find Stayful AI in Stayful Intelligence?', 'Can I ask Stayful AI about a deal while I browse?', 'Why can I not see Stayful AI?'],
     answer: 'Stayful AI is the Academy helper, now in the header for full Academy members whose Academy account is linked here, once Stayful switches it on. Ask about your deals, picks or credit, or tell it what to do. Anything that costs money or changes your account shows as a card with the price, and nothing happens until you tap Confirm. Keep, pass and stage moves can be undone for {si_action_undo_hours} hours. Pages it suggests open in the same tab, so Back returns you, after a warning about unsaved changes. Otherwise you keep the usual Ask Stayful Intelligence box.',
   },
+  {
+    slug: 'stayful_ai_deals',
+    from: 'Batch 22, Phase 4c (Stayful AI reads Market Explorer and the deal feed, and saves a search; wording PROPOSED for Zac to approve)',
+    category: 'how_it_works',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Can Stayful AI in the Academy search deals, show me an area, or save a search?',
+    variants: ['Can Stayful AI tell me about an area in the Academy?', 'Can the Academy AI save a deal feed for me?', 'Can I undo a saved search from Stayful AI?'],
+    answer: 'Yes, for full Academy members whose Academy account is linked here. Stayful AI can show the figures Market Explorer has for an area, search the deal feed the way the Deals page does (a short list, each with a link to open it, never an address you have not opened) and list your saved deal feeds. It can also save a search as a deal feed for you, free, as long as you are under the limit on saved feeds; past it, it is refused until you delete one. You can undo a saved search for {si_action_undo_hours} hours if you have not changed it. Opening a deal still uses your credit or card as usual.',
+  },
 ];
 
 /**
