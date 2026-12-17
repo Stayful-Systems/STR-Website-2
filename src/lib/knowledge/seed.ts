@@ -1647,6 +1647,16 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['Do Academy members get the Deal Feed?'],
     answer: 'Yes. Academy members, paying, free or lead buyers, can open Market Explorer and the Deal Feed from the Academy already signed in. Browsing both is free. Opening a deal and full reports are charged as normal (from credit, or per deal use on your card once Stayful switches on card billing). A first visit may ask three quick welcome questions. Saved deal feeds stay for full Academy members.',
   },
+  {
+    slug: 'academy_agent_finder_area',
+    from: 'Batch 25, Phase 1c: the academy letting-agent finder reads an area from Market Explorer (draft for Zac to approve; the route is off until academy_agent_finder_button is switched on)',
+    category: 'deals',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'Where do the area figures in the Academy letting-agent finder come from?',
+    variants: ['Are the figures in Find letting agents from Market Explorer?', 'Why does a district show the whole area rent?'],
+    answer: 'They come from Market Explorer: the same short-let income and occupancy, and the same long-let rent it uses for its own verdict. Market Explorer holds a rent for the whole postcode area, not for each district, so a district shows its area rent and says so. Areas with few reports are marked as based on few reports. Nothing you search for is stored.',
+  },
   // ── Academy Batch 17: £ per deal use on a saved card (drafts for Zac to approve; the price and the cap are settings; on only when deal_charge_enabled is on) ──
   {
     slug: 'deal_charge_what',
