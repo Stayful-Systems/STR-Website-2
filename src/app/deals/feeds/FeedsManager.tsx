@@ -111,17 +111,17 @@ export function FeedsManager({ feeds }: { feeds: FeedCardData[] }) {
           <h2 className="text-lg font-semibold text-foreground">New feed</h2>
           <label className="block text-sm text-muted-foreground">
             <span className="block">Feed name</span>
-            <input name="name" maxLength={FEED_NAME_MAX} required placeholder="For example, Manchester two-beds" className={field} />
+            <input name="name" data-ai-guide="create_deal_feed.name" maxLength={FEED_NAME_MAX} required placeholder="For example, Manchester two-beds" className={field} />
           </label>
           <FeedFilterFields filters={empty} />
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={pending} className={primary}>Save feed</button>
+            <button type="submit" data-ai-guide="create_deal_feed.save" disabled={pending} className={primary}>Save feed</button>
             <button type="button" className={btn} onClick={() => setMode(null)}>Cancel</button>
           </div>
         </form>
       ) : (
         <div>
-          <button type="button" disabled={full} onClick={() => setMode({ kind: "new" })} className={primary}>New feed</button>
+          <button type="button" data-ai-guide="create_deal_feed.new" disabled={full} onClick={() => setMode({ kind: "new" })} className={primary}>New feed</button>
           {full && <p className="mt-2 text-base text-muted-foreground">You have {MAX_FEEDS} feeds, the most you can have. Delete one to make another.</p>}
         </div>
       )}

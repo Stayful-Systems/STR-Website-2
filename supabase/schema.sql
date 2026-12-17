@@ -11853,4 +11853,28 @@ insert into public.billing_settings (key, value) values
   ('deal_charge_daily_cap', '10'::jsonb)
 on conflict (key) do nothing;
 
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Batch 22: Stayful AI routes (the academy's AI acts for a member through signed calls)
+-- ─────────────────────────────────────────────────────────────────────────────
+-- One row per (member, idempotency key) the academy sent to /api/internal/academy/ai/act. The first call claims the key
+-- ('running'), runs once, and stores its answer ('done'); the same key again returns that answer and runs nothing.
+-- The answer holds codes and a summary the app wrote (no lead or address text). Service role only; not in ACCESS_COLUMNS.
+create table if not exists public.stayful_ai_acts (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  idempotency_key text not null check (char_length(idempotency_key) between 1 and 128),
+  action text not null,
+  state text not null default 'running' check (state in ('running', 'done')),
+  result jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, idempotency_key)
+);
+alter table public.stayful_ai_acts enable row level security;  -- no policies: service role only
+revoke all on public.stayful_ai_acts from anon, authenticated;
+
+-- Phase 2d: the Stayful AI panel on Intelligence. OFF until Zac switches it on; read through billing_settings.
+insert into public.billing_settings (key, value) values
+  ('stayful_ai_on_intelligence', 'false'::jsonb)
+on conflict (key) do nothing;
+
 notify pgrst, 'reload schema';

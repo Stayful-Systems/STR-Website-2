@@ -579,7 +579,7 @@ Academy members of every tier open Market Explorer and the Deal Feed from the ac
 - **Feeds stay full-only.** `member_status` keeps its meaning, so saved deal feeds are for full academy members only.
 - **`next` allowlist.** `src/lib/academy-link/handover-flow.ts` now also allows exactly `/markets` and `/deals`; anything else
   lands on `/deals/feeds`.
-- **Health.** `GET /api/health` returns exactly `{ok:true, contract:13}` (`src/lib/academy-link/health.ts`, pinned by a test; the contract was 10 for Batch 10 and is
+- **Health.** `GET /api/health` returns exactly `{ok:true, contract:14}` (14 = Batch 22 AI routes; `src/lib/academy-link/health.ts`, pinned by a test; the contract was 10 for Batch 10 and is
   11 for Academy Batch 5, 12 for its own domains, 13 adds the academy Stripe customer for Batch 17 deal charges), no database or env read. The academy reads `contract` to decide whether to send `tier` and
   `website_build`: never remove or lower it.
 - **Knowledge.** Draft `academy_intelligence_links` in `seed.ts` (no figure) and an "Academy links" line in `service-facts.ts`.
@@ -591,7 +591,7 @@ their details, then the three Facebook ads of the ad pack. Contract: `Stayful-tr
 (plan: `docs/build/batch-5-PLAN.md`). Code: `src/lib/academy-build/`, `src/app/academy/website/`, `src/app/admin/academy-builds/`.
 Schema: the "Academy Batch 5" block in `supabase/schema.sql`.
 
-- **Health and handover.** `/api/health` is now `{ok:true, contract:13}` (13 adds the academy Stripe customer for Batch 17 deal charges; 12 adds the own-domain `domain` code, see Phase 3 below); never lower it. The handover `next` allowlist also
+- **Health and handover.** `/api/health` is now `{ok:true, contract:14}` (14 = Batch 22 AI routes; 13 adds the academy Stripe customer for Batch 17 deal charges; 12 adds the own-domain `domain` code, see Phase 3 below); never lower it. The handover `next` allowlist also
   allows exactly `/academy/website` and `/upgrade`. The academy's member answer carries `website_build` (`unlocked`, `held`,
   `locked`), cached on `academy_links.website_build` beside `member_status` (same 10 minute TTL, 24 h grace).
 - **Tables.** `academy_builds` (one row per academy member's build: `problem_code`, `ads_marked_live_at/by`,
@@ -629,7 +629,7 @@ Schema: the "Academy Batch 5" block in `supabase/schema.sql`.
 BUILT, NOT LIVE-TESTED (fakes only; real Vercel and Openprovider never called). Code: `src/lib/domains/own-domain-run.ts`,
 `src/app/leads/setup/website/{OwnDomainForm,DnsRecords,DomainSection}.tsx`, `src/app/academy/domain/page.tsx`.
 
-- **Contract 12.** `/api/health` is `{ok:true, contract:13}` (12 is this phase; never lower it). `build-status` also answers
+- **Contract 12.** `/api/health` is `{ok:true, contract:14}` (14 = Batch 22 AI routes; 12 is this phase; never lower it). `build-status` also answers
   `domain`: `none | choose | dns_needed | setting_up | live | waiting` (the `memberDomainView` kinds; codes only), and
   `site_url` is `https://<domain>/` once the domain is live. `dns_needed` = an own (BYO) domain still `connecting`.
 - **Stayful-bought path.** A live Batch 5 site gets `choose` when a registrar is configured. Once its domain is live the ad
@@ -662,7 +662,7 @@ panel on `/admin/billing`. Schema: the "Academy Batch 17" block in `supabase/sch
   (defaults pinned to the seeds); the panel validates with `dealChargeSettingsSchema` (net 50 to 100000p, VAT 0 to 100, cap 0 to 1000).
 - **Tables.** `deal_charges` (status `pending|requires_action|failed|succeeded|fulfilled|fulfil_failed|refunded|disputed`) and
   `deal_charge_caps` (per-member cap, `set_by`); service role only, RLS on, no policies; neither is in `ACCESS_COLUMNS`.
-- **Contract 13.** `/api/health` is `{ok:true, contract:13}` (the academy Stripe customer); never lower it.
+- **Contract 13.** `/api/health` is `{ok:true, contract:14}` (13 = the academy Stripe customer; 14 = Batch 22 AI routes); never lower it.
 - **Payer.** The academy card only when the member is active and the academy shares this Stripe account; otherwise the member saves a card once.
 - **Flow.** `deal_charge_claim()` (advisory lock, daily cap) → off-session PaymentIntent → fulfil (open + report). Keys: PaymentIntent
   by charge id and attempt, admin refund `dealcharge-admin-refund:<id>`. Safe to run twice. Reconcile cron `reconcile.ts`.
@@ -674,3 +674,80 @@ panel on `/admin/billing`. Schema: the "Academy Batch 17" block in `supabase/sch
   API and MCP analyser stay on credit; `leads.status` and `leads.crm_pushed_at` are never written.
 - **Knowledge.** Drafts `deal_charge_what`, `deal_charge_card`, `deal_charge_limits` and updated deal-open entries in `seed.ts`;
   placeholders `{deal_charge_cost}` (the name may not contain "price": a call-placeholder rule) and `{deal_charge_daily_cap}`; a DEAL CHARGES block in `service-facts.ts`.
+
+# Batch 22: Stayful AI routes (Phase 2a: signed reads and actions for the academy)
+
+The academy's Stayful AI reads and acts here for a linked full member, signed with `ACADEMY_INTELLIGENCE_SECRET`
+(`verifyInbound`: 404 when unset or short, 401 on a bad signature, 400 on a bad body). Contract: academy repo
+`docs/build/batch-22-CONTRACT.md`. Code: `src/lib/stayful-ai-link/` (`core.ts` pure, `serve.ts` the shared request path,
+`server.ts` live wiring), routes `src/app/api/internal/academy/ai/{read,act,undo}/route.ts`. Schema: the "Batch 22" block.
+
+- **Identity.** `academyUserId` to the owner through `academy_links` only; no row answers `{ok:false, code:'not_linked'}`. No id from a browser.
+- **Reads** (allowlist, zod args): `profile`, `picks`, `deals`, `deal_facts`, `credit`, through the chat's own look-ups
+  (`chatTools(...).run`, called, never changed). An unknown read is `unknown_read`.
+- **Acts**: `keep`, `pass`, `stage_move`, `change_criteria` and `run_report`, through `src/lib/si-actions` unchanged
+  (`proposeActions` then `finaliseInstruction`; the academy's tap is the confirm, so no countdown). The undo token is the instruction id.
+  `run_report`: with `deal_charge_enabled` on it is `payForDealLive` (card, once per use); off, a Full analysis on credit through
+  si-actions, the run started in `after()`. Nothing on this path touches the chat's per-question billing.
+- **Report price (Phase 2d).** The signed `deal_facts` read also answers `reportPrice` (display text) and `reportPricePence` (card total
+  with VAT, null when paid from credit), from the same sources `run_report` charges by (`reportPriceLive` in `server.ts`, text in `price.ts`):
+  deal charges on and not an admin, the `deal_charge_*` settings (`chargePrice`); otherwise the credit face price from si-actions'
+  `quoteAnalysis` through the member's quoter. Unreadable is null (the academy then refuses the card). `run_report` takes an optional
+  `args.expectedPricePence`; when sent, the price is re-read at act time and a difference answers `price_changed` with nothing claimed or charged.
+- **Idempotency.** `stayful_ai_acts` (user, key): the first call claims the key and stores its answer; the same key returns that
+  answer and runs nothing. A throw is stored as `failed` and never re-run under that key (a charge may have happened).
+- **Undo** maps si-actions' outcome to `undone | changed_since | too_late | already_undone | not_undoable` (`undoCodeFor`, from the steps before and after).
+- **Health.** `/api/health` is `{ok:true, contract:14}`: 14 = these routes. The academy uses no S tool below 14. Never lower it.
+- **Never.** Log a lead, a deal address or any text: ids, codes and error names only (a test reads the source). `stayful_ai_acts`
+  is service role only and not in `ACCESS_COLUMNS`. The act path reads and writes through the admin client where si-actions
+  expects a session client, so each call is scoped by the owner id taken from the link row.
+- **Knowledge.** Drafts `stayful_ai_what` and `stayful_ai_no_charge` in `seed.ts` (placeholders only) and a STAYFUL AI block in `service-facts.ts`.
+
+## Phase 2d: the Stayful AI panel and proxy
+
+An eligible member sees Stayful AI in the header in place of `HeaderEyeChat`; everyone else keeps `HeaderEyeChat` exactly as before.
+Code: `src/lib/stayful-ai-link/{proxy,proxy-server,ndjson,copy,settings}.ts`, `src/components/intelligence/chat/StayfulAiPanel.tsx`,
+routes `src/app/api/stayful-ai/{turn,eligible}/route.ts` (`maxDuration` 60).
+
+- **Switch.** `billing_settings.stayful_ai_on_intelligence`, seeded OFF in the "Batch 22" block; unreadable or malformed reads as off.
+- **Proxy.** Session to profile to its `academy_links` row to a signed POST to `${ACADEMY_API_URL}/api/internal/stayful-ai/{turn,eligible}`
+  (`ACADEMY_INTELLIGENCE_SECRET`, the `signatureHeader` helper). The academy id comes ONLY from the link row; the browser's body is parsed
+  to a closed field set (`parseTurnInput`) and an `academyUserId` in it is never read. No link answers `not_linked` and calls nothing.
+  The NDJSON stream is passed back unchanged; an academy failure is a plain 502 `unavailable`. The body field is `site: 'intelligence'` (contract).
+- **Eligibility.** `eligibleFor`: switch on, linked, the academy says `eligible: true`; cached 10 minutes per profile in the server process;
+  a failed call is false and not cached. AppShell asks it (`stayfulAiPanelFor`) and passes `aiPanel` down to `HeaderEyeLink`.
+- **Panel.** Text, cards (Confirm posts the token), Undo, errors, navigate (same tab through the router so Back works; `safeDestination`
+  accepts only a same-site path; a `window.confirm` first when a field outside the panel has unsaved changes, `hasUnsavedFields`).
+  `guide` events are ignored until Phase 2e. Name shown is "Stayful AI". Words in `copy.ts`, marked DRAFT.
+- **Never.** Logs carry an error name or a code only (a test reads the folder). No new column in `ACCESS_COLUMNS`.
+- **Knowledge.** Draft `stayful_ai_panel` in `seed.ts` (placeholders only) and a line in the STAYFUL AI block of `service-facts.ts`.
+
+## Phase 4c: deals and areas (reads `market_explorer`, `deal_search`, `my_feeds`; act `save_feed`)
+
+Code: `src/lib/stayful-ai-link/deals-core.ts` (pure), `deals-server.ts` (live), wired in `core.ts` and `server.ts`. No new table, no schema change.
+
+- **Reads** (args are zod-checked; an area that is not a postcode, area code, slug or name is `unknown_area`): `market_explorer {area | postcode}` is the
+  `getAreaCards()` snapshot Market Explorer shows (no_data when the area has none); `deal_search {kind?: rent|sale|all, area?, beds?, maxPrice?}` is `listDeals`
+  under `dealVisibilityFor`, so dupe hiding, early access and the member's passes apply exactly as on `/deals`; at most 10 rows of a closed field set
+  (`id, label, where, type, price, figure, figureNote, freshness, path: /deals/<id>`), never an address, link or photo; `my_feeds {}` is the member's feeds
+  (`not_member` unless the academy says `active`).
+- **Act** `save_feed {name, filters}` goes through `createFeed` (`create_member_feed`: advisory lock, 4th refused as `feed_limit`), only for `feedAccess === 'active'`
+  (`not_member` otherwise); filters are re-parsed by the grid's parser. Idempotent through the existing `stayful_ai_acts` claim. Undo token `feed:<id>:<hash of name+filters>`:
+  deletes the feed within `si_action_undo_hours` (default 24) only while unchanged (`changed_since`, `too_late`, `already_undone`).
+- **Never.** A log line carries an error name only (the folder test reads the source); no address, figure or feed content.
+- **Knowledge.** Draft `stayful_ai_deals` in `seed.ts` and a line in the STAYFUL AI block of `service-facts.ts`.
+
+## Phase 2e: voice (Stayful AI panel)
+
+The panel shows a microphone only when the academy says voice is on. `src/app/api/stayful-ai/listen/route.ts` (`maxDuration` 60,
+same-origin, multipart only) takes a recording of at most 2 MB and 60 seconds, checked in `src/lib/stayful-ai-link/listen.ts`
+BEFORE anything is forwarded, and `proxyListen` sends it signed to the academy, which answers `{text}`. The text lands in the box
+for the member to read and send; voice never sends or confirms. The academy id comes only from the link row. Audio is never stored
+or logged. Hook: `src/components/intelligence/chat/useListen.ts`. Knowledge: draft `stayful_ai_voice`.
+
+## Phase 3c: "Show me how" guides
+
+`src/lib/stayful-ai-link/guide-steps.ts` is this site's copy of the academy's guide registry (job `create_deal_feed`: New feed,
+name, filters, Save feed). A `guide` event only picks a job by key; its own selectors and words are ignored. Every selector is a
+`data-ai-guide="job.step"` marker in this repo's source and `guide-steps.test.ts` fails the build if one is moved or deleted.
+`GuideOverlay.tsx` outlines one control at a time and never presses, types or focuses. Knowledge: draft `stayful_ai_guides`.

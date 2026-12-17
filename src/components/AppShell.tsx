@@ -25,6 +25,7 @@ import { MembersFooter } from "@/components/feedback/MembersFooter";
 import { AnnouncementBanner } from "@/components/announcements/AnnouncementBanner";
 import { unseenAnnouncementsFor } from "@/lib/feedback/announcements-server";
 import { chatUi } from "@/lib/chat/turns-server";
+import { stayfulAiPanelFor, stayfulAiVoiceFor } from "@/lib/stayful-ai-link/proxy-server";
 
 /**
  * Server shell for every members-only surface: resolves the member, their
@@ -128,11 +129,14 @@ export async function AppShell({ active, redirectTo, children }: { active: Secti
   const announcements = await announcementsRead;
   // Batch 22: the header eye shows the member's match accuracy (a team member's eye is full).
   // Batch 26: with the typed chat on, the eye opens quick answers (null while it is off).
-  const [eyeLevel, chat] = await Promise.all([eyeLevelFor(profile), chatUi()]);
+  // Batch 22 Phase 2d: Stayful AI replaces the eye's chat only for an eligible member with the switch on (false on any doubt).
+  const [eyeLevel, chat, aiPanel] = await Promise.all([eyeLevelFor(profile), chatUi(), stayfulAiPanelFor(user.id)]);
+  // Batch 22 Phase 2e: the microphone, only for an eligible member and only while the academy says voice input is on (cached with eligibility).
+  const aiVoice = aiPanel ? await stayfulAiVoiceFor(user.id) : false;
 
   return (
     <CreditProvider initial={credit}>
-      <AppSwitcher active={active} admin={admin} leads={leads} saved={saved} eyeLevel={eyeLevel} chat={chat} profile={profile && !profile.teamMember ? { percent: profile.progress.percent, complete: profile.progress.complete } : null} />
+      <AppSwitcher active={active} admin={admin} leads={leads} saved={saved} eyeLevel={eyeLevel} chat={chat} aiPanel={aiPanel} aiVoice={aiVoice} academyOrigin={aiPanel ? process.env.ACADEMY_URL?.trim().replace(/\/+$/, "") || null : null} profile={profile && !profile.teamMember ? { percent: profile.progress.percent, complete: profile.progress.complete } : null} />
       <CreditBanner />
       <AnnouncementBanner items={announcements} />
       <VisitHeartbeat />
