@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { destinationFor, hasUnsavedFields, safeDestination, takeEvents } from "./ndjson.ts";
-import { AI_COPY } from "./copy.ts";
+import { AI_COPY, errorText } from "./copy.ts";
 
 test("takeEvents reads whole lines, keeps a split line for the next chunk, skips junk and unknown types", () => {
   const a = takeEvents('{"type":"text","delta":"he"}\nnot json\n{"type":"mystery"}\n{"type":"card","card":{"id":"c1","kind":"report","title":"Run","lines":["a"],"price":"x","token":"tok"}}\n{"type":"do');
@@ -37,12 +37,14 @@ test("hasUnsavedFields: changed text/checkbox is unsaved; untouched, hidden and 
   assert.equal(hasUnsavedFields([{ type: "hidden", value: "b", defaultValue: "a" }, { type: "password", value: "b", defaultValue: "" }, { type: "text", value: "b", defaultValue: "a", disabled: true }]), false);
 });
 
-test("the panel says Stayful AI, never Stayful Intelligence, and its copy is marked DRAFT", () => {
+test("the panel says Stayful AI, never Stayful Intelligence, and explains the academy's error codes", () => {
   const dir = new URL("../../components/intelligence/chat/", import.meta.url);
   const panel = readFileSync(new URL("StayfulAiPanel.tsx", dir), "utf8");
   const copy = readFileSync(new URL("copy.ts", import.meta.url), "utf8");
   assert.equal(/Stayful Intelligence/.test(panel + copy), false);
-  assert.match(copy, /DRAFT/);
+  for (const code of ["limit_reached", "switched_off", "not_member", "card_invalid", "action_unrecorded", "leads_down"]) {
+    assert.notEqual(errorText(code), AI_COPY.errors.unknown, code);
+  }
   assert.equal(AI_COPY.name, "Stayful AI");
   assert.match(panel, /text-base/); // 16px input
   assert.match(panel, /min-h-11/); // 44px targets
