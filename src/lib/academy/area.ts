@@ -177,9 +177,19 @@ function localitiesFor(kind: AreaKind, code: string): string[] {
   return [...new Set(leads)].slice(0, MAX_LOCALITIES);
 }
 
-/** The nearest other postcode areas. Districts have no coordinates of their own in Intelligence, so they get none. */
-function neighboursFor(kind: AreaKind, code: string, from: { lat: number; lng: number } | null): AreaBlock['neighbours'] {
-  if (kind !== 'area' || !from) return [];
+/**
+ * The nearest other postcode areas. Districts have no coordinates of their own in Intelligence, so a district's
+ * neighbours are the other districts of its postcode area, by code, with miles 0 (the contract requires the field; 0 means "not measured").
+ */
+function neighboursFor(kind: AreaKind, code: string, from: { lat: number; lng: number } | null, areaCode: string, areaName: string): AreaBlock['neighbours'] {
+  if (kind === 'district') {
+    return listedDistricts()
+      .filter((d) => d !== code && areaOfOutcode(d) === areaCode)
+      .sort(naturalCompare)
+      .slice(0, MAX_NEIGHBOURS)
+      .map((d) => ({ code: d, label: `${d}, ${areaName}`, miles: 0 }));
+  }
+  if (!from) return [];
   const out: AreaBlock['neighbours'] = [];
   for (const a of AREA_META) {
     if (a.code === code) continue;
@@ -255,7 +265,7 @@ export function buildAreaBlock(kind: AreaKind, code: string, cards: readonly Are
     label: `${code}, ${meta.name}`,
     centroid,
     localities: localitiesFor(kind, code),
-    neighbours: neighboursFor(kind, code, centroid),
+    neighbours: neighboursFor(kind, code, centroid, areaCode, meta.name),
     area_url: `${opts.baseUrl.replace(/\/+$/, '')}/markets/${slug}${kind === 'district' ? `?district=${encodeURIComponent(code)}` : ''}`,
     figures: {
       sample_count: sampleCount,

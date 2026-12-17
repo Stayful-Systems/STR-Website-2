@@ -77,7 +77,10 @@ test('a district answer carries the district figures and the PARENT area rent, l
     assert.notEqual(a.area.figures.rent_pcm, d.keyStats!.avgRentPcm, 'not the outcode own rent');
     assert.equal(a.area.figures.rent_scope, 'area');
     assert.equal(a.area.area_url, `${BASE}/markets/nottingham?district=NG7`);
-    assert.deepEqual(a.area.neighbours, []);
+    const sib = a.area.neighbours;
+    assert.ok(sib.length > 0 && sib.length <= 6, 'sibling districts of the same area');
+    assert.ok(!sib.some((n) => n.code === 'NG7') && sib.every((n) => /^NG\d/.test(n.code) && n.miles === 0));
+    assert.deepEqual(sib.map((n) => n.code), [...sib.map((n) => n.code)].sort((x, y) => x.localeCompare(y, 'en', { numeric: true })), 'sorted by code');
     assert.ok(a.area.localities.length > 0 && a.area.localities.length <= 12);
   }
 });

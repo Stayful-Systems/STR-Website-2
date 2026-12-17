@@ -9,6 +9,7 @@ import { districtLabel } from "@/lib/market/labels";
 import { AreaMiniMap } from "../shared/AreaMiniMap";
 import { ChipMenu } from "../shared/ChipMenu";
 import { ShareButton } from "../shared/ShareButton";
+import { finderHref } from "@/lib/academy/finder-button";
 import { Tag } from "../shared/Tag";
 
 export function MarketHeader({
@@ -22,6 +23,7 @@ export function MarketHeader({
   compareFull,
   backHref,
   dataCodes,
+  agentFinderOrigin = null,
   onDistrict,
   onBedroom,
   onToggleSaved,
@@ -38,6 +40,7 @@ export function MarketHeader({
   compareFull: boolean;
   backHref: string;
   dataCodes: ReadonlySet<string>;
+  agentFinderOrigin?: string | null;
   onDistrict: (code: string | null) => void;
   onBedroom: (b: number | null) => void;
   onToggleSaved: () => void;
@@ -81,6 +84,9 @@ export function MarketHeader({
           <button type="button" className={"mx2-btn mx2-btn--secondary" + (comparing ? " is-on" : "")} aria-pressed={comparing} disabled={!comparing && compareFull} onClick={onToggleCompare}>
             {comparing ? "✓ Comparing" : "Compare"}
           </button>
+          {agentFinderOrigin ? (
+            <a className="mx2-btn mx2-btn--secondary mx2-agent-finder" href={finderHref(agentFinderOrigin, district ?? area.code)} data-testid="find-letting-agents">Find letting agents here</a>
+          ) : null}
           <a className="mx2-btn mx2-btn--ghost" href={`/api/market-pdf?area=${encodeURIComponent(area.code)}`} target="_blank" rel="noopener"><Download size={14} aria-hidden /> PDF</a>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { askAcademy, type AcademyAnswer, type MemberStatus, type WebsiteBuild } from "../academy-link/member.ts";
+import { askAcademy, type AcademyAnswer, type MemberStatus, type MemberTier, type WebsiteBuild } from "../academy-link/member.ts";
 
 /**
  * Does this profile get its saved feeds (Batch 3, I3)? Server only (it reads
@@ -16,18 +16,26 @@ export interface LinkRow {
   member_status: string;
   checked_at: string | null;
   website_build?: string | null;
+  /** Batch 25: the academy tier, cached beside member_status. */
+  tier?: string | null;
 }
 
 export interface AccessDecision {
   status: MemberStatus;
   /** Batch 5: cached beside status, same TTL and grace. null when unknown. */
   websiteBuild: WebsiteBuild | null;
+  /** Batch 25: cached beside status, same TTL and grace; "none" when unknown. */
+  tier: MemberTier;
   /** True when the academy answered and the row should be updated. */
   write: boolean;
 }
 
 function asStatus(s: string): MemberStatus {
   return s === "active" || s === "paused" ? s : "none";
+}
+
+function asTier(s: string | null | undefined): MemberTier {
+  return s === "full" || s === "free" || s === "lead_buyer" ? s : "none";
 }
 
 function asBuild(s: string | null | undefined): WebsiteBuild | null {
@@ -50,13 +58,13 @@ export function isFresh(row: LinkRow | null, now: Date): boolean {
 /** Pure: the whole decision. `answer` is only read when the stored answer is stale. */
 export function decideAccess(i: { row: LinkRow | null; now: Date; answer?: AcademyAnswer | null }): AccessDecision {
   const { row, now, answer } = i;
-  if (!row) return { status: "none", websiteBuild: null, write: false };
+  if (!row) return { status: "none", websiteBuild: null, tier: "none", write: false };
   const stored = asBuild(row.website_build);
-  if (isFresh(row, now)) return { status: asStatus(row.member_status), websiteBuild: stored, write: false };
-  if (answer && answer.ok) return { status: answer.status, websiteBuild: answer.websiteBuild ?? null, write: true };
+  if (isFresh(row, now)) return { status: asStatus(row.member_status), websiteBuild: stored, tier: asTier(row.tier), write: false };
+  if (answer && answer.ok) return { status: answer.status, websiteBuild: answer.websiteBuild ?? null, tier: answer.tier ?? "none", write: true };
   const age = ageMs(row, now);
-  if (age !== null && age < FALLBACK_HOURS * 3_600_000) return { status: asStatus(row.member_status), websiteBuild: stored, write: false };
-  return { status: "none", websiteBuild: null, write: false };
+  if (age !== null && age < FALLBACK_HOURS * 3_600_000) return { status: asStatus(row.member_status), websiteBuild: stored, tier: asTier(row.tier), write: false };
+  return { status: "none", websiteBuild: null, tier: "none", write: false };
 }
 
 export interface AccessDeps {
@@ -70,17 +78,17 @@ async function resolveAccess(profileId: string, deps: AccessDeps): Promise<Acces
   const now = deps.now ?? new Date();
   const { data, error } = await deps.db
     .from("academy_links")
-    .select("academy_user_id, member_status, website_build, checked_at")
+    .select("academy_user_id, member_status, website_build, tier, checked_at")
     .eq("profile_id", profileId)
     .maybeSingle();
-  if (error || !data) return { status: "none", websiteBuild: null, write: false };
+  if (error || !data) return { status: "none", websiteBuild: null, tier: "none", write: false };
   const row = data as LinkRow & { academy_user_id: string };
   let answer: AcademyAnswer | null = null;
   if (!isFresh(row, now)) answer = await (deps.ask ?? askAcademy)(row.academy_user_id);
   const d = decideAccess({ row, now, answer });
   if (d.write) {
     // A failed cache write only means we ask again next time.
-    await deps.db.from("academy_links").update({ member_status: d.status, website_build: d.websiteBuild, checked_at: now.toISOString() }).eq("profile_id", profileId);
+    await deps.db.from("academy_links").update({ member_status: d.status, website_build: d.websiteBuild, tier: d.tier, checked_at: now.toISOString() }).eq("profile_id", profileId);
   }
   return d;
 }
@@ -92,6 +100,17 @@ export async function feedAccessWith(profileId: string, deps: AccessDeps): Promi
 /** Batch 5: the cached (or freshly asked) website_build for this profile; null when unlinked or unknown. */
 export async function websiteBuildWith(profileId: string, deps: AccessDeps): Promise<WebsiteBuild | null> {
   return (await resolveAccess(profileId, deps)).websiteBuild;
+}
+
+/** Batch 25: the cached (or freshly asked) academy tier; "none" when unlinked, paused or unknown. Only an active member counts. */
+export async function academyTierWith(profileId: string, deps: AccessDeps): Promise<MemberTier> {
+  const d = await resolveAccess(profileId, deps);
+  return d.status === "active" ? d.tier : "none";
+}
+
+export async function academyTierFor(profileId: string): Promise<MemberTier> {
+  const { createAdminClient } = await import("../supabase/admin.ts");
+  return academyTierWith(profileId, { db: createAdminClient() });
 }
 
 export async function feedAccess(profileId: string): Promise<MemberStatus> {

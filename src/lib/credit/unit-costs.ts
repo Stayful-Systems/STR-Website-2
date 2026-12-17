@@ -79,6 +79,8 @@ export interface BillingSettings {
    * everyone, nothing charged. Missing or unreadable reads as off.
    */
   briefingsEnabled: boolean;
+  /** Batch 25: the "Find letting agents here" button on Market Explorer (billing_settings.academy_agent_finder_button). Off when missing. */
+  agentFinderButton: boolean;
   /** R3: the most a briefing may be charged, base pence (billing_settings.briefing_ceiling_pence); 3p when absent. */
   briefingCeilingPence: number;
 }
@@ -113,6 +115,7 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   voice: DEFAULT_VOICE,
   standout: DEFAULT_STANDOUT,
   briefingsEnabled: false,
+  agentFinderButton: false,
   briefingCeilingPence: DEFAULT_BRIEFING_CEILING_PENCE,
 };
 
@@ -208,6 +211,7 @@ export async function getBillingSettings(): Promise<BillingSettings> {
       voice: parseVoice((key) => kv.get(key)),
       standout: parseStandout((key) => kv.get(key)),
       briefingsEnabled: parseSwitch(kv.get('briefings_enabled')),
+      agentFinderButton: parseSwitch(kv.get('academy_agent_finder_button')),
       briefingCeilingPence: parseBriefingCeiling(kv.get('briefing_ceiling_pence')),
     };
     settingsCache = { at: Date.now(), settings };

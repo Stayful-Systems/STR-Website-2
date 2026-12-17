@@ -1657,6 +1657,16 @@ export const SEED: readonly SeedEntry[] = [
     variants: ['Are the figures in Find letting agents from Market Explorer?', 'Why does a district show the whole area rent?'],
     answer: 'They come from Market Explorer: the same short-let income and occupancy, and the same long-let rent it uses for its own verdict. Market Explorer holds a rent for the whole postcode area, not for each district, so a district shows its area rent and says so. Areas with few reports are marked as based on few reports. Nothing you search for is stored.',
   },
+  {
+    slug: 'academy_agent_finder_button',
+    from: 'Batch 25, Phase 2: the Find letting agents here button on Market Explorer (draft for Zac to approve; shown only while academy_agent_finder_button is on)',
+    category: 'deals',
+    channels: ['view', 'chat'],
+    showWhen: null,
+    question: 'What is the Find letting agents here button on Market Explorer?',
+    variants: ['Why do I see Find letting agents on a market?', 'Where does the Find letting agents button go?', 'Who can see Find letting agents here?'],
+    answer: 'If you are a full Stayful Academy member, an area or district page in Market Explorer shows a Find letting agents here button. It opens the Academy letting-agent finder for that postcode area or district, where you can find and save agents to speak to. It is only shown to full Academy members; everyone else sees Market Explorer as before. Opening it is free.',
+  },
   // ── Academy Batch 17: £ per deal use on a saved card (drafts for Zac to approve; the price and the cap are settings; on only when deal_charge_enabled is on) ──
   {
     slug: 'deal_charge_what',

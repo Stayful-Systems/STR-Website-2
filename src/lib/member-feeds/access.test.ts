@@ -11,27 +11,27 @@ const ok = (status: "active" | "paused" | "none"): Extract<AcademyAnswer, { ok: 
 const fail: AcademyAnswer = { ok: false, reason: "timeout" };
 
 test("no row: none, nothing to write", () => {
-  assert.deepEqual(decideAccess({ row: null, now, answer: ok("active") }), { status: "none", websiteBuild: null, write: false });
+  assert.deepEqual(decideAccess({ row: null, now, answer: ok("active") }), { status: "none", websiteBuild: null, tier: "none", write: false });
 });
 
 test("fresh cache (5 min) is used and the answer is ignored", () => {
   const row = { member_status: "active", checked_at: ago(5 * MIN) };
-  assert.deepEqual(decideAccess({ row, now, answer: ok("none") }), { status: "active", websiteBuild: null, write: false });
+  assert.deepEqual(decideAccess({ row, now, answer: ok("none") }), { status: "active", websiteBuild: null, tier: "none", write: false });
 });
 
 test("stale cache plus a good answer: the answer wins and is written", () => {
   const row = { member_status: "active", checked_at: ago(11 * MIN) };
-  assert.deepEqual(decideAccess({ row, now, answer: ok("paused") }), { status: "paused", websiteBuild: null, write: true });
+  assert.deepEqual(decideAccess({ row, now, answer: ok("paused") }), { status: "paused", websiteBuild: null, tier: "none", write: true });
 });
 
 test("stale plus failure inside 24 hours keeps the stored status", () => {
   const row = { member_status: "active", checked_at: ago(23 * H) };
-  assert.deepEqual(decideAccess({ row, now, answer: fail }), { status: "active", websiteBuild: null, write: false });
+  assert.deepEqual(decideAccess({ row, now, answer: fail }), { status: "active", websiteBuild: null, tier: "none", write: false });
 });
 
 test("stale plus failure after 24 hours is none", () => {
   const row = { member_status: "active", checked_at: ago(25 * H) };
-  assert.deepEqual(decideAccess({ row, now, answer: fail }), { status: "none", websiteBuild: null, write: false });
+  assert.deepEqual(decideAccess({ row, now, answer: fail }), { status: "none", websiteBuild: null, tier: "none", write: false });
   assert.equal(decideAccess({ row: { member_status: "active", checked_at: null }, now, answer: fail }).status, "none");
 });
 
@@ -65,7 +65,7 @@ test("website_build is cached beside member_status: fresh and grace keep it, a g
   const grace = { member_status: "active", website_build: "locked", checked_at: ago(23 * H) };
   assert.equal(decideAccess({ row: grace, now, answer: fail }).websiteBuild, "locked");
   const stale = { member_status: "active", website_build: "held", checked_at: ago(30 * MIN) };
-  assert.deepEqual(decideAccess({ row: stale, now, answer: { ...ok("active"), websiteBuild: "unlocked" } }), { status: "active", websiteBuild: "unlocked", write: true });
+  assert.deepEqual(decideAccess({ row: stale, now, answer: { ...ok("active"), websiteBuild: "unlocked" } }), { status: "active", websiteBuild: "unlocked", tier: "none", write: true });
   assert.equal(decideAccess({ row: stale, now, answer: ok("active") }).websiteBuild, null);
   assert.equal(decideAccess({ row: { ...stale, checked_at: ago(25 * H) }, now, answer: fail }).websiteBuild, null);
   assert.equal(decideAccess({ row: { ...fresh, website_build: "junk" }, now }).websiteBuild, null);

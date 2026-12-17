@@ -11,6 +11,7 @@ import { defaultSortFor, isSortKey } from "@/lib/market/rank";
 import { isTabKey } from "@/lib/market/tab-model";
 import { marketDealsForArea } from "@/lib/marketplace/queries";
 import { dealVisibilityFor } from "@/lib/marketplace/tier";
+import { agentFinderOriginFor } from "@/lib/academy/finder-button-server";
 import { isAdminEmail } from "@/lib/admin";
 import { profilesFor } from "@/lib/profiles/server";
 import { tailoringForMember } from "@/lib/tailoring/server";
@@ -66,6 +67,7 @@ export default async function AreaPage({
         .catch(() => null)
     : null;
   const marketDeals = await marketDealsForArea(meta.code, visibility, new Date(), mine);
+  const agentFinderOrigin = await agentFinderOriginFor(access.user?.id ?? null);
   const card = cards.find((c) => c.code === meta.code) ?? null;
   // ?district=NG7 opens a sub-market inside the area; anything that is not one of its districts is ignored by the page.
   const initialDistrict = typeof district === "string" && /^[A-Z]{1,2}\d[A-Z\d]?$/i.test(district) ? district.toUpperCase() : null;
@@ -82,6 +84,7 @@ export default async function AreaPage({
       marketDeals={marketDeals}
       initialTab={isTabKey(tab) ? tab : "overview"}
       initialDistrict={initialDistrict}
+      agentFinderOrigin={agentFinderOrigin}
       initialSort={isSortKey(sort) ? sort : defaultSortFor(user.goals)}
     />
   );

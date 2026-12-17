@@ -841,3 +841,6 @@
 .mx2-mdeal-kind { position: absolute; left: 8px; top: 8px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.02em; color: #fff; background: rgba(46,61,43,0.75); padding: 3px 8px; border-radius: 999px; }
 .mx2-mdeal-price { font-size: 13px; color: var(--mx-ink); white-space: nowrap; }
 .mx2-mdeal-live { color: var(--mx-sage-deep-2); }
+
+/* Batch 25: "Find letting agents here" (academy members): a 44px tap target on a phone. */
+.mx2-agent-finder { min-height: 44px; }
