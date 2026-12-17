@@ -15,7 +15,7 @@ import type { LinkResult } from "./link.ts";
 export const LANDING = "/deals/feeds";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-/** The only places the academy may ask to land: one deal, one feed, Market Explorer, the Deal Feed, the academy website page, the academy domain page or the upgrade page. Anything else lands on LANDING. */
+/** The only places the academy may ask to land: one deal, one feed, Market Explorer, the Deal Feed, the academy website page, the academy domain page or the upgrade page, the estimate page (`/estimate`, no query), plus two letting-agent finder landings: R2R deals in one postcode area (`/deals?type=r2r&areas=NG`, 1-2 uppercase letters, no other params) and one Market Explorer area page, optionally one district (`/markets/nottingham`, `/markets/nottingham?district=NG7`; lowercase slug words joined by single hyphens). Anything else lands on LANDING. */
 const NEXT_ALLOWED = [
   new RegExp(`^/deals/${UUID}$`, "i"),
   new RegExp(`^/deals/feeds/${UUID}$`, "i"),
@@ -24,6 +24,9 @@ const NEXT_ALLOWED = [
   /^\/academy\/website$/,
   /^\/academy\/domain$/,
   /^\/upgrade$/,
+  /^\/estimate$/,
+  /^\/deals\?type=r2r&areas=[A-Z]{1,2}$/,
+  /^\/markets\/[a-z]+(?:-[a-z]+)*(?:\?district=[A-Z]{1,2}[0-9][A-Z0-9]?)?$/,
 ];
 
 /** The academy's ?next= if it is exactly an allowed path, else LANDING. Never a full URL, never //host. */

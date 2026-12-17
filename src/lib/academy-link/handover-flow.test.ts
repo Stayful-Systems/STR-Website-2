@@ -138,7 +138,21 @@ test("next: /markets and /deals are allowed, near misses are not", () => {
   assert.equal(safeLanding("/academy/domain?x=1"), LANDING);
   assert.equal(safeLanding("/academy/website/x"), LANDING);
   assert.equal(safeLanding("/upgrade/x"), LANDING);
-  for (const bad of ["/markets/x", "/marketsx", "//evil.com", "/deals?x=1", "/deals/", "https://evil.com"]) {
+  for (const bad of ["/markets/X", "/marketsx", "//evil.com", "/deals?x=1", "/deals/", "https://evil.com"]) {
+    assert.equal(safeLanding(bad), LANDING, bad);
+  }
+});
+
+test("next: letting-agent landings are allowed, near misses are not", () => {
+  for (const ok of ["/deals?type=r2r&areas=NG", "/deals?type=r2r&areas=G", "/markets/nottingham", "/markets/outer-hebrides", "/markets/nottingham?district=NG7", "/markets/london?district=SW11", "/markets/london?district=EC1A", "/estimate"]) {
+    assert.equal(safeLanding(ok), ok, ok);
+  }
+  for (const bad of [
+    "/estimate?x=1", "/estimate/", "/deals?type=r2r&areas=ng", "/deals?type=r2r&areas=NGX", "/deals?type=r2r&areas=NG&x=1", "/deals?type=r2r&areas=", "/deals?areas=NG&type=r2r",
+    "/deals?type=r2r&areas=N1", "//evil.com", "//evil.com/markets/nottingham", "https://evil.com/markets/nottingham",
+    "/markets/../admin", "/markets/Nottingham", "/markets/nottingham/", "/markets/nottingham?x=1", "/markets/nottingham?district=ng7",
+    "/markets/nottingham?district=NG7&x=1", "/markets/nottingham?district=NGG7", "/markets/nottingham?district=N", "/markets/-x", "/markets/a--b",
+  ]) {
     assert.equal(safeLanding(bad), LANDING, bad);
   }
 });
