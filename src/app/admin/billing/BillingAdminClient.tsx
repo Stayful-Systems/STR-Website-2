@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { formatGbp } from "@/lib/credit/client";
 import type { BillingSettings } from "@/lib/credit/unit-costs";
 import type { DealChargeSettings } from "@/lib/deal-charges/settings";
-import { createPromoCodeAction, grantAdjustmentAction, reseedUnitCostsAction, toggleCodeAction, updateBriefingsAction, updateDealChargesAction, updateDealPricingAction, updateRatesAction, updateUnitCostAction, type ActionState } from "./actions";
+import { createPromoCodeAction, grantAdjustmentAction, reseedUnitCostsAction, toggleCodeAction, updateAgentFinderButtonAction, updateBriefingsAction, updateDealChargesAction, updateDealPricingAction, updateRatesAction, updateUnitCostAction, type ActionState } from "./actions";
 
 interface Row {
   provider: string;
@@ -179,6 +179,22 @@ function BriefingsSwitch({ enabled, ceilingPence }: { enabled: boolean; ceilingP
   );
 }
 
+/** Batch 25: the "Find letting agents here" button (billing_settings.academy_agent_finder_button). */
+function AgentFinderSwitch({ enabled }: { enabled: boolean }) {
+  const [state, action, pending] = useActionState(updateAgentFinderButtonAction, idle);
+  return (
+    <form action={action} className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-sm">
+      <label className="flex items-center gap-2">
+        <input type="checkbox" name="academy_agent_finder_button" defaultChecked={enabled} />
+        Find letting agents button on
+      </label>
+      <span className="text-xs text-muted-foreground">Shows on Market Explorer area and district pages for full Stayful Academy members only, linking to the academy letting-agent finder. Off: Market Explorer looks as before for everyone.</span>
+      <Button type="submit" size="sm" disabled={pending}>Save</Button>
+      <Msg s={state} />
+    </form>
+  );
+}
+
 export function BillingAdminClient({ rows, settings, guards, codes, adjNonce, dealCharge }: { rows: Row[]; settings: BillingSettings; guards: PricingGuards; dealCharge: DealChargeSettings; codes: Code[]; /** Batch 21 (B37): keys the adjustment grant; the page renders a new one after each save. */ adjNonce: string }) {
   const [rates, ratesAction, ratesPending] = useActionState(updateRatesAction, idle);
   const [adj, adjAction, adjPending] = useActionState(grantAdjustmentAction, idle);
@@ -217,6 +233,8 @@ export function BillingAdminClient({ rows, settings, guards, codes, adjNonce, de
       <DealChargesForm s={dealCharge} />
 
       <BriefingsSwitch enabled={settings.briefingsEnabled} ceilingPence={settings.briefingCeilingPence} />
+
+      <AgentFinderSwitch enabled={settings.agentFinderButton} />
 
       <div className="mt-8 mb-2 flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">Unit costs</h2>

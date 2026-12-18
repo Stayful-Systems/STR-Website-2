@@ -41,6 +41,7 @@ export function MarketPage({
   initialTab,
   initialDistrict,
   initialSort,
+  agentFinderOrigin = null,
 }: {
   /** Null when the area has no data yet. */
   card: AreaCardData | null;
@@ -56,6 +57,8 @@ export function MarketPage({
   initialTab: TabKey;
   initialDistrict: string | null;
   initialSort: SortKey;
+  /** Batch 25: the academy origin when the "Find letting agents here" button may show; null hides it. */
+  agentFinderOrigin?: string | null;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>(initialTab);
@@ -137,6 +140,7 @@ export function MarketPage({
         compareFull={compare.full}
         backHref={backHref}
         dataCodes={dataCodes}
+        agentFinderOrigin={agentFinderOrigin}
         onDistrict={changeDistrict}
         onBedroom={setBedroom}
         onToggleSaved={() => toggleSaved(card.code)}

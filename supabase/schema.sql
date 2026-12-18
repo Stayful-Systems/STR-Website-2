@@ -11877,4 +11877,16 @@ insert into public.billing_settings (key, value) values
   ('stayful_ai_on_intelligence', 'false'::jsonb)
 on conflict (key) do nothing;
 
+-- Batch 25: the "Find letting agents here" button (Market Explorer, academy letting-agent finder)
+-- The button shows only for an active academy member on the full tier while the switch is on. The tier is cached on
+-- academy_links beside member_status (same 10 minute TTL, 24 h grace). The switch starts OFF. Additive, safe to run twice.
+alter table public.academy_links add column if not exists tier text;
+alter table public.academy_links drop constraint if exists academy_links_tier_check;
+alter table public.academy_links add constraint academy_links_tier_check
+  check (tier is null or tier in ('full', 'free', 'lead_buyer', 'none'));
+insert into public.billing_settings (key, value) values
+  ('academy_agent_finder_button', 'false'::jsonb)
+on conflict (key) do nothing;
+
+
 notify pgrst, 'reload schema';

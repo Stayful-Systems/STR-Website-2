@@ -56,6 +56,19 @@ export async function updateBriefingsAction(_prev: ActionState, formData: FormDa
   }
 }
 
+/** Batch 25: the "Find letting agents here" button on Market Explorer, for full academy members. Off by default. */
+export async function updateAgentFinderButtonAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    await requireAdmin();
+    const on = formData.get('academy_agent_finder_button') === 'on';
+    await updateBillingSetting('academy_agent_finder_button', on);
+    revalidatePath('/admin/billing');
+    return { ok: true, message: on ? 'Find letting agents button on for full academy members.' : 'Find letting agents button off.' };
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+}
+
 /** Academy Batch 17: the Deal charges panel. Validated by dealChargeSettingsSchema (net 50p to £1,000, VAT 0 to 100, cap 0 to 1000). */
 export async function updateDealChargesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
